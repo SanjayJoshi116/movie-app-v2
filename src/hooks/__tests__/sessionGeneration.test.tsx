@@ -44,7 +44,7 @@ function deferred<T>() {
 let authed = true;
 function authValue() {
   return {
-    user: authed ? { id: 1, username: "u", email: "", first_name: "", last_name: "", is_staff: false, avatar_url: null } : null,
+    user: authed ? { id: 1, username: "u", email: "", first_name: "", last_name: "", is_staff: false, avatar_url: null, email_verified: false } : null,
     isLoading: false,
     isAuthenticated: authed,
     login: jest.fn(), register: jest.fn(), logout: jest.fn(), updateProfile: jest.fn(), setUserData: jest.fn(),

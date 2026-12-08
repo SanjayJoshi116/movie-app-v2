@@ -19,7 +19,7 @@ var mockRatingsError: unknown = null;
 jest.mock("../../context/AuthContext", () => ({
   AuthContext: jest.requireActual("react").createContext(null),
   useAuth: () => ({
-    user: { id: 1, username: "a", email: "a@x.test", first_name: "", last_name: "", is_staff: false, avatar_url: null },
+    user: { id: 1, username: "a", email: "a@x.test", first_name: "", last_name: "", is_staff: false, avatar_url: null, email_verified: false },
     updateProfile: jest.fn(), setUserData: jest.fn(() => true), logout: jest.fn(),
   }),
 }));
@@ -42,6 +42,7 @@ jest.mock("../../context/UIContext", () => ({
 const mockToast = { showSuccess: jest.fn(), showError: jest.fn(), showInfo: jest.fn() };
 jest.mock("../../hooks/useToast", () => ({ useToast: () => mockToast }));
 jest.mock("../../api/tmdb", () => ({ fetchProviderRegions: () => new Promise(() => {}) }));
+jest.mock("../TmdbImportModal", () => () => null);
 jest.mock("../CSVUploadModal", () => () => null);
 jest.mock("../lists/CSVImportAllModal", () => () => null);
 jest.mock("../../utils/export", () => ({ downloadAllAsZip: jest.fn(() => Promise.resolve()) }));

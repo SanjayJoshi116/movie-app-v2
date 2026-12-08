@@ -5,6 +5,7 @@ import { createTMDBSession } from "../api/userApi";
 import { useToast } from "../hooks/useToast";
 import { getApiError } from "../utils/apiError";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { TMDB_IMPORT_OFFER_STATE } from "../utils/tmdbImportOffer";
 
 function TMDBCallbackPage() {
   usePageTitle("Connecting TMDB");
@@ -29,7 +30,8 @@ function TMDBCallbackPage() {
     createTMDBSession(requestToken)
       .then(() => {
         showSuccess("TMDB account connected! Your ratings will now sync.");
-        navigate("/movies", { replace: true });
+        // The app offers the TMDB import once on arrival (TmdbImportOffer).
+        navigate("/movies", { replace: true, state: TMDB_IMPORT_OFFER_STATE });
       })
       .catch((err) => {
         showError(getApiError(err, "Failed to complete TMDB connection. Please try again."));

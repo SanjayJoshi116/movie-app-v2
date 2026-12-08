@@ -19,7 +19,7 @@ const mockSet = setEpisodeProgress as jest.Mock;
 const mockDelete = deleteEpisodeProgress as jest.Mock;
 
 const auth = {
-  user: { id: 1, username: "u", email: "", first_name: "", last_name: "", is_staff: false, avatar_url: null },
+  user: { id: 1, username: "u", email: "", first_name: "", last_name: "", is_staff: false, avatar_url: null, email_verified: false },
   isLoading: false,
   isAuthenticated: true,
   login: jest.fn(),

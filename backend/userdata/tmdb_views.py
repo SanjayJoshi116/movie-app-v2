@@ -1,18 +1,20 @@
 import hmac
 import logging
+import math
 from urllib.parse import urlencode
 
 import requests
 from django.core.cache import cache
 from django.db import Error as DBError
-from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework import serializers, status
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 
 from .models import TMDBProfile
-from .serializers import TMDBSessionInputSerializer
-from . import tmdb_client
+from .serializers import INT32_MAX, TMDBSessionInputSerializer
+from . import tmdb_client, tmdb_connection
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +86,8 @@ def tmdb_create_session(request):
         profile.session_id = session_id
         # A reconnect repairs a connection TMDB stopped accepting: same save.
         profile.needs_reconnect = False
+        # The account id belongs to the old session's account.
+        profile.tmdb_account_id = None
         profile.save()
         if old_session_id and old_session_id != session_id:
             tmdb_client.revoke_in_background(request.user.id, old_session_id)
@@ -116,13 +120,125 @@ def tmdb_disconnect(request):
         profile = request.user.tmdb_profile
     except TMDBProfile.DoesNotExist:
         return Response({"connected": False})
-    if profile.session_id or profile.needs_reconnect:
+    if profile.session_id or profile.needs_reconnect or profile.tmdb_account_id is not None:
         # Forget it first, then revoke in the background: the disconnect never
         # waits on TMDB, and a TMDB failure is only logged.
         session_id = profile.session_id
         profile.session_id = ""
         profile.needs_reconnect = False
+        profile.tmdb_account_id = None
         profile.save()
         if session_id:
             tmdb_client.revoke_in_background(request.user.id, session_id)
     return Response({"connected": False})
+
+
+# ── TMDB library import (tmdb-library-import) ────────────────────────────────
+# One page of the connected account's ratings or watchlist per request; the
+# browser loops. The session never leaves the server, so this can't go through
+# the public proxy.
+
+TMDB_CONNECT_FIRST = "Connect your TMDB account first."
+# At most two TMDB calls per request (the account id the first time, then the
+# page), each bounded: test_tmdb_library pins the sum under gunicorn's timeout.
+LIBRARY_TMDB_CALLS = 2
+LIBRARY_BUDGET_SECONDS = LIBRARY_TMDB_CALLS * tmdb_client.TMDB_CALL_DEADLINE
+TMDB_MAX_PAGE = 1000
+TITLE_MAX = 500
+POSTER_MAX = 500
+
+
+class TmdbLibraryThrottle(UserRateThrottle):
+    scope = "tmdb_library"
+
+
+class TmdbLibraryInputSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=sorted(tmdb_client.ACCOUNT_LISTS))
+    page = serializers.IntegerField(min_value=1, max_value=TMDB_MAX_PAGE, default=1)
+
+
+def _finite(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _library_item(record, media_type, rated):
+    """A TMDB list entry in the bulk endpoints' own field names, or None for
+    one the library's import would refuse (which would fail its whole chunk)."""
+    media_id = record["id"]  # an int: result_list
+    if isinstance(media_id, bool) or not 1 <= media_id <= INT32_MAX:
+        return None
+    title = record.get("title" if media_type == "movie" else "name")
+    poster = record.get("poster_path")
+    score = record.get("vote_average")
+    item = {
+        "mediaId": media_id,
+        "mediaType": media_type,
+        # Blank stays blank: the app shows its "Untitled (#id)" label.
+        "title": title.strip()[:TITLE_MAX] if isinstance(title, str) else "",
+        "posterPath": poster if isinstance(poster, str) and 0 < len(poster) <= POSTER_MAX else None,
+        "voteAverage": score if _finite(score) and 0 <= score <= 10 else None,
+    }
+    if rated:
+        rating = record.get("rating")
+        # The app's own scale: 0.5 to 10 in half steps.
+        if not _finite(rating) or not 0.5 <= rating <= 10 or (rating * 2) % 1 != 0:
+            return None
+        item["userRating"] = rating
+    return item
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([TmdbLibraryThrottle])
+def tmdb_library(request):
+    params = TmdbLibraryInputSerializer(data=request.query_params)
+    params.is_valid(raise_exception=True)
+    kind, page = params.validated_data["kind"], params.validated_data["page"]
+    _path, media_type = tmdb_client.ACCOUNT_LISTS[kind]
+
+    # Only ever this user's own stored connection.
+    connection = tmdb_connection.usable_connection(request.user)
+    if connection is None:
+        return Response({"error": TMDB_CONNECT_FIRST}, status=status.HTTP_409_CONFLICT)
+    session_id, account_id = connection
+
+    try:
+        if account_id is None:
+            account = tmdb_client.call_with_deadline(
+                tmdb_client.get_account, tmdb_client.TMDB_CALL_DEADLINE, session_id
+            )
+            account_id = account.get("id")
+            if isinstance(account_id, bool) or not isinstance(account_id, int) or not 1 <= account_id <= INT32_MAX:
+                raise ValueError("TMDB returned no usable account id")
+            # On this thread, not the pool's (the pool does HTTP only).
+            tmdb_connection.store_account_id(request.user, session_id, account_id)
+        data = tmdb_client.call_with_deadline(
+            tmdb_client.get_account_list, tmdb_client.TMDB_CALL_DEADLINE, account_id, kind, session_id, page
+        )
+        if not isinstance(data.get("results"), list):
+            # A failed read, never an empty page: the import would otherwise
+            # report "nothing found" for an account full of ratings.
+            raise ValueError("TMDB returned no result list")
+    except (requests.RequestException, ValueError) as e:
+        if tmdb_client.is_session_rejected(e):
+            tmdb_connection.mark_needs_reconnect(request.user, session_id)
+            return Response({"error": TMDB_CONNECT_FIRST}, status=status.HTTP_409_CONFLICT)
+        if tmdb_client.is_not_found(e):
+            # The stored account id no longer resolves: forget it, so the
+            # next try asks TMDB for it again instead of failing forever.
+            # Still a failed read, never an empty page.
+            tmdb_connection.forget_account_id(request.user, session_id)
+        # Type only: these calls carry the session.
+        logger.warning("TMDB library read failed for user %s (%s)", request.user.id, type(e).__name__)
+        return Response({"error": TMDB_UNREACHABLE}, status=status.HTTP_502_BAD_GATEWAY)
+
+    rated = kind.startswith("rated_")
+    items = [
+        item
+        for record in tmdb_client.result_list(data, "results")
+        if (item := _library_item(record, media_type, rated)) is not None
+    ]
+    total_pages = data.get("total_pages")
+    if isinstance(total_pages, bool) or not isinstance(total_pages, int) or total_pages < 1:
+        total_pages = page
+    return Response({"page": page, "totalPages": min(total_pages, TMDB_MAX_PAGE), "items": items})

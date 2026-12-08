@@ -448,3 +448,126 @@ class TestDevicesTab:
         )
         expect(devices.get_by_role("listitem")).to_have_count(1)
         assert len(state["ended"]) == 1 and state["ended"][0].endswith("/api/auth/sessions/bbb/")
+
+
+# --- tmdb-library-import -------------------------------------------------------
+
+MOCK_TMDB_LIBRARY = {
+    "rated_movies": [
+        {"mediaId": 550, "mediaType": "movie", "title": "Fight Club", "posterPath": "/fc.jpg",
+         "voteAverage": 8.4, "userRating": 9},
+        {"mediaId": 603, "mediaType": "movie", "title": "The Matrix", "posterPath": "/mx.jpg",
+         "voteAverage": 8.2, "userRating": 8.5},
+    ],
+    "rated_tv": [
+        {"mediaId": 1396, "mediaType": "tv", "title": "Breaking Bad", "posterPath": "/bb.jpg",
+         "voteAverage": 8.9, "userRating": 10},
+    ],
+    "watchlist_movies": [
+        {"mediaId": 27205, "mediaType": "movie", "title": "Inception", "posterPath": "/in.jpg", "voteAverage": 8.4},
+    ],
+    "watchlist_tv": [],
+}
+
+
+def mock_tmdb_library(page: Page) -> dict:
+    """Library pages (one per kind) and the two bulk endpoints; returns what was posted."""
+    posted = {"ratings": [], "watchlist": []}
+
+    def library(r):
+        kind = re.search(r"[?&]kind=(\w+)", r.request.url).group(1)
+        fulfill_json(r, {"page": 1, "totalPages": 1, "items": MOCK_TMDB_LIBRARY[kind]})
+
+    def bulk(name):
+        def handler(r):
+            entries = json.loads(r.request.post_data)["entries"]
+            posted[name].extend(entries)
+            fulfill_json(r, {"added": len(entries), "skipped": 0, "ignored": 0, "overLimit": 0})
+        return handler
+
+    page.route("**/api/tmdb-auth/library/**", library)
+    page.route("**/api/ratings/bulk/**", bulk("ratings"))
+    page.route("**/api/watchlist/bulk/**", bulk("watchlist"))
+    return posted
+
+
+class TestTmdbLibraryImport:
+    def test_import_from_edit_profile_adds_ratings_and_watchlist(self, authed_page: Page):
+        goto_movies(authed_page)
+        authed_page.route(
+            "**/api/tmdb-auth/status/**",
+            lambda r: fulfill_json(r, {"connected": True, "needsReconnect": False}),
+        )
+        posted = mock_tmdb_library(authed_page)
+        authed_page.locator(".ant-avatar").first.click()
+        expect(authed_page.locator(".ant-modal")).to_be_visible(timeout=5_000)
+        open_data_tab(authed_page)
+        authed_page.get_by_role("button", name="Import from TMDB").click()
+
+        dialog = authed_page.get_by_role("dialog", name="Import from TMDB")
+        dialog.get_by_role("button", name="Read my TMDB library").click()
+        # One page a second across the four kinds.
+        expect(dialog.get_by_text("3 ratings and 1 watchlist title", exact=True)).to_be_visible(timeout=15_000)
+        assert posted == {"ratings": [], "watchlist": []}, "nothing is written before confirming"
+
+        dialog.get_by_role("button", name="Import 4 titles").click()
+        expect(authed_page.locator(".ant-message-notice-content")).to_contain_text(
+            "Import complete. Ratings: 3 added, 0 already rated. Watchlist: 1 added, 0 already on it.",
+            timeout=8_000,
+        )
+        expect(dialog).not_to_be_visible()
+        assert [e["mediaId"] for e in posted["ratings"]] == [550, 603, 1396]
+        assert [e["userRating"] for e in posted["ratings"]] == [9, 8.5, 10]
+        assert [e["mediaId"] for e in posted["watchlist"]] == [27205]
+
+    def test_import_is_offered_once_after_connecting(self, authed_page: Page):
+        mock_tmdb_movies(authed_page)
+        posted = mock_tmdb_library(authed_page)
+        authed_page.route("**/api/tmdb-auth/create-session/**", lambda r: fulfill_json(r, {"connected": True}))
+        authed_page.goto("/tmdb-callback?request_token=tok&approved=true")
+
+        dialog = authed_page.get_by_role("dialog", name="Import from TMDB")
+        expect(dialog).to_be_visible(timeout=10_000)
+        expect(authed_page).to_have_url(re.compile(r"/movies$"))
+        dialog.get_by_role("button", name="Not now").click()
+        expect(dialog).not_to_be_visible()
+        assert posted == {"ratings": [], "watchlist": []}
+
+        # Consumed: a reload of the page it landed on doesn't offer it again.
+        authed_page.reload()
+        expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
+        expect(authed_page.get_by_role("dialog", name="Import from TMDB")).to_have_count(0)
+
+
+# --- verify-email --------------------------------------------------------------
+
+class TestEmailVerificationTag:
+    def test_unverified_address_can_be_sent_the_link_again(self, authed_page: Page):
+        goto_movies(authed_page)
+        sent = []
+
+        def send(r):
+            sent.append(r.request.method)
+            fulfill_json(r, {"detail": "Confirmation link sent."})
+
+        authed_page.route("**/api/auth/verify-email/send/", send)
+        open_profile_modal(authed_page)
+        modal = authed_page.locator(".ant-modal")
+        expect(modal.get_by_text("Unverified", exact=True)).to_be_visible()
+        modal.get_by_role("button", name="Send confirmation link again").click()
+        expect(authed_page.locator(".ant-message-notice-content")).to_contain_text(
+            "Confirmation link sent. Check your inbox.", timeout=5_000
+        )
+        assert sent == ["POST"]
+
+    def test_verified_address_shows_verified(self, authed_page: Page):
+        # The app reads its user from storage: seed a verified one.
+        authed_page.add_init_script(
+            "localStorage.setItem('cinedb_user', JSON.stringify(%s))"
+            % json.dumps({**MOCK_USER, "email_verified": True})
+        )
+        goto_movies(authed_page)
+        open_profile_modal(authed_page)
+        modal = authed_page.locator(".ant-modal")
+        expect(modal.get_by_text("Verified", exact=True)).to_be_visible()
+        expect(modal.get_by_role("button", name="Send confirmation link again")).to_have_count(0)

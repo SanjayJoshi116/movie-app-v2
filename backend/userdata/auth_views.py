@@ -2,15 +2,21 @@ import hashlib
 import io
 import logging
 import math
+import secrets
 import threading
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.auth.hashers import check_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import User, update_last_login
+from django.contrib.auth.tokens import default_token_generator
+from django.core import signing
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from PIL import Image, ImageOps, UnidentifiedImageError
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
@@ -24,7 +30,7 @@ from rest_framework.decorators import (
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
@@ -53,8 +59,10 @@ from .serializers import (
     PasswordResetConfirmInputSerializer,
     PasswordResetRequestInputSerializer,
     RegisterSerializer,
+    UndoChangeInputSerializer,
     UserProfileUpdateSerializer,
     UserSerializer,
+    VerifyEmailConfirmInputSerializer,
 )
 
 MAX_AVATAR_BYTES = 5 * 1024 * 1024
@@ -225,10 +233,39 @@ class TokenSessionThrottle(AnonRateThrottle):
     scope = "token_refresh"
 
 
+def _lifetime_text(seconds, unit_seconds, unit):
+    """A link timeout as a mail states it ("3 days"), read from the setting
+    that enforces it, so the two can't drift apart."""
+    n = seconds // unit_seconds
+    return f"{n} {unit}{'' if n == 1 else 's'}"
+
+
 def _reset_link_lifetime():
-    """PASSWORD_RESET_TIMEOUT as the reset email states it, so the two can't drift apart."""
-    hours = settings.PASSWORD_RESET_TIMEOUT // 3600
-    return f"{hours} hour{'' if hours == 1 else 's'}"
+    return _lifetime_text(settings.PASSWORD_RESET_TIMEOUT, 3600, "hour")
+
+
+def _reset_url(user):
+    """The password-reset link for `user`, bound to its current password hash."""
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    return f"{settings.FRONTEND_URL}/reset-password/{uid}/{default_token_generator.make_token(user)}"
+
+
+def _load_signed(token, salt, max_age, str_keys):
+    """The payload of a signed link token whose signature and age hold, with an
+    int "u" (account id) and a non-empty string under each of `str_keys`; else
+    None. SignatureExpired is a BadSignature."""
+    try:
+        data = signing.loads(token, salt=salt, max_age=max_age)
+    except signing.BadSignature:
+        return None
+    if not isinstance(data, dict):
+        return None
+    user_pk = data.get("u")
+    if isinstance(user_pk, bool) or not isinstance(user_pk, int):
+        return None
+    if not all(isinstance(data.get(k), str) and data.get(k) for k in str_keys):
+        return None
+    return data
 
 
 def _tokens_for_user(user, request, claims=None):
@@ -323,14 +360,126 @@ class SafeTokenRefreshView(TokenRefreshView):
     throttle_classes = (TokenSessionThrottle,)
 
 
+# ── Email verification (verify-email) ────────────────────────────────────────
+# Soft: an unverified address never blocks sign-in or any feature.
+
+EMAIL_VERIFY_SALT = "userdata.verify-email"
+VERIFY_LINK_INVALID = "This link is invalid or has expired."
+
+
+class VerifyEmailSendThrottle(UserRateThrottle):
+    scope = "verify_email_send"
+
+
+class VerifyEmailConfirmThrottle(AnonRateThrottle):
+    scope = "verify_email_confirm"
+
+
+def _verification_token(user_pk, address):
+    """Signed and timestamped, carrying the account and the address it was
+    sent to. Not default_token_generator: that hash covers the password and
+    the last sign-in, so signing in would end the link."""
+    return signing.dumps({"u": user_pk, "e": address}, salt=EMAIL_VERIFY_SALT)
+
+
+def _user_for_verification_token(token):
+    """The account a confirmation token verifies, or None for every token
+    that can't be used: bad signature, older than EMAIL_VERIFY_TIMEOUT,
+    account gone or inactive, or its address changed since (compared without
+    case), which is what ends a link for a previous address. The row is
+    locked (call inside transaction.atomic()), so an address change can't
+    commit between this check and the flag update."""
+    data = _load_signed(token, EMAIL_VERIFY_SALT, settings.EMAIL_VERIFY_TIMEOUT, ("e",))
+    if data is None:
+        return None
+    user = User.objects.select_for_update().filter(pk=data["u"], is_active=True).first()
+    if user is None or (user.email or "").lower() != data["e"].lower():
+        return None
+    return user
+
+
+def _send_verification(user_pk, username, address):
+    """Mail the confirmation link to `address` (best-effort, off the request
+    thread). Plain values only: called on commit, after the request's objects
+    may have moved on."""
+    url = f"{settings.FRONTEND_URL}/verify-email/{_verification_token(user_pk, address)}"
+    _mail_in_background(
+        address,
+        "Confirm your CINE DB email address",
+        f"Hi {username},\n\n"
+        "Open the link below and press the button to confirm that this address "
+        f"belongs to your CINE DB account:\n{url}\n\n"
+        f"This link works for {_lifetime_text(settings.EMAIL_VERIFY_TIMEOUT, 86400, 'day')}.\n\n"
+        "If you didn't create a CINE DB account or change its email, you can ignore this message.",
+        "email verification",
+        user_pk,
+    )
+
+
+def _queue_verification(user):
+    """Mail a confirmation link to the user's address once the transaction
+    commits (nothing for a blank address). Every path that gives an account a
+    different address calls this, after _mark_email_unverified."""
+    if user.email:
+        user_pk, username, address = user.pk, user.username, user.email
+        transaction.on_commit(lambda: _send_verification(user_pk, username, address))
+
+
+def _set_email_verified(user, verified):
+    """The flag alone, without loading the profile row; the user's cached
+    profile (if loaded) follows. No row means unverified, so marking
+    unverified never creates one."""
+    updated = Profile.objects.filter(user=user, email_verified=not verified).update(email_verified=verified)
+    if verified and not updated:
+        Profile.objects.get_or_create(user=user, defaults={"email_verified": True})
+    cached = user._state.fields_cache.get("profile")
+    if cached is not None:
+        cached.email_verified = verified
+
+
+def _mark_email_unverified(user):
+    _set_email_verified(user, False)
+
+
+def _mark_email_verified(user):
+    _set_email_verified(user, True)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([VerifyEmailSendThrottle])
+def verify_email_send(request):
+    user = request.user
+    if not user.email:
+        return Response(
+            {"detail": "Add an email address to your account first."}, status=status.HTTP_400_BAD_REQUEST
+        )
+    if Profile.objects.filter(user=user, email_verified=True).exists():
+        return Response({"detail": "This email address is already verified."}, status=status.HTTP_400_BAD_REQUEST)
+    _send_verification(user.pk, user.username, user.email)
+    return Response({"detail": "Confirmation link sent."})
+
+
+@api_view(["POST"])
+@authentication_classes([])  # people open mail on another device
+@permission_classes([AllowAny])
+@throttle_classes([VerifyEmailConfirmThrottle])
+def verify_email_confirm(request):
+    body = VerifyEmailConfirmInputSerializer(data=request.data)
+    body.is_valid(raise_exception=True)
+    with transaction.atomic():
+        user = _user_for_verification_token(body.validated_data["token"])
+        if user is None:
+            # One answer for every unusable link; it never says why.
+            return Response({"detail": VERIFY_LINK_INVALID}, status=status.HTTP_400_BAD_REQUEST)
+        _mark_email_verified(user)
+    return Response({"detail": "Email address verified."})
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([PasswordResetThrottle])
 def password_reset_request(request):
-    from django.contrib.auth.tokens import default_token_generator
-    from django.utils.http import urlsafe_base64_encode
-    from django.utils.encoding import force_bytes
-
     body = PasswordResetRequestInputSerializer(data=request.data)
     body.is_valid(raise_exception=True)
     email = body.validated_data["email"].strip()
@@ -343,12 +492,9 @@ def password_reset_request(request):
     for user in User.objects.filter(email__iexact=email, is_active=True):
         if not user.has_usable_password():
             continue
-        token = default_token_generator.make_token(user)
-        uid = urlsafe_base64_encode(force_bytes(user.pk))
-        reset_url = f"{settings.FRONTEND_URL}/reset-password/{uid}/{token}"
         message = (
             f"Hi {user.username},\n\n"
-            f"Click the link below to reset your password:\n{reset_url}\n\n"
+            f"Click the link below to reset your password:\n{_reset_url(user)}\n\n"
             f"This link expires in {_reset_link_lifetime()}.\n\n"
             f"If you didn't request this, you can ignore this email."
         )
@@ -363,7 +509,6 @@ def password_reset_request(request):
 @permission_classes([AllowAny])
 @throttle_classes([PasswordResetConfirmThrottle])
 def password_reset_confirm(request):
-    from django.contrib.auth.tokens import default_token_generator
     from django.contrib.auth.password_validation import validate_password
     from django.core.exceptions import ValidationError as DjangoValidationError
     from django.utils.http import urlsafe_base64_decode
@@ -459,6 +604,8 @@ def register(request):
             if email and _email_taken_under_lock(email):
                 return Response({"email": [EMAIL_TAKEN]}, status=status.HTTP_400_BAD_REQUEST)
             user = serializer.save()
+            # After commit, off the request: a mail failure never fails sign-up.
+            _queue_verification(user)
     except IntegrityError:
         return Response({"detail": "Username is already taken."}, status=status.HTTP_400_BAD_REQUEST)
     tokens = _tokens_for_user(user, request)
@@ -668,11 +815,26 @@ def profile(request):
                 return Response({"email": [EMAIL_TAKEN]}, status=status.HTTP_400_BAD_REQUEST)
             if changed:
                 user.save(update_fields=changed)
+            # The hash in force after this update (a new one when it also
+            # changed the password): the notices' "this wasn't me" links are
+            # bound to it, so they end with the next password change. Read
+            # from the row otherwise: request.user's copy predates a reset
+            # committed since authentication.
+            password_hash = (
+                user.password
+                if "password" in changed
+                else User.objects.filter(pk=user.pk).values_list("password", flat=True).first()
+            )
+            if (user.email or "").lower() != (old_email or "").lower():
+                # A different address (blank included) is unconfirmed again, in
+                # the same transaction; a case-only change keeps its state.
+                _mark_email_unverified(user)
+                _queue_verification(user)
             if old_email and user.email.lower() != old_email.lower():
                 # After commit and off the request thread: a stalled mail
                 # server must not keep the token revoke/reissue below from running.
                 username, user_pk = user.username, user.pk
-                transaction.on_commit(lambda: _notify_email_changed(user_pk, username, old_email))
+                transaction.on_commit(lambda: _notify_email_changed(user_pk, username, old_email, password_hash))
             if user.username != old_username:
                 # The old name is free again, as after a deletion.
                 _clear_login_failures(failure_key)
@@ -681,7 +843,7 @@ def profile(request):
                 # an email change made with a stolen token still reaches the owner.
                 new_username, user_pk = user.username, user.pk
                 transaction.on_commit(
-                    lambda: _notify_username_changed(user_pk, old_username, new_username, old_email)
+                    lambda: _notify_username_changed(user_pk, old_username, new_username, old_email, password_hash)
                 )
     except IntegrityError:
         return Response(
@@ -702,7 +864,52 @@ def profile(request):
     return Response(body)
 
 
-def _notify_email_changed(user_pk, username, old_email):
+# ── "This wasn't me" links in change notices (undo-account-change) ───────────
+
+UNDO_CHANGE_SALT = "userdata.undo-change"
+UNDO_LINK_INVALID = "This link is invalid or has expired."
+
+
+class UndoChangeThrottle(AnonRateThrottle):
+    scope = "undo_change"
+
+
+def _password_digest(password_hash):
+    """What an undo token carries of the password hash: keyed, so the link
+    (signed, not encrypted) gives away nothing about the hash itself."""
+    return salted_hmac(UNDO_CHANGE_SALT, password_hash).hexdigest()
+
+
+def _undo_token(user_pk, address, password_hash):
+    """Signed and timestamped: the account, the address the notice goes to,
+    and the password in force when it was sent. Using the link replaces the
+    password, so it works once, and any other password change ends it too."""
+    return signing.dumps(
+        {"u": user_pk, "e": address, "p": _password_digest(password_hash)}, salt=UNDO_CHANGE_SALT
+    )
+
+
+def _undo_token_data(token):
+    """(user id, address, password digest) of a token whose signature and age
+    hold, else None. Whether it still matches the account is checked under the
+    row lock in undo_change."""
+    data = _load_signed(token, UNDO_CHANGE_SALT, settings.UNDO_CHANGE_TIMEOUT, ("e", "p"))
+    return None if data is None else (data["u"], data["e"], data["p"])
+
+
+def _undo_paragraph(user_pk, address, password_hash):
+    """The closing paragraph both notices share: the link and how long it works."""
+    url = f"{settings.FRONTEND_URL}/undo-change/{_undo_token(user_pk, address, password_hash)}"
+    return (
+        "If you didn't do this, someone else knows your password. Open the link below and "
+        "press the button: it puts this address back on the account, signs every device out, "
+        f"and mails you a link to set a new password.\n{url}\n\n"
+        f"The link works for {_lifetime_text(settings.UNDO_CHANGE_TIMEOUT, 86400, 'day')}, "
+        "and until the password is next changed."
+    )
+
+
+def _notify_email_changed(user_pk, username, old_email, password_hash):
     """Tell the previous address its account email changed (best-effort; the
     change already succeeded and is never reported as failed because of this)."""
     _mail_in_background(
@@ -711,13 +918,13 @@ def _notify_email_changed(user_pk, username, old_email):
         f"Hi {username},\n\n"
         "The email address on your CINE DB account was just changed from this "
         "address to a new one.\n\n"
-        "If you didn't do this, reset your password and contact support right away.",
+        + _undo_paragraph(user_pk, old_email, password_hash),
         "email-change notice",
         user_pk,
     )
 
 
-def _notify_username_changed(user_pk, old_username, new_username, address):
+def _notify_username_changed(user_pk, old_username, new_username, address, password_hash):
     """Tell the account's address its username changed (best-effort, like
     _notify_email_changed)."""
     _mail_in_background(
@@ -726,10 +933,74 @@ def _notify_username_changed(user_pk, old_username, new_username, address):
         "Hi,\n\n"
         f"The username on your CINE DB account was just changed from {old_username} "
         f"to {new_username}. Use the new username to sign in.\n\n"
-        "If you didn't do this, reset your password and contact support right away.",
+        + _undo_paragraph(user_pk, address, password_hash),
         "username-change notice",
         user_pk,
     )
+
+
+@api_view(["POST"])
+@authentication_classes([])  # the owner may be signed out everywhere
+@permission_classes([AllowAny])
+@throttle_classes([UndoChangeThrottle])
+def undo_change(request):
+    """Secure an account for the address a change notice went to: restore that
+    address, replace the password with one nobody knows, end every session and
+    mail a reset link there. One transaction: all of it or none."""
+    body = UndoChangeInputSerializer(data=request.data)
+    body.is_valid(raise_exception=True)
+    invalid = Response({"detail": UNDO_LINK_INVALID}, status=status.HTTP_400_BAD_REQUEST)
+    data = _undo_token_data(body.validated_data["token"])
+    if data is None:
+        return invalid
+    user_pk, address, digest = data
+    # Usable and random, not unusable: the reset flow skips accounts without a
+    # usable password, which would lock the owner out too. Hashed before the
+    # row lock, which token refreshes wait on.
+    new_password_hash = make_password(secrets.token_urlsafe(32))
+    with transaction.atomic():
+        # The address lock before the row lock, the order profile updates take
+        # them in, or the two could deadlock. One address per account: if
+        # another account took it meanwhile, this one ends up with none.
+        # Either way the intruder's address is gone.
+        taken = _email_taken_under_lock(address, exclude_pk=user_pk)
+        user = User.objects.select_for_update().filter(pk=user_pk, is_active=True).first()
+        # The password in force when the notice was sent: a used link, or any
+        # password change since, no longer matches.
+        if user is None or not constant_time_compare(digest, _password_digest(user.password)):
+            return invalid
+        restored = "" if taken else address
+        fields = ["password"]
+        if user.email != restored:
+            user.email = restored
+            fields.append("email")
+        # The new hash also ends every refresh and access token (password claim).
+        user.password = new_password_hash
+        user.save(update_fields=fields)
+        if restored:
+            # The link reached this mailbox: the address is proven (verify-email).
+            _mark_email_verified(user)
+        else:
+            _mark_email_unverified(user)
+        _revoke_all_refresh_tokens(user)
+        _clear_login_failures(_login_failure_key(user.username))
+        # Made after the password was replaced (reset tokens are bound to the
+        # hash), and mailed straight to the proven mailbox, which may no
+        # longer be the account's address.
+        reset_url = _reset_url(user)
+        message = (
+            f"Hi {user.username},\n\n"
+            "Your CINE DB account was secured: its password was replaced and every device was signed out.\n\n"
+            f"Set a new password with the link below, then sign in as {user.username}:\n{reset_url}\n\n"
+            f"This link expires in {_reset_link_lifetime()}."
+            + (" After that, use \"Forgot password?\" on the sign-in page with this address." if restored else "")
+        )
+        secured_pk = user.pk
+        transaction.on_commit(lambda: _mail_in_background(
+            address, "Set a new CINE DB password", message, "account-secured reset", secured_pk,
+        ))
+    # Generic: never says which address, or whether one was restored.
+    return Response({"detail": "Your account is secured. Check your inbox for a link to set a new password."})
 
 
 def _reencode_avatar(file, image_format):

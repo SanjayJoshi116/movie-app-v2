@@ -6,7 +6,7 @@ import { useRecentSearches } from "../../hooks/useRecentSearches";
 
 const wrapper = ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>;
 
-const USER = { id: 1, username: "a", email: "a@x.test", first_name: "", last_name: "", is_staff: false, avatar_url: null };
+const USER = { id: 1, username: "a", email: "a@x.test", first_name: "", last_name: "", is_staff: false, avatar_url: null, email_verified: false };
 
 let realAdapter: typeof publicApi.defaults.adapter;
 let logoutBodies: unknown[];

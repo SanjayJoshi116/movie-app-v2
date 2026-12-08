@@ -220,6 +220,10 @@ REST_FRAMEWORK = {
         "tmdb_proxy": "120/min",
         "notifications": "30/min",
         "followed_recs": "30/min",
+        "tmdb_library": "60/min",
+        "verify_email_send": "5/hour",
+        "verify_email_confirm": "20/hour",
+        "undo_change": "10/hour",
         "token_refresh": "60/min",
     },
     # How many reverse proxies sit in front of Django. DRF then takes the
@@ -363,6 +367,10 @@ except ValueError:
 # Reset links expire after 1 hour (Django default is 3 days); the reset
 # email builds its "expires in" sentence from this value.
 PASSWORD_RESET_TIMEOUT = 3600
+# How long an email-confirmation link works (verify-email), in seconds.
+EMAIL_VERIFY_TIMEOUT = 3 * 24 * 3600
+# How long a change notice's "this wasn't me" link works (undo-account-change).
+UNDO_CHANGE_TIMEOUT = 7 * 24 * 3600
 
 # Who may create an account: "open" (anyone who can reach the server, the
 # default) or "closed" (register answers 403; accounts come from

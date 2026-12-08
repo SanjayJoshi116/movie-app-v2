@@ -10,6 +10,7 @@ import {
   DatabaseOutlined,
   ClearOutlined,
   ExclamationCircleOutlined,
+  ImportOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../hooks/useToast";
@@ -20,6 +21,7 @@ import { useListsContext } from "../context/useListsContext";
 import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
 import CSVUploadModal from "./CSVUploadModal";
 import CSVImportAllModal from "./lists/CSVImportAllModal";
+import TmdbImportModal from "./TmdbImportModal";
 import PasswordStrengthMeter from "./PasswordStrengthMeter";
 import { InfoTooltip } from "./InfoTooltip";
 import { RegionSelect } from "./RegionSelect";
@@ -29,6 +31,7 @@ import { downloadAllAsZip } from "../utils/export";
 import {
   getTMDBAuthStatus, type TMDBAuthStatus, getTMDBRequestToken, disconnectTMDB, uploadAvatar, removeAvatar,
   getFollowedPeople, getAllEpisodeProgress, clearLibrary, currentSessionGeneration, isCurrentSession,
+  sendVerificationEmail,
   type ClearLibraryResult,
 } from "../api/userApi";
 import userApi, { SessionEndedError } from "../api/userApi";
@@ -85,6 +88,8 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   const reloadFollowed = useContext(FollowedPeopleContext)?.reload;
   const [csvOpen, setCsvOpen] = useState(false);
   const [importAllOpen, setImportAllOpen] = useState(false);
+  const [tmdbImportOpen, setTmdbImportOpen] = useState(false);
+  const [verifySending, setVerifySending] = useState(false);
   // undefined = still checking, null = the check failed: until it answers,
   // neither "connected" nor "not connected" is known.
   const [tmdbStatus, setTmdbStatus] = useState<TMDBAuthStatus | null | undefined>(undefined);
@@ -244,6 +249,22 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
     }
   };
 
+  const handleSendVerification = async () => {
+    const generation = currentSessionGeneration();
+    setVerifySending(true);
+    try {
+      await sendVerificationEmail();
+      if (isCurrentSession(generation)) showSuccess("Confirmation link sent. Check your inbox.");
+    } catch (err) {
+      // The server's reason on a 400 or 429 ("already verified", the wait).
+      if (isCurrentSession(generation)) {
+        showError(getApiError(err, "Couldn't send the confirmation link. Try again."));
+      }
+    } finally {
+      if (isCurrentSession(generation)) setVerifySending(false);
+    }
+  };
+
   const handleConnectTMDB = async () => {
     setTmdbLoading(true);
     try {
@@ -388,10 +409,34 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
             <Input />
           </Form.Item>
           <Form.Item
-            label="Email"
+            label={
+              <Space size={6}>
+                Email
+                {/* The saved address's state, not what is being typed. */}
+                {user?.email &&
+                  (user.email_verified ? (
+                    <Tag color="success" style={{ margin: 0 }}>Verified</Tag>
+                  ) : (
+                    <Tag color="warning" style={{ margin: 0 }}>Unverified</Tag>
+                  ))}
+              </Space>
+            }
             name="email"
             rules={[{ type: "email", message: "Invalid email." }]}
             style={{ marginBottom: 12, flex: 1 }}
+            extra={
+              user?.email && !user.email_verified ? (
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0 }}
+                  loading={verifySending}
+                  onClick={handleSendVerification}
+                >
+                  Send confirmation link again
+                </Button>
+              ) : undefined
+            }
           >
             <Input />
           </Form.Item>
@@ -517,14 +562,20 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
           </div>
         </Space>
       ) : tmdbStatus.connected ? (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <Tag icon={<CheckCircleOutlined />} color="success" style={{ margin: 0 }}>
-            Connected
-          </Tag>
-          <Button size="small" danger loading={tmdbLoading} onClick={handleDisconnectTMDB}>
-            Disconnect
+        <Space direction="vertical" size={10} style={{ width: "100%" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <Tag icon={<CheckCircleOutlined />} color="success" style={{ margin: 0 }}>
+              Connected
+            </Tag>
+            <Button size="small" danger loading={tmdbLoading} onClick={handleDisconnectTMDB}>
+              Disconnect
+            </Button>
+          </div>
+          {/* Only for a healthy connection: a marked one would be refused. */}
+          <Button block icon={<ImportOutlined />} disabled={tmdbLoading} onClick={() => setTmdbImportOpen(true)}>
+            Import from TMDB
           </Button>
-        </div>
+        </Space>
       ) : (
         <Button block loading={tmdbLoading} onClick={handleConnectTMDB}>
           Connect TMDB Account
@@ -625,6 +676,13 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
 
       <CSVUploadModal open={csvOpen} onClose={() => setCsvOpen(false)} onBusyChange={setImportBusy} />
       <CSVImportAllModal open={importAllOpen} onClose={() => setImportAllOpen(false)} onBusyChange={setImportBusy} />
+      <TmdbImportModal
+        open={tmdbImportOpen}
+        onClose={() => setTmdbImportOpen(false)}
+        onBusyChange={setImportBusy}
+        // A refused read marked the connection: show "Needs reconnecting" here.
+        onConnectionRefused={() => setTmdbStatusRetry((n) => n + 1)}
+      />
     </>
   );
 }

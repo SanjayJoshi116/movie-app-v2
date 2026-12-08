@@ -23,7 +23,7 @@ const mockPost = userApi.post as jest.Mock;
 const mockDelete = userApi.delete as jest.Mock;
 
 const mockAuthValue = {
-  user: { id: 1, username: "testuser", email: "t@t.com", first_name: "", last_name: "", is_staff: false, avatar_url: null },
+  user: { id: 1, username: "testuser", email: "t@t.com", first_name: "", last_name: "", is_staff: false, avatar_url: null, email_verified: false },
   isLoading: false,
   isAuthenticated: true,
   login: jest.fn(),

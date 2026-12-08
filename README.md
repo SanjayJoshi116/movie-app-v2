@@ -28,7 +28,7 @@ CINE DB is a full-stack movie and TV tracking app: a React + TypeScript frontend
 
 ## Highlights
 
-- **49 REST API endpoints** across health check, TMDB proxy, auth, watchlist/watched, ratings, lists, stats, episode progress, follows, recommendations, notifications, and TMDB OAuth (`## API Overview` below)
+- **53 REST API endpoints** across health check, TMDB proxy, auth, watchlist/watched, ratings, lists, stats, episode progress, follows, recommendations, notifications, and TMDB OAuth (`## API Overview` below)
 - **JWT auth** with silent refresh + rotation/blacklisting (coordinated across browser tabs), server-side logout, all other sessions revoked on password change/reset, email-based password reset
 - **Personalized recommendations** — K-means clustering (scikit-learn) over rating-weighted genre vectors, pre-computed and cached per user
 - **Dockerized, 3-service production stack** — nginx + React build, Django/Gunicorn, PostgreSQL (`## Docker Setup`)
@@ -125,6 +125,9 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Password Change Signs Out Other Devices** — Tokens are bound to the current password. Changing it (or completing a reset) ends every other session at once, including its already-issued access token and any refresh that was in flight. The device that made the change stays signed in
 - **Profile Photo** — Upload/remove a JPEG/PNG/WebP avatar (5MB max) from the Edit Profile modal; replaces the initials avatar in the sidebar/bottom nav everywhere. Each upload gets a new URL, so a new photo shows at once; a replaced, removed or deleted-account photo is no longer served, and a failed replace keeps the current one
 - **TMDB Connection** — Disconnecting TMDB, or deleting your account while connected, also revokes the session on TMDB's side (best-effort; a TMDB outage never blocks either). When TMDB stops accepting the connection (revoked or expired on TMDB's side), Edit Profile shows "Needs reconnecting" with Reconnect TMDB, instead of "Connected", and rating syncs pause until you reconnect
+- **Import from TMDB** — With TMDB connected, bring that account's ratings and watchlist into the library (Edit Profile, or offered once right after connecting): it shows what it found first, only adds (existing ratings and watchlist entries stay), never marks rated titles watched, and sends nothing back to TMDB
+- **Email Verification** — A new or changed email address is mailed a confirmation link; the link's page confirms it with one button, signed in or not. Edit Profile shows Verified / Unverified and can send the link again. Soft: nothing is blocked for an unverified address
+- **"This Wasn't Me" Link** — The notice mailed when an account's email or username changes carries a link that takes the account back: it restores the notified address, replaces the password, signs every device out and mails a link to set a new password. Works once, for 7 days
 - **Lockout Help** — A sign-in refused for too many attempts shows how long to wait in a notice that counts down, with a password-reset link when the wait is long; the account's address gets one mail when the limit is reached
 - **Registration Modes** — `REGISTRATION=closed` stops new sign-ups on a private instance (the sign-in page hides Register); accounts are then made with `manage.py create_account`
 
@@ -280,6 +283,7 @@ src/
 │   ├── HeroBanner.tsx           # Trending title hero with backdrop and CTA
 │   ├── SkeletonCard.tsx         # Skeleton placeholder for media cards
 │   ├── LoadError.tsx            # Shared failed-load / not-found state (antd Result) with optional in-place Retry
+│   ├── LinkButton.tsx           # antd Button that is a real link (href), plain clicks routed in-app
 │   ├── LoadMoreError.tsx        # Inline "Couldn't load more" + Retry under an infinite-scroll grid
 │   ├── TrailerEmbed.tsx         # YouTube thumbnail + play button; youtube-nocookie iframe only after activation
 │   ├── CardLink.tsx             # Real router <Link> for any card that opens a page (Tab/Enter, new tab,
@@ -310,6 +314,8 @@ src/
 │   │                            #   season sits behind its own collapse toggle; spoiler shield hides
 │   │                            #   episodes past your progress (per-episode reveal, device switch)
 │   ├── CSVUploadModal.tsx       # CSV import modal with preview + TMDB poster enrichment
+│   ├── TmdbImportModal.tsx      # Import from TMDB: reads the connected account's ratings + watchlist, add-only
+│   ├── TmdbImportOffer.tsx      # Opens that import once after a successful TMDB connect (router-state flag)
 │   ├── ProfileModal.tsx         # Edit profile, tabbed (Account / Data & TMDB / Devices / Danger Zone): avatar upload,
 │   │                            #   change password w/ strength meter, backup + clear library + delete account (password-confirmed), TMDB OAuth connect
 │   ├── DevicesTab.tsx           # Edit Profile's Devices tab: live sign-in sessions, sign out one / all others
@@ -351,6 +357,7 @@ src/
 │   ├── useActionIconColor.ts    # Idle watched/watchlist icon color: gold (dark) / theme text color (light)
 │   ├── useScrollBehavior.ts     # Programmatic scroll behavior: instant under reduced motion, else smooth
 │   ├── useLatestOnly.ts         # Applies only the latest of overlapping async reads (import dialogs' file picks)
+│   ├── useLinkAction.ts         # One press of a mailed link's button (verify email, undo change): 400 = invalid link
 │   └── useFlashTooltip.ts       # Force-shows a nav icon's tooltip for ~1.4s after click,
 │                                #   used by Sidebar.tsx and BottomNav.tsx
 ├── pages/
@@ -376,6 +383,8 @@ src/
 │   ├── RegisterPage.tsx         # /register
 │   ├── ForgotPasswordPage.tsx   # /forgot-password — email-based reset link request
 │   ├── ResetPasswordPage.tsx    # /reset-password/:uid/:token — set new password from link
+│   ├── VerifyEmailPage.tsx      # /verify-email/:token — confirm an email address with one button (signed in or out)
+│   ├── UndoChangePage.tsx       # /undo-change/:token — "this wasn't me": secure the account from a change notice
 │   ├── TMDBCallbackPage.tsx     # /tmdb-callback — completes TMDB OAuth session exchange
 │   └── NotFoundPage.tsx         # Any unknown path — "Page not found" + link to Movies (URL kept)
 ├── utils/
@@ -1063,6 +1072,9 @@ Every job has a `timeout-minutes` cap (e2e 15, the others 20), and `e2e/python/p
 | POST            | `/api/auth/sessions/end-others/`            | Sign out every session except this one                       |
 | POST            | `/api/auth/password-reset/`                 | Request email password reset link                  |
 | POST            | `/api/auth/password-reset/confirm/`         | Confirm reset with uid + token + new password      |
+| POST            | `/api/auth/verify-email/send/`              | Mail the confirmation link again (signed in)     |
+| POST            | `/api/auth/verify-email/confirm/`           | Confirm an email address with the link's token   |
+| POST            | `/api/auth/undo-change/`                    | Secure an account from a change notice's link    |
 | GET/POST        | `/api/watchlist/`                           | List or add watchlist entries                      |
 | DELETE/PATCH    | `/api/watchlist/<id>/`                      | Remove or update a watchlist entry                 |
 | DELETE          | `/api/watchlist/clear/`                     | Remove all watchlist entries                       |
@@ -1096,6 +1108,7 @@ Every job has a `timeout-minutes` cap (e2e 15, the others 20), and `e2e/python/p
 | POST            | `/api/tmdb-auth/create-session/`            | Complete TMDB OAuth, store session                 |
 | GET             | `/api/tmdb-auth/status/`                    | Check if TMDB account is connected                 |
 | DELETE          | `/api/tmdb-auth/disconnect/`                | Disconnect TMDB account                            |
+| GET             | `/api/tmdb-auth/library/`                   | One page of the connected TMDB account's ratings or watchlist (`kind`, `page`) |
 
 ---
 

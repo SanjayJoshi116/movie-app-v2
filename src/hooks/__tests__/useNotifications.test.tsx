@@ -20,7 +20,7 @@ const mockPoll = fetchNewReleaseNotifications as jest.Mock;
 const mockMarkSeen = markNotificationsSeen as jest.Mock;
 
 const auth = {
-  user: { id: 1, username: "u", email: "", first_name: "", last_name: "", is_staff: false, avatar_url: null },
+  user: { id: 1, username: "u", email: "", first_name: "", last_name: "", is_staff: false, avatar_url: null, email_verified: false },
   isLoading: false, isAuthenticated: true,
   login: jest.fn(), register: jest.fn(), logout: jest.fn(), updateProfile: jest.fn(), setUserData: jest.fn(),
 };

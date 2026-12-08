@@ -11,12 +11,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import library_limits
-from .models import RatingEntry, TMDBProfile
+from .models import RatingEntry
 from .pagination import DefaultPagination
 from .bulk_import import bulk_import, timestamp_or_now
 from .serializers import BulkRatingEntrySerializer, RatingEntrySerializer
 from .signals import schedule_refresh
-from . import tmdb_client
+from . import tmdb_client, tmdb_connection
 
 logger = logging.getLogger(__name__)
 
@@ -49,30 +49,6 @@ def _rating_lock(user_id, media_type, media_id):
             pass
 
 
-def _usable_tmdb_session_id(user):
-    """The session to sync with, or "" when there is none or it is marked as
-    needing reconnect (TMDB would only refuse it). Read fresh, not from the
-    cached user.tmdb_profile, so a mark set by another request is seen."""
-    profile = TMDBProfile.objects.filter(user=user).only("session_id", "needs_reconnect").first()
-    if profile is None or profile.needs_reconnect:
-        return ""
-    return profile.session_id
-
-
-def _mark_needs_reconnect(user, session_id):
-    """Mark the connection, but only if it still holds the session TMDB
-    refused: a late refusal must not flag a session stored by a reconnect
-    since. The field is encrypted with random output, so it can't be filtered
-    on: the row is read under a lock and compared decrypted. Only the flag is
-    saved, never the session."""
-    with transaction.atomic():
-        profile = TMDBProfile.objects.select_for_update().filter(user=user).first()
-        if profile is None or profile.needs_reconnect or profile.session_id != session_id:
-            return
-        profile.needs_reconnect = True
-        profile.save(update_fields=["needs_reconnect"])
-
-
 def _sync_to_tmdb(user, action, call):
     """Mirror a rating change to the user's connected TMDB account, if any,
     after the local change is saved. Best-effort and bounded: a TMDB failure,
@@ -82,14 +58,14 @@ def _sync_to_tmdb(user, action, call):
     server processes could arrive out of order. A refusal of the user's
     session marks the connection for reconnect (on this thread, never the
     pool's); a refused server key marks nobody."""
-    session_id = _usable_tmdb_session_id(user)
+    session_id = tmdb_connection.usable_session_id(user)
     if not session_id:
         return
     try:
         tmdb_client.call_with_deadline(call, tmdb_client.TMDB_CALL_DEADLINE, session_id)
     except (requests.RequestException, ValueError) as e:
         if tmdb_client.is_session_rejected(e):
-            _mark_needs_reconnect(user, session_id)
+            tmdb_connection.mark_needs_reconnect(user, session_id)
         # Type only: str(e) carries the request URL, session_id included.
         logger.warning("TMDB rating %s failed for user %s (%s)", action, user.pk, type(e).__name__)
 

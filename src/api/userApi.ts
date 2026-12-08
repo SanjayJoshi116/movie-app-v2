@@ -1,7 +1,7 @@
 import axios from "axios";
 import { fetchAllPages } from "../utils/fetchAllPages";
 import type { MediaType } from "../types";
-import type { BulkImportResponseDTO, SessionDTO } from "../types/domain";
+import type { AuthUser, BulkImportResponseDTO, SessionDTO } from "../types/domain";
 import { deviceTimeZone } from "../utils/formatDate";
 
 // Same-origin by default: nginx routes /api in production, and in development
@@ -374,6 +374,31 @@ export interface ClearLibraryResult {
 export const clearLibrary = (password: string) =>
   userApi.post<ClearLibraryResult>("/auth/clear-library/", { password });
 
+export type TmdbLibraryKind = "rated_movies" | "rated_tv" | "watchlist_movies" | "watchlist_tv";
+
+/** One title from the connected TMDB account, in the bulk endpoints' field names. */
+export interface TmdbLibraryItem {
+  mediaId: number;
+  mediaType: "movie" | "tv";
+  /** Blank when TMDB has none: shown through `mediaLabel`. */
+  title: string;
+  posterPath: string | null;
+  voteAverage: number | null;
+  /** Rated kinds only: 0.5 to 10 in half steps. */
+  userRating?: number;
+}
+
+export interface TmdbLibraryPage {
+  page: number;
+  totalPages: number;
+  items: TmdbLibraryItem[];
+}
+
+/** One page (20 titles) of the connected TMDB account's ratings or watchlist.
+ *  `409`: no usable connection. `502`: TMDB failed. `429`: wait `Retry-After`. */
+export const getTmdbLibraryPage = (kind: TmdbLibraryKind, page: number) =>
+  userApi.get<TmdbLibraryPage>("/tmdb-auth/library/", { params: { kind, page } });
+
 export const getSessions = () => userApi.get<{ sessions: SessionDTO[] }>("/auth/sessions/");
 
 /** Ends another session of this account; it stops at its next token refresh (up to an hour). */
@@ -411,6 +436,24 @@ export function getPublicConfig(): Promise<PublicConfig> {
 
 export const requestPasswordReset = (email: string) =>
   publicApi.post<{ detail: string }>("/auth/password-reset/", { email });
+
+/** Mails the signed-in account's address a new confirmation link. `400`: no
+ *  address, or already verified. `429`: asked too often. */
+export const sendVerificationEmail = () => userApi.post<{ detail: string }>("/auth/verify-email/send/");
+
+/** Confirms the address a mailed link was sent to. No sign-in needed (people
+ *  open mail on another device), so it goes through `publicApi`. */
+export const confirmEmail = (token: string) =>
+  publicApi.post<{ detail: string }>("/auth/verify-email/confirm/", { token });
+
+/** Secures an account from a change notice's "this wasn't me" link: restores
+ *  the notified address, replaces the password, ends every session and mails
+ *  a reset link there. No sign-in needed. `400`: the link can't be used. */
+export const undoAccountChange = (token: string) =>
+  publicApi.post<{ detail: string }>("/auth/undo-change/", { token });
+
+/** The signed-in account as the server has it now. */
+export const getProfile = () => userApi.get<AuthUser>("/auth/profile/");
 
 export const confirmPasswordReset = (uid: string, token: string, newPassword: string) =>
   publicApi.post<{ detail: string }>("/auth/password-reset/confirm/", { uid, token, new_password: newPassword });

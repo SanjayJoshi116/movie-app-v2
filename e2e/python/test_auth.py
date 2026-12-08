@@ -3,6 +3,7 @@ Auth tests: login, register, forgot password, reset password, protected routes.
 These tests do NOT use authed_page — they run as unauthenticated by default.
 """
 import json
+import re
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -273,3 +274,72 @@ class TestResetPasswordPage:
         page.get_by_label("Confirm Password").fill("newvalidpass")
         page.get_by_role("button", name="Reset Password").click()
         expect(page.locator(".ant-message-notice-content")).to_be_visible(timeout=8_000)
+
+
+# ---------------------------------------------------------------------------
+# Email confirmation page (verify-email)
+# ---------------------------------------------------------------------------
+
+class TestVerifyEmailPage:
+    def test_nothing_is_confirmed_until_the_button_is_pressed(self, page: Page):
+        calls = []
+
+        def confirm(r):
+            calls.append(json.loads(r.request.post_data))
+            fulfill_json(r, {"detail": "Email address verified."})
+
+        page.route("**/api/auth/verify-email/confirm/", confirm)
+        page.goto("/verify-email/abc:def:ghi")
+        button = page.get_by_role("button", name="Confirm this address")
+        expect(button).to_be_visible()
+        assert calls == [], "loading the page must not confirm anything"
+
+        button.click()
+        expect(page.get_by_text("Your email address is confirmed.")).to_be_visible(timeout=5_000)
+        assert calls == [{"token": "abc:def:ghi"}]
+        page.get_by_role("link", name="Sign in").click()
+        expect(page).to_have_url(re.compile(r"/login$"))
+
+    def test_unusable_link_says_so(self, page: Page):
+        page.route("**/api/auth/verify-email/confirm/", lambda r: fulfill_json(r, {
+            "detail": "This link is invalid or has expired."
+        }, status=400))
+        page.goto("/verify-email/expired")
+        page.get_by_role("button", name="Confirm this address").click()
+        expect(page.get_by_text("This link is invalid or has expired.")).to_be_visible(timeout=5_000)
+        expect(page.get_by_role("button", name="Confirm this address")).to_have_count(0)
+
+
+# ---------------------------------------------------------------------------
+# "This wasn't me" page (undo-account-change)
+# ---------------------------------------------------------------------------
+
+class TestUndoChangePage:
+    def test_nothing_changes_until_the_button_is_pressed(self, page: Page):
+        calls = []
+
+        def undo(r):
+            calls.append(json.loads(r.request.post_data))
+            fulfill_json(r, {"detail": "Your account is secured. Check your inbox for a link to set a new password."})
+
+        page.route("**/api/auth/undo-change/", undo)
+        page.goto("/undo-change/abc:def:ghi")
+        button = page.get_by_role("button", name="Secure my account")
+        expect(button).to_be_visible()
+        expect(page.get_by_text("sign every device out")).to_be_visible()
+        assert calls == [], "loading the page must not secure anything"
+
+        button.click()
+        expect(page.get_by_text("Your account is secured.")).to_be_visible(timeout=5_000)
+        assert calls == [{"token": "abc:def:ghi"}]
+        page.get_by_role("link", name="Go to sign in").click()
+        expect(page).to_have_url(re.compile(r"/login$"))
+
+    def test_unusable_link_says_so(self, page: Page):
+        page.route("**/api/auth/undo-change/", lambda r: fulfill_json(r, {
+            "detail": "This link is invalid or has expired."
+        }, status=400))
+        page.goto("/undo-change/used")
+        page.get_by_role("button", name="Secure my account").click()
+        expect(page.get_by_text("This link is invalid or has expired.")).to_be_visible(timeout=5_000)
+        expect(page.get_by_role("button", name="Secure my account")).to_have_count(0)

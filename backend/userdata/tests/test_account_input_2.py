@@ -66,7 +66,11 @@ class RenameRequiresPasswordTests(APITestCase):
                 "username": "ivy2", "email": "new@example.com", "current_password": PASSWORD,
             }, format="json")
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
-        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["ivy@example.com", "ivy@example.com"])
+        # Both notices to the old address; the new one gets only its confirmation link (verify-email).
+        notices = [m for m in mail.outbox if "/verify-email/" not in m.body]
+        self.assertEqual([m.to[0] for m in notices], ["ivy@example.com", "ivy@example.com"])
+        links = [m for m in mail.outbox if "/verify-email/" in m.body]
+        self.assertEqual([m.to[0] for m in links], ["new@example.com"])
 
     def test_notice_waits_for_commit_and_mail_failure_doesnt_fail_the_rename(self):
         with patch("userdata.auth_views._in_background") as background, \

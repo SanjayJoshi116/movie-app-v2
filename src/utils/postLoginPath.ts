@@ -12,9 +12,15 @@ export function isAuthOnlyPath(pathname: string): boolean {
   return AUTH_ONLY_PATHS.some((path) => matchPath(path, pathname) !== null);
 }
 
-/** Password-reset links, public whether or not anyone is signed in. */
-export function isResetPasswordPath(pathname: string): boolean {
-  return matchPath("/reset-password/*", pathname) !== null;
+/** Links mailed to a user, open whether or not anyone is signed in: password
+ *  reset, email confirmation (opened on any device), and "this wasn't me"
+ *  (the owner may be signed out everywhere). A new token link joins this list,
+ *  and nginx.conf's redaction and Referrer-Policy maps. */
+const PUBLIC_LINK_PATHS = ["/reset-password/*", "/verify-email/*", "/undo-change/*"];
+
+/** Whether a pathname opens one of the mailed links (matched like isAuthOnlyPath). */
+export function isPublicLinkPath(pathname: string): boolean {
+  return PUBLIC_LINK_PATHS.some((path) => matchPath(path, pathname) !== null);
 }
 
 /**

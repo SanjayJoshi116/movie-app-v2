@@ -136,12 +136,14 @@ class AccessLogRedactionTests(SimpleTestCase):
     def test_uri_map_redacts_reset_and_callback(self):
         uri_map = self.maps["$request_uri $log_request_uri"]
         self.assertRegex(uri_map, r"~\^/reset-password/\s+\"/reset-password/\[redacted\]\"\s*;")
+        self.assertRegex(uri_map, r"~\^/verify-email/\s+\"/verify-email/\[redacted\]\"\s*;")
+        self.assertRegex(uri_map, r"~\^/undo-change/\s+\"/undo-change/\[redacted\]\"\s*;")
         self.assertRegex(uri_map, r"~\^/tmdb-callback\s+\"[^\"$]*\[redacted\]\"\s*;")
         self.assertRegex(uri_map, r"default\s+\$request_uri\s*;")
 
     def test_referer_map_redacts_reset_and_callback(self):
         ref_map = self.maps["$http_referer $log_referer"]
-        for path in ("reset-password/", "tmdb-callback"):
+        for path in ("reset-password/", "verify-email/", "undo-change/", "tmdb-callback"):
             with self.subTest(path=path):
                 self.assertRegex(ref_map, rf"~\^https\?://\[\^/\]\+/{path}\s+\"[^\"$]*redacted[^\"$]*\"\s*;")
         self.assertRegex(ref_map, r"default\s+\$http_referer\s*;")
@@ -196,7 +198,7 @@ class TokenPageReferrerTests(SimpleTestCase):
         self.policy_map = _blocks(self.conf, "map")["$request_uri $referrer_policy"]
 
     def test_token_pages_get_no_referrer(self):
-        for path in ("reset-password/", "tmdb-callback"):
+        for path in ("reset-password/", "verify-email/", "undo-change/", "tmdb-callback"):
             with self.subTest(path=path):
                 self.assertRegex(self.policy_map, rf'~\^/{path}\s+"no-referrer"\s*;')
 

@@ -32,6 +32,9 @@ urlpatterns = [
     path("auth/sessions/", auth_views.list_sessions),
     path("auth/sessions/end-others/", auth_views.end_other_sessions),
     path("auth/sessions/<str:sid>/", auth_views.end_session),
+    path("auth/verify-email/send/", auth_views.verify_email_send),
+    path("auth/verify-email/confirm/", auth_views.verify_email_confirm),
+    path("auth/undo-change/", auth_views.undo_change),
     path("auth/password-reset/", auth_views.password_reset_request),
     path("auth/password-reset/confirm/", auth_views.password_reset_confirm),
 
@@ -87,4 +90,5 @@ urlpatterns = [
     path("tmdb-auth/create-session/", tmdb_views.tmdb_create_session),
     path("tmdb-auth/status/", tmdb_views.tmdb_auth_status),
     path("tmdb-auth/disconnect/", tmdb_views.tmdb_disconnect),
+    path("tmdb-auth/library/", tmdb_views.tmdb_library),
 ]

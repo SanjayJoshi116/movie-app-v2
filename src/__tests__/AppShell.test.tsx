@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import App from "../App";
-import { isAuthOnlyPath, isResetPasswordPath, postLoginPath } from "../utils/postLoginPath";
+import { isAuthOnlyPath, isPublicLinkPath, postLoginPath } from "../utils/postLoginPath";
 
 // fix-shell-sweep-f5: the shell's guard, route boundaries, restored state and
 // filter drawer. Pages and nav are stand-ins; only the shell is under test.
@@ -65,9 +65,11 @@ describe("sign-in page check", () => {
   });
 
   it("treats a reset link as public however it's written", () => {
-    expect(isResetPasswordPath("/reset-password/a/b")).toBe(true);
-    expect(isResetPasswordPath("/Reset-Password/a/b/")).toBe(true);
-    expect(isResetPasswordPath("/movies")).toBe(false);
+    expect(isPublicLinkPath("/reset-password/a/b")).toBe(true);
+    expect(isPublicLinkPath("/Reset-Password/a/b/")).toBe(true);
+    expect(isPublicLinkPath("/verify-email/x:y:z")).toBe(true);
+    expect(isPublicLinkPath("/undo-change/x:y:z/")).toBe(true);
+    expect(isPublicLinkPath("/movies")).toBe(false);
   });
 
   it("doesn't send a sign-in from /login/ back to the form", () => {

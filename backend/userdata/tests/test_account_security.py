@@ -80,16 +80,19 @@ class EmailChangeTests(APITestCase):
 
     def test_old_address_notified(self):
         self._patch_committed(email="new@example.com", current_password=PASSWORD)
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, ["ivy@example.com"])
-        self.assertIn("changed", mail.outbox[0].subject.lower())
+        # The new address gets its confirmation link too (verify-email).
+        notices = [m for m in mail.outbox if m.to == ["ivy@example.com"]]
+        self.assertEqual(len(notices), 1)
+        self.assertIn("changed", notices[0].subject.lower())
+        self.assertEqual(len(mail.outbox), 2)
 
     def test_notice_waits_for_commit(self):
         with patch("userdata.auth_views._in_background") as background, \
                 self.captureOnCommitCallbacks(execute=False) as callbacks:
             self._patch(email="new@example.com", current_password=PASSWORD)
         background.assert_not_called()
-        self.assertEqual(len(callbacks), 1)
+        # The old address's notice and the new address's confirmation link.
+        self.assertEqual(len(callbacks), 2)
 
     def test_mail_failure_does_not_fail_update(self):
         with patch("django.core.mail.send_mail", side_effect=OSError("smtp down")), \

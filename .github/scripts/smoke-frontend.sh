@@ -62,7 +62,7 @@ fi
 # Pages carrying a one-time token in their URL send no Referer (their API calls
 # would otherwise put it in an error-log line); security_headers above checks
 # every other page keeps strict-origin-when-cross-origin.
-for path in "/reset-password/x/y/" "/tmdb-callback?request_token=x&approved=true"; do
+for path in "/reset-password/x/y/" "/verify-email/x:y:z" "/undo-change/x:y:z" "/tmdb-callback?request_token=x&approved=true"; do
   h="$(headers "$path")"
   [ "$(status_of "$h")" = "200" ] || fail "$path: status $(status_of "$h"), expected 200"
   has "$h" "Referrer-Policy" "no-referrer$" "$path"

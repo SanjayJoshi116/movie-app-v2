@@ -7,12 +7,15 @@ import BottomNav from "./components/BottomNav";
 import { FilterPanel } from "./components/layout/FilterPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import RouteAnnouncer from "./components/RouteAnnouncer";
+import { TmdbImportOffer } from "./components/TmdbImportOffer";
 import { useUIContext } from "./context/UIContext";
 import { useAuth } from "./context/AuthContext";
 import { darkThemeConfig, lightThemeConfig } from "./theme/antdTheme";
 import type { FilterValues, SortOption } from "./types";
 import { animeModeOf, browseScope, DEFAULT_SORT, type BrowseScope } from "./utils/browseFilters";
-import { isAuthOnlyPath, isResetPasswordPath, postLoginPath, loginRedirectState } from "./utils/postLoginPath";
+import {
+  isAuthOnlyPath, isPublicLinkPath, postLoginPath, loginRedirectState,
+} from "./utils/postLoginPath";
 import "./App.css";
 
 const HomePage = lazy(() => import("./pages/HomePage"));
@@ -35,6 +38,8 @@ const LoginPage = lazy(() => import("./pages/LoginPage"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
 const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
+const VerifyEmailPage = lazy(() => import("./pages/VerifyEmailPage"));
+const UndoChangePage = lazy(() => import("./pages/UndoChangePage"));
 const TMDBCallbackPage = lazy(() => import("./pages/TMDBCallbackPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
@@ -105,8 +110,9 @@ function AppInner() {
   }
 
   const onAuthOnlyPage = isAuthOnlyPath(location.pathname);
-  // Reset links stay public and reachable when signed in (an emailed link must work).
-  const isPublicPath = onAuthOnlyPage || isResetPasswordPath(location.pathname);
+  // Emailed links (reset, email confirmation, "this wasn't me") stay public
+  // and reachable when signed in: they must work on any device.
+  const isPublicPath = onAuthOnlyPage || isPublicLinkPath(location.pathname);
   if (!isLoading && !isAuthenticated && !isPublicPath) {
     return <Navigate to="/login" state={loginRedirectState(location, signedOutInThisTab)} replace />;
   }
@@ -138,6 +144,7 @@ function AppInner() {
       <AntApp>
       <div className="app-shell">
         <RouteAnnouncer />
+        {isAuthenticated && <TmdbImportOffer />}
         {isAuthenticated && (
           <Sidebar
             isBrowsePage={isBrowsePage}
@@ -208,6 +215,8 @@ function AppInner() {
               <Route path="/register" element={<ErrorBoundary><RegisterPage /></ErrorBoundary>} />
               <Route path="/forgot-password" element={<ErrorBoundary><ForgotPasswordPage /></ErrorBoundary>} />
               <Route path="/reset-password/:uid/:token" element={<ErrorBoundary><ResetPasswordPage /></ErrorBoundary>} />
+              <Route path="/verify-email/:token" element={<ErrorBoundary><VerifyEmailPage /></ErrorBoundary>} />
+              <Route path="/undo-change/:token" element={<ErrorBoundary><UndoChangePage /></ErrorBoundary>} />
               <Route path="/tmdb-callback" element={<ErrorBoundary><TMDBCallbackPage /></ErrorBoundary>} />
               <Route path="/watchlist" element={<ErrorBoundary><WatchlistPage /></ErrorBoundary>} />
               <Route path="/watched" element={<ErrorBoundary><WatchedPage /></ErrorBoundary>} />

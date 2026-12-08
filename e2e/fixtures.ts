@@ -14,7 +14,7 @@ import type { AuthUser } from "../src/types/domain";
 // type error (npm run typecheck covers e2e/) instead of a silently wrong mock.
 export const MOCK_USER = {
   id: 1, username: "testuser", email: "t@t.com", first_name: "", last_name: "",
-  is_staff: false, avatar_url: null,
+  is_staff: false, avatar_url: null, email_verified: false,
 } satisfies AuthUser;
 const MOCK_TOKENS = { access: "fake-access", refresh: "fake-refresh" };
 

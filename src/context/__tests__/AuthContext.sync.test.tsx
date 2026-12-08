@@ -4,7 +4,7 @@ import { AuthProvider, useAuth } from "../AuthContext";
 
 const wrapper = ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>;
 
-const USER_A = { id: 1, username: "a", email: "a@x.test", first_name: "", last_name: "", is_staff: false, avatar_url: null };
+const USER_A = { id: 1, username: "a", email: "a@x.test", first_name: "", last_name: "", is_staff: false, avatar_url: null, email_verified: false };
 const USER_B = { ...USER_A, id: 2, username: "b", email: "b@x.test" };
 
 const realLocation = window.location;

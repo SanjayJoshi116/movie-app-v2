@@ -1,4 +1,4 @@
-CINE DB — Feature List (v0.34.0)
+CINE DB — Feature List (v0.35.0)
 
 DISCOVERY
 - Browse Discover/Now Playing/Top Rated/Upcoming/Popular for movies, TV, anime
@@ -80,7 +80,10 @@ AUTH
 - A sign-in refused for too many attempts says how long to wait and counts down (with a reset link when the wait is long); the account's address gets one mail when its limit is reached
 - Danger Zone: "Download a backup first", then "Clear my library" (password-confirmed, all or nothing: watched, watchlist, ratings, lists, follows and episode progress go; the account, photo and TMDB connection stay), then Delete account
 - A private instance can close registration (REGISTRATION=closed): the sign-in page hides Register, and accounts are made from the command line
-- When TMDB stops accepting your connection, Edit Profile says "Needs reconnecting" (new ratings aren't reaching TMDB) and offers Reconnect TMDB
+- When TMDB stops accepting your connection, Edit Profile says "Needs reconnecting" (new ratings aren't reaching TMDB) and offers Reconnect TMDB; an import that finds the connection refused switches Edit Profile to that state at once
+- Import from TMDB: with TMDB connected, bring that account's ratings and watchlist in (Edit Profile, or offered once right after connecting); it reads everything first (one page a second, waiting out a rate limit, a failed page retried from where it stopped), shows what it found and what's already here, and adds only on confirmation; existing ratings and watchlist entries stay, rated titles aren't marked watched, nothing is sent back to TMDB
+- Email verification: a new or changed address is mailed a confirmation link, confirmed by one button on its page (signed in or out; opening the link alone does nothing); Edit Profile shows Verified / Unverified with "Send confirmation link again"; links last 3 days and die when the address changes; nothing is blocked for an unverified address
+- "This wasn't me": the notice mailed after an email or username change carries a link (7 days, works once, ends with any password change) whose button restores the notified address, replaces the password, signs every device out (the tab it was pressed in too) and mails that address a link to set a new password
 
 UI/UX
 - Skeleton loaders (staggered fade-in), toast notifications (success only after the server confirms; double-clicks send one request, one toast; the New List and Edit List dialogs stay open while saving and keep what you typed if it fails)

@@ -664,3 +664,16 @@ class TestLiveTmdbErrorCodes:
         assert e.response.status_code == 401, f"rating with a made-up key: HTTP {e.response.status_code}"
         assert code == tmdb_client.TMDB_INVALID_API_KEY, f"rating with a made-up key: status_code {code}"
         assert not tmdb_client.is_session_rejected(e)
+
+    def test_account_reads_with_a_made_up_session_are_code_3(self):
+        # tmdb-library-import: the account id and each list refuse a dead
+        # session the same way a rating write does, so the import can mark it.
+        calls = (
+            ("/account", tmdb_client.get_account, (self.MADE_UP_SESSION,)),
+            ("rated movies", tmdb_client.get_account_list, (1, "rated_movies", self.MADE_UP_SESSION, 1)),
+            ("tv watchlist", tmdb_client.get_account_list, (1, "watchlist_tv", self.MADE_UP_SESSION, 1)),
+        )
+        for name, fn, args in calls:
+            e = _tmdb_error(fn, *args)
+            assert e.response.status_code == 401, f"{name} with a made-up session: HTTP {e.response.status_code}"
+            assert tmdb_client.is_session_rejected(e), f"{name} with a made-up session: not status_code 3"

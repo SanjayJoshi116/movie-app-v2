@@ -3,6 +3,45 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+## [0.35.0] - 2026-12-08
+
+Three B1 Auth & account ideas from `ideas.md` (94, 88, 78), built as OpenSpec changes. `/simplify` and a code review ran over all three before commit (backlog item 66), findings fixed directly. Two migrations (`0036`, `0037`); no dependency change.
+
+### Added
+- **Import from TMDB** (`tmdb-library-import`, idea 94). With a TMDB account connected, "Import from TMDB" (Edit Profile, and offered once right after connecting) reads that account's rated movies, rated TV, movie watchlist and TV watchlist, shows how many were found, and on confirmation adds them to your ratings and watchlist. It only adds: a title you already rated or listed here stays as it is. Scores are taken as they are (same 0.5–10 scale), dated at the import, and never sent back to TMDB. Rated titles are not marked as watched (TMDB records no watch date), so the import alone doesn't change For You; that needs idea 141. Rated episodes aren't imported. Reading goes one page a second, waits out a rate limit, and a failed page writes nothing and can be retried from where it stopped. Not yet run against a real connected TMDB account: tests use TMDB's documented shapes.
+
+- **Email verification** (`verify-email`, idea 88). Registering with an email, or changing it, mails a confirmation link to that address. Opening the link shows a page with one button; pressing it marks the address verified (loading the page alone does nothing, so a mail scanner can't verify it). Edit Profile shows "Verified" or "Unverified" beside the email, with "Send confirmation link again" for an unverified one. It is soft: an unverified account signs in and works exactly as before. Changing the address makes it unverified again and ends links sent to the old one; links work for 3 days. Existing accounts start unverified and are mailed nothing until they ask. Needs a working mail backend, like password reset.
+
+- **"This wasn't me" link in change notices** (`undo-account-change`, idea 78). The mails sent when an account's email or username is changed now carry a link, valid for 7 days, instead of telling you to contact support. Its page explains what it does and has one button: it puts the notified address back on the account, replaces the password with one nobody knows, signs every device out, clears the failed-attempt count, and mails that address a link to set a new password. It works once, and any later password change ends it. If another account has taken the old address meanwhile, the account's email is cleared and the reset link still goes to the old address. The username is not changed back.
+
+### API
+- `POST /api/auth/undo-change/` (new, no sign-in): `{token}`; one `400` "This link is invalid or has expired." for every unusable link; 10/hour.
+- `POST /api/auth/verify-email/send/` (new, signed in): mails the link again; `400` with a reason for no address or an already verified one; 5/hour per user.
+- `POST /api/auth/verify-email/confirm/` (new, no sign-in): `{token}`; one `400` "This link is invalid or has expired." for every unusable link; 20/hour.
+- The user object (`register`, `login`, `profile`) adds `email_verified` (additive).
+- `GET /api/tmdb-auth/library/?kind=<rated_movies|rated_tv|watchlist_movies|watchlist_tv>&page=N` (new): `{page, totalPages, items: [{mediaId, mediaType, title, posterPath, voteAverage, userRating?}]}`. `409` without a usable connection (a refused session also marks it), `502` on any other TMDB failure, `400` for a bad kind or page, `429` past 60/min per user.
+
+### Migration
+- `0036_tmdb_account_id`: adds `TMDBProfile.tmdb_account_id` (nullable integer). Rollback drops the column.
+- `0037_email_verified`: adds `Profile.email_verified` (boolean, default false). Rollback drops the column; outstanding links then lead to the not-found page.
+
+### Deploy
+- `nginx.conf`: `/verify-email/…` and `/undo-change/…` are redacted in the access log (address and referer) and served with `Referrer-Policy: no-referrer`; the smoke script checks both pages. Deploy backend, frontend and nginx together. Checked statically only (`test_nginx_conf.py`) until CI's `docker` job runs its smoke script.
+
+### Fixed (code review before release, backlog item 66)
+- An email-confirmation link could mark a different address verified if the account's email changed at the same moment; the check and the flag now run under the account's row lock.
+- After an import found the TMDB connection refused, Edit Profile kept showing "Connected"; it now switches to "Needs reconnecting" right away.
+- A TMDB account id TMDB no longer recognises made every import fail until a reconnect; it is now forgotten and asked for again on the next try.
+- "This wasn't me" and a profile change to the same address at the same moment could deadlock (one failed with a server error); both now take their locks in the same order.
+- A change notice's "this wasn't me" link could be dead on arrival when a password reset landed while the change was being saved; it is now bound to the password in force.
+- After "Secure my account" on a tab still signed in, "Go to sign in" bounced into the app until the ended session failed; that tab is now signed out once the account is secured.
+
+### Internal
+- `tmdb_connection.py`: the connection helpers rating sync used (`usable_session_id`, `mark_needs_reconnect`) moved out of `ratings_views.py`, shared with the import (`usable_connection`, `store_account_id`, `forget_account_id`).
+- `/simplify`: signed-link tokens share one loader and one lifetime formatter; password reset and the undo share `_reset_url`; the two mailed-link pages share `useLinkAction()` and `LinkButton`; `isPublicLinkPath()` with one path list replaces three per-route helpers.
+
 ## [0.34.0] - 2026-12-08
 
 Five B1 Auth & account ideas from `ideas.md`, built as OpenSpec changes, plus the `ideas.md` reorganization. `/simplify` and a code review ran over all five before commit (backlog item 65), findings fixed directly. Two migrations (`0034`, `0035`); no dependency change.

@@ -7,7 +7,7 @@ const mockLibrary = { isLoading: false, error: null, hasLoaded: true };
 jest.mock("../../context/AuthContext", () => ({
   AuthContext: jest.requireActual("react").createContext(null),
   useAuth: () => ({
-    user: { id: 1, username: "a", email: "a@x.test", first_name: "", last_name: "", is_staff: false, avatar_url: "/media/a.jpg" },
+    user: { id: 1, username: "a", email: "a@x.test", first_name: "", last_name: "", is_staff: false, avatar_url: "/media/a.jpg", email_verified: false },
     updateProfile: jest.fn(), setUserData: jest.fn(() => true), logout: jest.fn(),
   }),
 }));
@@ -22,6 +22,7 @@ jest.mock("../../context/UIContext", () => ({
 jest.mock("../../hooks/useToast", () => ({ useToast: () => ({ showSuccess: jest.fn(), showError: jest.fn(), showInfo: jest.fn() }) }));
 jest.mock("../../api/tmdb", () => ({ fetchProviderRegions: () => new Promise(() => {}) }));
 // The import dialogs aren't under test and need the library providers.
+jest.mock("../TmdbImportModal", () => () => null);
 jest.mock("../CSVUploadModal", () => () => null);
 // Stands in for a restore that starts and reports itself busy.
 jest.mock("../lists/CSVImportAllModal", () => ({ onBusyChange }: { onBusyChange?: (busy: boolean) => void }) => (

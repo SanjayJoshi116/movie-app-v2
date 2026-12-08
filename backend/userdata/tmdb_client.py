@@ -310,6 +310,26 @@ def create_session(request_token):
     return _post("/authentication/session/new", {"request_token": request_token})
 
 
+def get_account(session_id):
+    """The TMDB account a session belongs to ({id, ...})."""
+    return _get("/account", {"session_id": session_id})
+
+
+# kind -> (TMDB path under /account/{id}/, media type of its entries)
+ACCOUNT_LISTS = {
+    "rated_movies": ("rated/movies", "movie"),
+    "rated_tv": ("rated/tv", "tv"),
+    "watchlist_movies": ("watchlist/movies", "movie"),
+    "watchlist_tv": ("watchlist/tv", "tv"),
+}
+
+
+def get_account_list(account_id, kind, session_id, page):
+    """One page (20 entries) of a connected account's ratings or watchlist."""
+    path, _media_type = ACCOUNT_LISTS[kind]
+    return _get(f"/account/{account_id}/{path}", {"session_id": session_id, "page": page})
+
+
 def post_rating(media_type, media_id, session_id, value):
     """Post a rating (0.5-10) to TMDB for a movie or TV show."""
     return _post(

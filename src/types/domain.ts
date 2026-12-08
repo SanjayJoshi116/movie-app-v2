@@ -92,6 +92,8 @@ export interface AuthUser {
   last_name: string;
   is_staff: boolean;
   avatar_url: string | null;
+  /** The current email was confirmed through a mailed link. Never gates anything. */
+  email_verified: boolean;
 }
 
 export interface WatchlistEntryDTO {

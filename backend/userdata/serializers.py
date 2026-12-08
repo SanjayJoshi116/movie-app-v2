@@ -48,10 +48,16 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 class UserSerializer(serializers.ModelSerializer):
     avatar_url = serializers.SerializerMethodField()
+    email_verified = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ("id", "username", "email", "first_name", "last_name", "is_staff", "avatar_url")
+        fields = ("id", "username", "email", "first_name", "last_name", "is_staff", "avatar_url", "email_verified")
+
+    def get_email_verified(self, obj):
+        # False without a profile row: rows are created lazily.
+        profile = getattr(obj, "profile", None)
+        return bool(profile and profile.email_verified)
 
     def get_avatar_url(self, obj):
         profile = getattr(obj, "profile", None)
@@ -341,6 +347,14 @@ class LoginInputSerializer(serializers.Serializer):
 
 class PasswordInputSerializer(serializers.Serializer):
     password = _optional_text(trim_whitespace=False)
+
+
+class VerifyEmailConfirmInputSerializer(serializers.Serializer):
+    token = _optional_text(max_length=2000)
+
+
+class UndoChangeInputSerializer(serializers.Serializer):
+    token = _optional_text(max_length=2000)
 
 
 class PasswordResetRequestInputSerializer(serializers.Serializer):

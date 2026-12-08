@@ -41,6 +41,7 @@ MOCK_USER = {
     "last_name": "",
     "is_staff": False,
     "avatar_url": None,
+    "email_verified": False,
 }
 
 MOCK_TOKENS = {"access": "fake-access", "refresh": "fake-refresh"}

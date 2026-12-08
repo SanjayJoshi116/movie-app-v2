@@ -164,6 +164,10 @@ class TMDBProfile(models.Model):
     # never for a refused server key; cleared by reconnecting or disconnecting.
     # The session stays stored meanwhile, and rating syncs are skipped.
     needs_reconnect = models.BooleanField(default=False)
+    # The TMDB account this session belongs to (its /account id), stored the
+    # first time the library import needs it. Cleared whenever the session
+    # changes: it is that session's account, not the user's forever.
+    tmdb_account_id = models.IntegerField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.user.username} — TMDB {'connected' if self.session_id else 'disconnected'}"
@@ -187,6 +191,9 @@ def avatar_upload_path(instance, filename):
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
     avatar = models.ImageField(upload_to=avatar_upload_path, blank=True, null=True)
+    # The account's current email address was confirmed through a mailed link
+    # (verify-email). Reset whenever the address changes; never gates anything.
+    email_verified = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
