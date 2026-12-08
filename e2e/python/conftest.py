@@ -404,6 +404,8 @@ def install_unmocked_catch_all(page: Page) -> list:
         fulfill_json(route, {"detail": f"unmocked: {url}"}, status=501)
 
     page.route("**/api/**", handle)
+    # Signed-out pages read the registration mode on load (registration-modes).
+    page.route("**/api/auth/config/**", lambda r: fulfill_json(r, {"registration": "open"}))
     return unmocked
 
 

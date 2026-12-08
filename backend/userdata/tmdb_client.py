@@ -104,6 +104,26 @@ def is_not_found(exc):
     return isinstance(exc, requests.HTTPError) and response is not None and response.status_code == 404
 
 
+# TMDB's own error codes, from the body's `status_code`. Both come with HTTP
+# 401, so only the body tells a dead user session from a bad server key.
+TMDB_SESSION_DENIED = 3  # "Authentication failed: You do not have permissions to access the service."
+TMDB_INVALID_API_KEY = 7
+
+
+def is_session_rejected(exc):
+    """True when TMDB refused the user's session (401 with status_code 3).
+    False for a refused server key (code 7), which must never touch a user's
+    state, and for anything else, an unreadable body included."""
+    response = getattr(exc, "response", None)
+    if not isinstance(exc, requests.HTTPError) or response is None or response.status_code != 401:
+        return False
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("status_code") == TMDB_SESSION_DENIED
+
+
 def _request(method, path, params=None, json=None, timeout=TMDB_TIMEOUT):
     """One TMDB call through the shared session. Raises for an HTTP error, and
     ValueError for a body that isn't a JSON object (every TMDB v3 answer is

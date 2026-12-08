@@ -628,3 +628,39 @@ class TestLiveQuerySanity:
         assert not leaked, f"{feature}: talk/news appearances kept: {leaked}"
         recent = social_views.new_work(credits, date.today())
         assert recent, f"{feature}: no title in the last {social_views.NEW_WORK_DAYS} days or ahead"
+
+
+def _tmdb_error(fn, *args):
+    """The HTTPError a TMDB call raises, or an AssertionError naming only the
+    outcome (never the URL, which carries the key)."""
+    try:
+        fn(*args)
+    except requests.HTTPError as e:
+        return e
+    except requests.RequestException as e:
+        raise AssertionError(f"TMDB call failed without an HTTP answer: {type(e).__name__}") from None
+    raise AssertionError("TMDB accepted a made-up credential")
+
+
+@pytest.mark.usefixtures("quiet_upstream_logs")
+class TestLiveTmdbErrorCodes:
+    """tmdb-connection-health: a dead user session and a bad server key both
+    answer 401; only the body's status_code tells them apart (3 vs 7)."""
+
+    pytestmark = live
+    MADE_UP_SESSION = "0" * 40
+
+    def test_made_up_session_is_code_3(self):
+        e = _tmdb_error(tmdb_client.post_rating, "movie", MOVIE_ID, self.MADE_UP_SESSION, 8)
+        code = e.response.json().get("status_code")
+        assert e.response.status_code == 401, f"rating with a made-up session: HTTP {e.response.status_code}"
+        assert code == tmdb_client.TMDB_SESSION_DENIED, f"rating with a made-up session: status_code {code}"
+        assert tmdb_client.is_session_rejected(e)
+
+    def test_made_up_key_is_code_7(self, settings):
+        settings.TMDB_API_KEY = "0" * 32
+        e = _tmdb_error(tmdb_client.post_rating, "movie", MOVIE_ID, self.MADE_UP_SESSION, 8)
+        code = e.response.json().get("status_code")
+        assert e.response.status_code == 401, f"rating with a made-up key: HTTP {e.response.status_code}"
+        assert code == tmdb_client.TMDB_INVALID_API_KEY, f"rating with a made-up key: status_code {code}"
+        assert not tmdb_client.is_session_rejected(e)

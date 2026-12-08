@@ -82,6 +82,8 @@ def tmdb_create_session(request):
         # the background: a request that dies partway (or a failed save) can
         # then never leave a revoked session stored.
         profile.session_id = session_id
+        # A reconnect repairs a connection TMDB stopped accepting: same save.
+        profile.needs_reconnect = False
         profile.save()
         if old_session_id and old_session_id != session_id:
             tmdb_client.revoke_in_background(request.user.id, old_session_id)
@@ -97,11 +99,14 @@ def tmdb_create_session(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def tmdb_auth_status(request):
-    try:
-        profile = request.user.tmdb_profile
-        return Response({"connected": bool(profile.session_id)})
-    except TMDBProfile.DoesNotExist:
-        return Response({"connected": False})
+    # Read from the table, not through request.user's cached relation.
+    profile = TMDBProfile.objects.filter(user=request.user).first()
+    if profile is None:
+        return Response({"connected": False, "needsReconnect": False})
+    # From the stored state only: asking TMDB here would put a wait on every
+    # Edit Profile opening, and the next rating sync finds a dead session anyway.
+    connected = bool(profile.session_id)
+    return Response({"connected": connected, "needsReconnect": connected and profile.needs_reconnect})
 
 
 @api_view(["DELETE"])
@@ -111,11 +116,13 @@ def tmdb_disconnect(request):
         profile = request.user.tmdb_profile
     except TMDBProfile.DoesNotExist:
         return Response({"connected": False})
-    if profile.session_id:
+    if profile.session_id or profile.needs_reconnect:
         # Forget it first, then revoke in the background: the disconnect never
         # waits on TMDB, and a TMDB failure is only logged.
         session_id = profile.session_id
         profile.session_id = ""
+        profile.needs_reconnect = False
         profile.save()
-        tmdb_client.revoke_in_background(request.user.id, session_id)
+        if session_id:
+            tmdb_client.revoke_in_background(request.user.id, session_id)
     return Response({"connected": False})

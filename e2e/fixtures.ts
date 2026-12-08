@@ -42,6 +42,9 @@ export const test = base.extend<{ unmocked: string[] }>({
         urls.push(`${route.request().method()} ${url}`);
         return route.fulfill({ status: 501, json: { detail: `unmocked: ${url}` } });
       });
+      // Signed-out pages read the registration mode on load (registration-modes).
+      // Registered after the catch-all, so it wins; a test's own route wins over it.
+      await page.route("**/api/auth/config/**", (route) => route.fulfill({ json: { registration: "open" } }));
       await use(urls);
       expect(urls, `Unmocked app API calls (add a page.route for each):\n${urls.join("\n")}`).toEqual([]);
     },

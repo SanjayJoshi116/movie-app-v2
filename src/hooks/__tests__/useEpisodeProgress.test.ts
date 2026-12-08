@@ -1,6 +1,6 @@
 import React from "react";
 import { renderHook, waitFor, act } from "@testing-library/react";
-import { useEpisodeProgress } from "../useEpisodeProgress";
+import { notifyEpisodeProgressChanged, useEpisodeProgress } from "../useEpisodeProgress";
 import { AuthContext } from "../../context/AuthContext";
 import { getEpisodeProgress, setEpisodeProgress, deleteEpisodeProgress } from "../../api/userApi";
 
@@ -203,5 +203,18 @@ describe("useEpisodeProgress", () => {
       await saving;
     });
     expect(result.current.progress).toBeNull();
+  });
+});
+
+describe("progress changed elsewhere", () => {
+  it("reloads when the library is cleared (notifyEpisodeProgressChanged)", async () => {
+    mockGet.mockResolvedValueOnce(progress(1396, 2, 3));
+    const { result } = renderHook(() => useEpisodeProgress(1396), { wrapper });
+    await waitFor(() => expect(result.current.progress).toEqual({ showId: 1396, season: 2, episode: 3 }));
+    mockGet.mockResolvedValueOnce({ data: null });
+    act(() => notifyEpisodeProgressChanged());
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.progress).toBeNull());
+    expect(result.current.loading).toBe(false);
   });
 });

@@ -157,3 +157,12 @@ export interface BulkImportResponseDTO {
   /** Not added because the collection reached its library limit. */
   overLimit: number;
 }
+
+/** One live sign-in session (GET /api/auth/sessions/). `id` and `signedInAt` are null for a session from before sessions were named, until it next refreshes. */
+export interface SessionDTO {
+  id: string | null;
+  device: string;
+  signedInAt: string | null;
+  lastActiveAt: string | null;
+  current: boolean;
+}

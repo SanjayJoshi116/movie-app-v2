@@ -163,6 +163,32 @@ test.describe("Login page", () => {
     );
   });
 
+  for (const { name, width, height } of [
+    { name: "phone", width: 375, height: 740 },
+    { name: "desktop", width: 1366, height: 768 },
+  ]) {
+    test(`a locked username shows the wait and the reset link (${name})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.route("**/api/auth/login/", (route) =>
+        route.fulfill({
+          status: 429,
+          headers: { "Retry-After": "2580" },
+          json: { detail: "Too many failed login attempts for this account. Try again later." },
+        })
+      );
+      await page.goto("/login");
+      await page.getByLabel("Username").fill("testuser");
+      await page.getByLabel("Password").fill("testpass");
+      await page.getByRole("button", { name: "Sign In" }).click();
+      const notice = page.getByRole("alert").filter({ hasText: "Try again in 43 min" });
+      await expect(notice).toBeVisible({ timeout: 8_000 });
+      const reset = notice.getByRole("link", { name: "Reset your password" });
+      await expect(reset).toBeVisible();
+      await expect(reset).toHaveAttribute("href", "/forgot-password");
+      await expect(page.getByRole("button", { name: "Sign In" })).toBeEnabled();
+    });
+  }
+
   test("focuses the username field on load", async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByLabel("Username")).toBeFocused();
@@ -268,6 +294,29 @@ test.describe("Register page", () => {
     await page.getByLabel("Password", { exact: true }).fill("abc");
     await page.getByRole("button", { name: "Register" }).click();
     await expect(page.getByText("At least 8 characters")).toBeVisible();
+  });
+});
+
+test.describe("Registration closed (registration-modes)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/auth/config/**", (route) => route.fulfill({ json: { registration: "closed" } }));
+  });
+
+  test("sign-in offers no register link", async ({ page }) => {
+    const config = page.waitForResponse("**/api/auth/config/**");
+    await page.goto("/login");
+    await config;
+    await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Register" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Forgot password?" })).toBeVisible();
+  });
+
+  test("/register shows the notice and a sign-in link instead of the form", async ({ page }) => {
+    await page.goto("/register");
+    await expect(page.getByText("Registration is closed on this server.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign In" })).toHaveAttribute("href", "/login");
+    await expect(page.getByLabel("Username")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Register" })).toHaveCount(0);
   });
 });
 

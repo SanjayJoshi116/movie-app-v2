@@ -23,7 +23,7 @@ PROD = {
 # the developer's own values for all of them.
 CONTROLLED = (
     "DEBUG", "ALLOWED_HOSTS", "EMAIL_BACKEND", "FRONTEND_URL", "TMDB_SESSION_KEYS",
-    "TMDB_API_KEY", "JWT_SIGNING_KEY", "EMAIL_USE_TLS",
+    "TMDB_API_KEY", "JWT_SIGNING_KEY", "EMAIL_USE_TLS", "REGISTRATION",
 )
 # dotenv is disabled before settings import: load_dotenv() never overrides
 # variables that are set, but it *fills in* ones we deliberately left unset —
@@ -180,6 +180,25 @@ class FailClosedSettingsTests(TestCase):
                 self.assertNotEqual(res.returncode, 0)
                 self.assertIn("ImproperlyConfigured", res.stderr)
                 self.assertIn(name, res.stderr)
+
+    def test_registration_mode_parsed_strictly(self):
+        probe = PROBE.replace("print(s.DEBUG, s.ALLOWED_HOSTS)", "print(s.REGISTRATION)")
+        cases = (("", "open"), ("  ", "open"), ("open", "open"), ("CLOSED", "closed"), (" Closed ", "closed"))
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                res = _import_settings(probe, DEBUG="True", REGISTRATION=raw)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(res.stdout.strip(), expected)
+        res = _import_settings(probe, DEBUG="True")
+        self.assertEqual(res.stdout.strip(), "open")
+
+    def test_unknown_registration_mode_refused(self):
+        for raw in ("close", "invite", "false"):
+            with self.subTest(raw=raw):
+                res = _import_settings(DEBUG="True", REGISTRATION=raw)
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("ImproperlyConfigured", res.stderr)
+                self.assertIn("REGISTRATION", res.stderr)
 
     def test_debug_keeps_lan_wildcard(self):
         res = _import_settings(DEBUG="True")

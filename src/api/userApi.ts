@@ -1,7 +1,7 @@
 import axios from "axios";
 import { fetchAllPages } from "../utils/fetchAllPages";
 import type { MediaType } from "../types";
-import type { BulkImportResponseDTO } from "../types/domain";
+import type { BulkImportResponseDTO, SessionDTO } from "../types/domain";
 import { deviceTimeZone } from "../utils/formatDate";
 
 // Same-origin by default: nginx routes /api in production, and in development
@@ -359,6 +359,56 @@ export const uploadAvatar = (file: File) => {
 
 export const removeAvatar = () => userApi.delete("/auth/avatar/");
 
+/** What `clearLibrary` removed, per collection. */
+export interface ClearLibraryResult {
+  watched: number;
+  watchlist: number;
+  ratings: number;
+  lists: number;
+  listItems: number;
+  followed: number;
+  episodeProgress: number;
+}
+
+/** Empty the whole library in one password-gated step (the account stays). */
+export const clearLibrary = (password: string) =>
+  userApi.post<ClearLibraryResult>("/auth/clear-library/", { password });
+
+export const getSessions = () => userApi.get<{ sessions: SessionDTO[] }>("/auth/sessions/");
+
+/** Ends another session of this account; it stops at its next token refresh (up to an hour). */
+export const endSession = (sessionId: string) =>
+  userApi.delete(`/auth/sessions/${encodeURIComponent(sessionId)}/`);
+
+export const endOtherSessions = () => userApi.post<{ ended: number }>("/auth/sessions/end-others/");
+
+export type RegistrationMode = "open" | "closed";
+
+/** What signed-out pages need to know about this server, read at run time. */
+export interface PublicConfig {
+  registration: RegistrationMode;
+}
+
+let publicConfigRequest: Promise<PublicConfig> | null = null;
+
+/**
+ * The server's public configuration, asked once per page load and shared by
+ * every caller (StrictMode's double mount, sign-in and register). A failed read
+ * is forgotten, so the next caller asks again.
+ */
+export function getPublicConfig(): Promise<PublicConfig> {
+  if (!publicConfigRequest) {
+    publicConfigRequest = publicApi.get<PublicConfig>("/auth/config/").then(
+      (res) => res.data,
+      (err) => {
+        publicConfigRequest = null;
+        throw err;
+      },
+    );
+  }
+  return publicConfigRequest;
+}
+
 export const requestPasswordReset = (email: string) =>
   publicApi.post<{ detail: string }>("/auth/password-reset/", { email });
 
@@ -520,8 +570,13 @@ export const getTMDBRequestToken = (callbackUrl: string) =>
 export const createTMDBSession = (requestToken: string) =>
   userApi.post<{ connected: boolean }>("/tmdb-auth/create-session/", { request_token: requestToken });
 
-export const getTMDBAuthStatus = () =>
-  userApi.get<{ connected: boolean }>("/tmdb-auth/status/");
+/** `needsReconnect`: TMDB refused this session on a rating sync; syncs are paused until reconnecting. */
+export interface TMDBAuthStatus {
+  connected: boolean;
+  needsReconnect: boolean;
+}
+
+export const getTMDBAuthStatus = () => userApi.get<TMDBAuthStatus>("/tmdb-auth/status/");
 
 export const disconnectTMDB = () =>
   userApi.delete<{ connected: boolean }>("/tmdb-auth/disconnect/");

@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
-import { Form, Input, Button, Typography, App } from "antd";
+import { Form, Input, Button, Typography, App, Alert } from "antd";
+import axios from "axios";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getApiError } from "../utils/apiError";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { AuthStage } from "../components/AuthStage";
+import { usePublicConfig } from "../hooks/usePublicConfig";
 
 export default function RegisterPage() {
   usePageTitle("Create Account");
@@ -12,6 +14,9 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const { message } = App.useApp();
   const [loading, setLoading] = useState(false);
+  const { registration } = usePublicConfig();
+  // A submit refused as closed (the config read failed, or the mode changed).
+  const [closedByServer, setClosedByServer] = useState(false);
   // The ref closes the gap before the disabled state renders (a fast double
   // Enter): a second POST would report "username exists" over a good signup.
   const submitting = useRef(false);
@@ -24,12 +29,31 @@ export default function RegisterPage() {
       await register(values.username, values.email, values.password);
       navigate("/movies", { replace: true });
     } catch (err: unknown) {
+      if (axios.isAxiosError(err) && err.response?.status === 403) setClosedByServer(true);
       message.error(getApiError(err, "Registration failed."));
     } finally {
       submitting.current = false;
       setLoading(false);
     }
   };
+
+  if (registration === "closed" || closedByServer) {
+    return (
+      <AuthStage title="Create Account">
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Registration is closed on this server."
+          description="Ask whoever runs it to create an account for you."
+        />
+        <Typography.Text type="secondary" style={{ display: "block", textAlign: "center" }}>
+          Already have an account?{" "}
+          <Link to="/login">Sign In</Link>
+        </Typography.Text>
+      </AuthStage>
+    );
+  }
 
   return (
     <AuthStage title="Create Account">

@@ -63,7 +63,7 @@ test.describe("Where to Watch", () => {
         { iso_3166_1: "GB", english_name: "United Kingdom" },
       ] },
     }));
-    await page.route("**/api/tmdb-auth/status/**", (r) => r.fulfill({ json: { connected: false } }));
+    await page.route("**/api/tmdb-auth/status/**", (r) => r.fulfill({ json: { connected: false, needsReconnect: false } }));
     await page.goto("/movie/100");
     await expect(page.getByText("Not available to stream, rent or buy in your region (United States).")).toBeVisible();
 

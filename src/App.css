@@ -899,6 +899,18 @@ body:not(.dark-theme) .auth-screen.ant-card {
   }
 }
 
+/* Edit Profile has four tabs: at the default 32px gutter the row is wider
+   than a phone's dialog and turns into a scrolling row with a "more" menu.
+   Tighter spacing and caption-size labels keep all four on screen from 360px. */
+@media (max-width: 767px) {
+  .ant-modal .profile-tabs.ant-tabs > .ant-tabs-nav .ant-tabs-tab {
+    font-size: 12px;
+  }
+  .ant-modal .profile-tabs.ant-tabs > .ant-tabs-nav .ant-tabs-tab + .ant-tabs-tab {
+    margin-left: 10px;
+  }
+}
+
 /* Reduced motion (accessibility spec): CSS transitions and animations,
    antd's included, finish at once. framer-motion is handled by the
    MotionConfig in index.tsx. */

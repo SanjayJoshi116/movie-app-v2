@@ -196,6 +196,8 @@ else:
 # preflight runs there; this keeps the custom header allowed for a frontend
 # whose REACT_APP_* base URL points at another origin.
 CORS_ALLOW_HEADERS = (*default_headers, "x-timezone")
+# The sign-in page reads a 429's wait; cross-origin it is hidden unless exposed.
+CORS_EXPOSE_HEADERS = ("retry-after",)
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
@@ -361,6 +363,15 @@ except ValueError:
 # Reset links expire after 1 hour (Django default is 3 days); the reset
 # email builds its "expires in" sentence from this value.
 PASSWORD_RESET_TIMEOUT = 3600
+
+# Who may create an account: "open" (anyone who can reach the server, the
+# default) or "closed" (register answers 403; accounts come from
+# `manage.py create_account`). Any case; blank means open; anything else stops
+# startup, so a typo can't leave the door open or shut by accident.
+REGISTRATION_MODES = ("open", "closed")
+REGISTRATION = os.environ.get("REGISTRATION", "").strip().lower() or "open"
+if REGISTRATION not in REGISTRATION_MODES:
+    raise ImproperlyConfigured(f"REGISTRATION must be one of {', '.join(REGISTRATION_MODES)} (any case).")
 
 # Per-username login failures (across all IPs and workers, in the LoginFailure table)
 # before that username gets 429 until the window, counted from the first

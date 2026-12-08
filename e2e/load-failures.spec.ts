@@ -81,7 +81,7 @@ test("Calendar: a failed load shows an error with Retry, not 'no releases'", asy
 
 test("Profile: a failed TMDB status check says so instead of offering Connect", async ({ page, isMobile }) => {
   test.skip(isMobile, "the phone layout reaches the profile through the More drawer; one viewport is enough");
-  const status = flaky((r) => r.fulfill({ json: { connected: true } }));
+  const status = flaky((r) => r.fulfill({ json: { connected: true, needsReconnect: false } }));
   await page.route("**/api/tmdb-auth/status/**", status.handler);
   await page.goto("/watchlist");
   await openProfile(page);

@@ -340,3 +340,98 @@ class RatingConcurrencyTests(APITransactionTestCase):
                 [ratings_views.RATING_LOCK_NAMESPACE],
             )
             self.assertEqual(cursor.fetchone()[0], 0)
+
+
+def _tmdb_401(body, status_code=401):
+    """An HTTPError as raise_for_status() gives it for a TMDB answer with `body`."""
+    response = requests.Response()
+    response.status_code = status_code
+    response._content = body.encode() if isinstance(body, str) else body
+    return requests.HTTPError("401 Client Error", response=response)
+
+
+SESSION_DENIED = '{"success": false, "status_code": 3, "status_message": "Authentication failed"}'
+KEY_INVALID = '{"success": false, "status_code": 7, "status_message": "Invalid API key"}'
+
+
+class TmdbConnectionHealthTests(APITestCase):
+    """tmdb-connection-health: a session TMDB refuses marks the connection."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="hal", password="Xk9#mQ2vTz8p")
+        self.client.force_authenticate(user=self.user)
+        self.profile = TMDBProfile.objects.create(user=self.user, session_id=SECRET_SESSION)
+
+    def _rate(self, score=8):
+        return self.client.post("/api/ratings/", {
+            "mediaId": 550, "mediaType": "movie", "title": "Fight Club", "userRating": score, "review": "",
+        }, format="json")
+
+    def _profile(self):
+        return TMDBProfile.objects.get(user=self.user)
+
+    def test_session_refused_marks_and_keeps_the_session(self):
+        with patch("userdata.tmdb_client.post_rating", side_effect=_tmdb_401(SESSION_DENIED)):
+            res = self._rate()
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(RatingEntry.objects.filter(user=self.user, media_id=550).exists())
+        profile = self._profile()
+        self.assertTrue(profile.needs_reconnect)
+        self.assertEqual(profile.session_id, SECRET_SESSION)
+
+    def test_other_failures_mark_nothing(self):
+        failures = (
+            _tmdb_401(KEY_INVALID),
+            _tmdb_401("<html>Unauthorized</html>"),
+            _tmdb_401("[3]"),
+            _tmdb_401(SESSION_DENIED, status_code=500),
+            requests.Timeout(),
+            requests.ConnectionError(),
+            ValueError("not a JSON object"),
+        )
+        for i, failure in enumerate(failures):
+            with self.subTest(failure=repr(failure)), patch("userdata.tmdb_client.post_rating", side_effect=failure):
+                res = self._rate(score=1 + i)
+                self.assertIn(res.status_code, (status.HTTP_200_OK, status.HTTP_201_CREATED))
+                self.assertFalse(self._profile().needs_reconnect)
+
+    def test_marked_connection_makes_no_tmdb_calls(self):
+        TMDBProfile.objects.filter(user=self.user).update(needs_reconnect=True)
+        with patch("userdata.tmdb_client.post_rating") as post, \
+                patch("userdata.tmdb_client.delete_rating") as delete:
+            created = self._rate()
+            rerated = self._rate(score=9)
+            patched = self.client.patch(f"/api/ratings/{created.data['id']}/", {"userRating": 7}, format="json")
+            deleted = self.client.delete(f"/api/ratings/{created.data['id']}/")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.assertIn(rerated.status_code, (status.HTTP_200_OK, status.HTTP_201_CREATED))
+        self.assertEqual(patched.status_code, status.HTTP_200_OK)
+        self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+        post.assert_not_called()
+        delete.assert_not_called()
+
+    def test_late_refusal_after_reconnect_does_not_mark_the_new_session(self):
+        def refused_after_reconnect(*args, **kwargs):
+            # The user reconnects while this sync's call is still out.
+            TMDBProfile.objects.filter(user=self.user).update(needs_reconnect=False)
+            fresh = TMDBProfile.objects.get(user=self.user)
+            fresh.session_id = "sess-brand-new"
+            fresh.save(update_fields=["session_id"])
+            raise _tmdb_401(SESSION_DENIED)
+
+        # Inline instead of on the deadline pool, whose own DB connection can't
+        # see this test's transaction.
+        with patch("userdata.tmdb_client.call_with_deadline", side_effect=lambda fn, _deadline, *a: fn(*a)), \
+                patch("userdata.tmdb_client.post_rating", side_effect=refused_after_reconnect):
+            self._rate()
+        profile = self._profile()
+        self.assertFalse(profile.needs_reconnect)
+        self.assertEqual(profile.session_id, "sess-brand-new")
+
+    def test_is_session_rejected_reads_only_code_3(self):
+        self.assertTrue(tmdb_client.is_session_rejected(_tmdb_401(SESSION_DENIED)))
+        self.assertFalse(tmdb_client.is_session_rejected(_tmdb_401(KEY_INVALID)))
+        self.assertFalse(tmdb_client.is_session_rejected(_tmdb_401("not json")))
+        self.assertFalse(tmdb_client.is_session_rejected(_tmdb_401('{"status_code": "3"}')))
+        self.assertFalse(tmdb_client.is_session_rejected(requests.HTTPError("no response")))
+        self.assertFalse(tmdb_client.is_session_rejected(ValueError()))

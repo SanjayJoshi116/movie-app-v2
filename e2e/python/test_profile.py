@@ -6,13 +6,13 @@ import re
 
 from playwright.sync_api import Page, expect
 
-from conftest import paginated, fulfill_json, MOCK_USER, mock_tmdb_movies
+from conftest import paginated, fulfill_json, MOCK_USER, MOCK_WATCHED_ITEM, mock_tmdb_movies
 
 
 def open_profile_modal(page: Page) -> None:
     """Click the avatar to open the profile modal."""
     # The modal checks whether a TMDB account is connected as it opens.
-    page.route("**/api/tmdb-auth/status/**", lambda r: fulfill_json(r, {"connected": False}))
+    page.route("**/api/tmdb-auth/status/**", lambda r: fulfill_json(r, {"connected": False, "needsReconnect": False}))
     # The avatar is a clickable element wrapping the user initials in the sidebar
     page.locator(".ant-avatar").first.click()
     expect(page.locator(".ant-modal")).to_be_visible(timeout=5_000)
@@ -291,7 +291,7 @@ class TestTmdbErrors:
         goto_movies(authed_page)
         authed_page.route("**/api/tmdb-auth/disconnect/**", lambda r: r.abort())
         # Connected, so the dialog offers Disconnect (open_profile_modal mocks "not connected").
-        authed_page.route("**/api/tmdb-auth/status/**", lambda r: fulfill_json(r, {"connected": True}))
+        authed_page.route("**/api/tmdb-auth/status/**", lambda r: fulfill_json(r, {"connected": True, "needsReconnect": False}))
         authed_page.locator(".ant-avatar").first.click()
         expect(authed_page.locator(".ant-modal")).to_be_visible(timeout=5_000)
         open_data_tab(authed_page)
@@ -313,5 +313,138 @@ class TestTmdbErrors:
         expect(modal.get_by_role("button", name="Disconnect")).to_have_count(0)
 
         assert held, "the status check was never requested"
-        fulfill_json(held[0], {"connected": False})
+        fulfill_json(held[0], {"connected": False, "needsReconnect": False})
         expect(modal.get_by_role("button", name="Connect TMDB Account")).to_be_visible(timeout=5_000)
+
+
+# --- account-safety-net --------------------------------------------------------
+
+def open_danger_tab(page: Page) -> None:
+    page.locator(".ant-modal").get_by_role("tab", name="Danger Zone").click()
+
+
+def confirm_clear(page: Page) -> None:
+    modal = page.locator(".ant-modal")
+    modal.get_by_label("Password to clear your library").fill("correct-horse")
+    modal.get_by_role("button", name="Clear My Library").click()
+    page.locator(".ant-popover").get_by_role("button", name="Clear Library").click()
+
+
+CLEARED = {"watched": 1, "watchlist": 0, "ratings": 0, "lists": 0, "listItems": 0, "followed": 0, "episodeProgress": 0}
+
+
+class TestDangerZone:
+    def test_backup_offered_beside_the_destructive_actions(self, authed_page: Page):
+        goto_movies(authed_page)
+        open_profile_modal(authed_page)
+        open_danger_tab(authed_page)
+        modal = authed_page.locator(".ant-modal")
+        expect(modal.get_by_role("button", name="Download a backup first")).to_be_visible()
+        expect(modal.get_by_role("button", name="Clear My Library")).to_be_disabled()
+        expect(modal.get_by_role("button", name="Delete Account")).to_be_disabled()
+
+    def test_clear_empties_the_library_without_a_reload(self, authed_page: Page):
+        state = {"cleared": False}
+        sent = []
+
+        def watched(r):
+            fulfill_json(r, paginated([] if state["cleared"] else [MOCK_WATCHED_ITEM]))
+
+        def clear(r):
+            sent.append(r.request.post_data_json)
+            state["cleared"] = True
+            fulfill_json(r, CLEARED)
+
+        authed_page.route("**/api/watched/**", watched)
+        authed_page.route("**/api/auth/clear-library/**", clear)
+        authed_page.goto("/watched")
+        expect(authed_page.get_by_text("Fight Club").first).to_be_visible(timeout=8_000)
+
+        open_profile_modal(authed_page)
+        open_danger_tab(authed_page)
+        confirm_clear(authed_page)
+        expect(authed_page.get_by_text("Library cleared: removed 1 watched.")).to_be_visible(timeout=5_000)
+        assert sent == [{"password": "correct-horse"}]
+        close_profile_modal(authed_page)
+        expect(authed_page.get_by_text("Nothing marked as watched yet", exact=False)).to_be_visible(timeout=5_000)
+
+    def test_refused_clear_shows_the_error(self, authed_page: Page):
+        authed_page.route(
+            "**/api/auth/clear-library/**",
+            lambda r: r.fulfill(status=400, content_type="application/json", body=json.dumps({"detail": "Incorrect password."})),
+        )
+        goto_movies(authed_page)
+        open_profile_modal(authed_page)
+        open_danger_tab(authed_page)
+        confirm_clear(authed_page)
+        expect(authed_page.get_by_text("Incorrect password.")).to_be_visible(timeout=5_000)
+        expect(authed_page.locator(".ant-modal").get_by_label("Password to clear your library")).to_have_value("")
+
+
+# --- tmdb-connection-health ----------------------------------------------------
+
+class TestTmdbNeedsReconnect:
+    def test_marked_connection_offers_reconnect_and_disconnect(self, authed_page: Page):
+        goto_movies(authed_page)
+        authed_page.route(
+            "**/api/tmdb-auth/status/**",
+            lambda r: fulfill_json(r, {"connected": True, "needsReconnect": True}),
+        )
+        authed_page.locator(".ant-avatar").first.click()
+        expect(authed_page.locator(".ant-modal")).to_be_visible(timeout=5_000)
+        open_data_tab(authed_page)
+        modal = authed_page.locator(".ant-modal")
+        expect(modal.get_by_text("Needs reconnecting")).to_be_visible(timeout=5_000)
+        expect(modal.get_by_text("new ratings aren't reaching your TMDB account", exact=False)).to_be_visible()
+        expect(modal.get_by_role("button", name="Reconnect TMDB")).to_be_enabled()
+        expect(modal.get_by_role("button", name="Disconnect")).to_be_enabled()
+        expect(modal.get_by_text("Connected", exact=True)).to_have_count(0)
+
+
+# --- signed-in-devices ---------------------------------------------------------
+
+MOCK_SESSION_LAPTOP = {
+    "id": "aaa", "device": "Chrome on Windows", "signedInAt": "2026-12-01T10:00:00+00:00",
+    "lastActiveAt": "2026-12-08T09:00:00+00:00", "current": True,
+}
+MOCK_SESSION_PHONE = {
+    "id": "bbb", "device": "Safari on iOS", "signedInAt": "2026-11-20T10:00:00+00:00",
+    "lastActiveAt": "2026-12-07T09:00:00+00:00", "current": False,
+}
+
+
+class TestDevicesTab:
+    def test_lists_devices_and_a_confirmed_sign_out_reloads(self, authed_page: Page):
+        goto_movies(authed_page)
+        authed_page.route(
+            "**/api/tmdb-auth/status/**",
+            lambda r: fulfill_json(r, {"connected": False, "needsReconnect": False}),
+        )
+        state = {"sessions": [MOCK_SESSION_LAPTOP, MOCK_SESSION_PHONE], "ended": []}
+
+        def sessions_route(r):
+            if r.request.method == "DELETE":
+                state["ended"].append(r.request.url)
+                state["sessions"] = [MOCK_SESSION_LAPTOP]
+                r.fulfill(status=204)
+            else:
+                fulfill_json(r, {"sessions": state["sessions"]})
+
+        authed_page.route("**/api/auth/sessions/**", sessions_route)
+        authed_page.locator(".ant-avatar").first.click()
+        modal = authed_page.locator(".ant-modal")
+        expect(modal).to_be_visible(timeout=5_000)
+        modal.get_by_role("tab", name="Devices").click()
+
+        devices = modal.get_by_role("list", name="Signed-in devices")
+        expect(devices.get_by_role("listitem")).to_have_count(2, timeout=5_000)
+        expect(devices.get_by_text("This device")).to_be_visible()
+        expect(modal.get_by_text("up to an hour", exact=False)).to_be_visible()
+
+        modal.get_by_role("button", name="Sign out Safari on iOS").click()
+        authed_page.locator(".ant-popconfirm").get_by_role("button", name="Sign out", exact=True).click()
+        expect(authed_page.locator(".ant-message-notice-content")).to_contain_text(
+            "Signed out Safari on iOS.", timeout=5_000
+        )
+        expect(devices.get_by_role("listitem")).to_have_count(1)
+        assert len(state["ended"]) == 1 and state["ended"][0].endswith("/api/auth/sessions/bbb/")

@@ -343,3 +343,103 @@ A reset request SHALL send one reset link for each active account with a usable 
 #### Scenario: Inactive account
 - **WHEN** a reset is requested for the email of an inactive account
 - **THEN** no mail is sent and the response is the usual one
+
+### Requirement: The owner is told when their username is locked
+When failed password attempts for a username reach the per-username limit,
+the system SHALL send one message to that account's email address saying that
+sign-in is paused after repeated wrong passwords, for how long at most, and
+where to reset the password. It SHALL send at most one such message per
+failure window, whichever action recorded the failures (sign-in, a profile
+update's current password, account deletion). The message SHALL be sent off
+the request, and the response SHALL be the same whether or not the username
+belongs to an account or the account has an address. A failure to send SHALL
+NOT change the response.
+
+#### Scenario: The limit is reached
+- **WHEN** the twentieth wrong password within an hour is submitted for the
+  username of an account with an email address
+- **THEN** one message is sent to that address naming the username and the
+  forgot-password page
+
+#### Scenario: Attempts after the limit
+- **WHEN** further sign-in attempts are made for that username in the same
+  window
+- **THEN** no further message is sent
+
+#### Scenario: A new window
+- **WHEN** the window has passed and the username reaches the limit again
+- **THEN** one new message is sent
+
+#### Scenario: No account or no address
+- **WHEN** the limit is reached for a username that has no account, or whose
+  account has no email address
+- **THEN** no message is sent and the response is the same as for an account
+  with an address
+
+#### Scenario: Mail backend failure
+- **WHEN** the mail backend raises an error while sending the message
+- **THEN** the failure is logged and the sign-in response is unchanged
+
+### Requirement: A TMDB connection TMDB no longer accepts is marked for reconnect
+When TMDB refuses a rating sync because the user's TMDB session is not
+accepted, the system SHALL mark that user's connection as needing reconnect
+and SHALL keep the stored session. A refusal because of the server's own TMDB
+key, any other TMDB error, a timeout, or an unreadable answer SHALL NOT mark
+any user's connection. The local rating write SHALL succeed in every case.
+
+#### Scenario: Session refused
+- **WHEN** a connected user rates a title and TMDB answers the sync with its
+  "session not permitted" error
+- **THEN** the rating is saved, the connection is marked as needing
+  reconnect, and the stored session is unchanged
+
+#### Scenario: Server key refused
+- **WHEN** TMDB answers a rating sync with its "invalid API key" error
+- **THEN** the rating is saved and no connection is marked
+
+#### Scenario: TMDB unreachable
+- **WHEN** a rating sync times out or fails with a server error
+- **THEN** the rating is saved and the connection is not marked
+
+#### Scenario: A late refusal after reconnecting
+- **WHEN** a sync that used the previous session is refused after the user
+  has already reconnected with a new session
+- **THEN** the new connection is not marked
+
+### Requirement: A marked connection makes no further sync calls
+While a connection is marked as needing reconnect, the system SHALL NOT send
+rating changes to TMDB for that user, and rating writes SHALL still succeed
+locally.
+
+#### Scenario: Rating while marked
+- **WHEN** a user whose connection is marked rates or unrates a title
+- **THEN** the change is saved and no TMDB call is made for it
+
+### Requirement: Reconnecting or disconnecting clears the mark
+Completing the TMDB connect flow SHALL clear the mark together with storing
+the new session, and disconnecting SHALL clear it together with forgetting
+the session.
+
+#### Scenario: Reconnect
+- **WHEN** a user with a marked connection completes the connect flow
+- **THEN** the connection is no longer marked and the next rating is sent to
+  TMDB
+
+#### Scenario: Disconnect
+- **WHEN** a user with a marked connection disconnects
+- **THEN** the status shows not connected and not needing reconnect
+
+### Requirement: The profile shows a connection that needs reconnecting
+The TMDB status SHALL say whether the connection needs reconnecting, and Edit
+Profile SHALL show such a connection as needing reconnect, say that new
+ratings are not reaching TMDB, and offer to reconnect and to disconnect. It
+SHALL NOT show it as plainly connected.
+
+#### Scenario: Marked connection in Edit Profile
+- **WHEN** a user whose connection is marked opens Edit Profile
+- **THEN** the TMDB section says the connection needs reconnecting and offers
+  Reconnect and Disconnect
+
+#### Scenario: Healthy connection
+- **WHEN** a connected user whose connection is not marked opens Edit Profile
+- **THEN** the TMDB section shows Connected, as before

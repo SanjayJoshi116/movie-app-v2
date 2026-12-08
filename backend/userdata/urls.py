@@ -19,6 +19,7 @@ urlpatterns = [
 
     # Auth
     path("auth/register/", auth_views.register),
+    path("auth/config/", auth_views.auth_config),
     path("auth/login/", auth_views.login),
     path("auth/token/refresh/", SafeTokenRefreshView.as_view()),
     # Blacklists the posted refresh token. Stock view is safe as-is: a token
@@ -27,6 +28,10 @@ urlpatterns = [
     path("auth/profile/", auth_views.profile),
     path("auth/avatar/", auth_views.avatar),
     path("auth/delete-account/", auth_views.delete_account),
+    path("auth/clear-library/", auth_views.clear_library),
+    path("auth/sessions/", auth_views.list_sessions),
+    path("auth/sessions/end-others/", auth_views.end_other_sessions),
+    path("auth/sessions/<str:sid>/", auth_views.end_session),
     path("auth/password-reset/", auth_views.password_reset_request),
     path("auth/password-reset/confirm/", auth_views.password_reset_confirm),
 

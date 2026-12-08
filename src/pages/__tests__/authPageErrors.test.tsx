@@ -9,7 +9,10 @@ import ResetPasswordPage from "../ResetPasswordPage";
 import ForgotPasswordPage from "../ForgotPasswordPage";
 import RegisterPage from "../RegisterPage";
 
-jest.mock("../../api/userApi", () => ({ __esModule: true, confirmPasswordReset: jest.fn(), requestPasswordReset: jest.fn() }));
+jest.mock("../../api/userApi", () => ({
+  __esModule: true, confirmPasswordReset: jest.fn(), requestPasswordReset: jest.fn(),
+  getPublicConfig: () => Promise.resolve({ registration: "open" }),
+}));
 const mockRegister = jest.fn();
 jest.mock("../../context/AuthContext", () => ({ useAuth: () => ({ register: mockRegister }) }));
 

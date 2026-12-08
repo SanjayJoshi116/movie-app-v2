@@ -103,7 +103,7 @@ const CSV = "Import Watched from CSV";
 
 test.beforeEach(async ({ page }) => {
   await mockAuthedBase(page);
-  await page.route("**/api/tmdb-auth/status/**", (r) => r.fulfill({ json: { connected: false } }));
+  await page.route("**/api/tmdb-auth/status/**", (r) => r.fulfill({ json: { connected: false, needsReconnect: false } }));
 });
 
 async function importBackup(page: Page, isMobile: boolean, file: Awaited<ReturnType<typeof backupFile>>) {

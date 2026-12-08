@@ -77,7 +77,7 @@ async function tabTo(page: Page, target: import("@playwright/test").Locator) {
 test.describe("account controls and converted cards", () => {
   test("desktop: Tab to the avatar, Enter opens the profile dialog", async ({ page, isMobile }) => {
     test.skip(isMobile, "the sidebar avatar is a desktop/tablet control");
-    await page.route("**/api/tmdb-auth/status/**", (r) => r.fulfill({ json: { connected: false } }));
+    await page.route("**/api/tmdb-auth/status/**", (r) => r.fulfill({ json: { connected: false, needsReconnect: false } }));
     await page.goto("/watchlist");
     const avatar = page.getByRole("button", { name: "Edit profile" });
     await tabTo(page, avatar);
@@ -93,7 +93,7 @@ test.describe("account controls and converted cards", () => {
 
   test("phone drawer: Edit profile and Sign out are named and work from the keyboard", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.route("**/api/tmdb-auth/status/**", (r) => r.fulfill({ json: { connected: false } }));
+    await page.route("**/api/tmdb-auth/status/**", (r) => r.fulfill({ json: { connected: false, needsReconnect: false } }));
     let loggedOut = false;
     await page.route("**/api/auth/logout/**", (r) => {
       loggedOut = true;

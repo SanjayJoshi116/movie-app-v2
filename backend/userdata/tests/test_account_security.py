@@ -426,6 +426,82 @@ class PasswordGatedActionLimitTests(APITestCase):
         self.assertEqual(res.data["first_name"], "Alice")
 
 
+class LockoutNoticeTests(APITestCase):
+    """The owner gets one mail per window when their username hits the limit."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        User.objects.create_user(username="alice", email="alice@example.com", password=PASSWORD)
+        User.objects.create_user(username="noaddr", email="", password=PASSWORD)
+        inline = patch("userdata.auth_views._in_background", side_effect=lambda send: send())
+        inline.start()
+        self.addCleanup(inline.stop)
+
+    def _fail(self, username, times):
+        answers = []
+        for i in range(times):
+            res = self.client.post(
+                "/api/auth/login/", {"username": username, "password": "wrong-pass"},
+                format="json", REMOTE_ADDR=f"10.1.{i // 250}.{i % 250 + 1}",
+            )
+            answers.append((res.status_code, res.data, res.get("Retry-After")))
+        return answers
+
+    def test_one_mail_at_the_limit(self):
+        with self.settings(LOGIN_FAILURE_LIMIT=3):
+            self._fail("alice", 2)
+            self.assertEqual(len(mail.outbox), 0)
+            self._fail("alice", 1)
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ["alice@example.com"])
+        self.assertIn("alice", message.body)
+        self.assertIn("up to an hour", message.body)
+        self.assertIn("/forgot-password", message.body)
+
+    def test_no_mail_after_the_limit(self):
+        with self.settings(LOGIN_FAILURE_LIMIT=3):
+            self._fail("alice", 6)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_new_mail_in_a_new_window(self):
+        with self.settings(LOGIN_FAILURE_LIMIT=3):
+            self._fail("alice", 3)
+            _age_window("alice", seconds=3601)
+            self._fail("alice", 3)
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_no_mail_without_account_or_address_and_same_answers(self):
+        with self.settings(LOGIN_FAILURE_LIMIT=3):
+            ghost = self._fail("ghost", 4)
+            noaddr = self._fail("noaddr", 4)
+            alice = self._fail("alice", 4)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual([a[:2] for a in ghost], [a[:2] for a in alice])
+        self.assertEqual([a[:2] for a in noaddr], [a[:2] for a in alice])
+
+    def test_raising_mail_backend_keeps_the_response(self):
+        with self.settings(LOGIN_FAILURE_LIMIT=3), \
+                patch("django.core.mail.send_mail", side_effect=OSError("smtp down")), \
+                self.assertLogs("userdata.auth_views", level="ERROR"):
+            answers = self._fail("alice", 3)
+        self.assertEqual([a[0] for a in answers], [401, 401, 401])
+
+    def test_profile_current_password_reaching_limit_mails(self):
+        self.client.force_authenticate(user=User.objects.get(username="alice"))
+        with self.settings(LOGIN_FAILURE_LIMIT=2):
+            for _ in range(2):
+                res = self.client.patch(
+                    "/api/auth/profile/",
+                    {"current_password": "wrong-pass", "new_password": "N3w#Passw0rd!x"},
+                    format="json",
+                )
+                self.assertEqual(res.status_code, 400)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["alice@example.com"])
+
+
 class PasswordResetClearsLimitTests(APITestCase):
     def setUp(self):
         cache.clear()
@@ -557,8 +633,8 @@ def _age_window(username, seconds):
     )
 
 
-def _parallel_failures(key, n):
-    """Record n failures for key from n threads released at the same moment."""
+def _parallel_failures(username, n):
+    """Record n failures for username from n threads released at the same moment."""
     from userdata.auth_views import _record_login_failure
 
     barrier = threading.Barrier(n)
@@ -566,7 +642,7 @@ def _parallel_failures(key, n):
     def fail():
         try:
             barrier.wait()
-            _record_login_failure(key)
+            _record_login_failure(username)
         finally:
             connection.close()  # each thread has its own connection
 
@@ -584,11 +660,11 @@ class LoginFailureConcurrencyTests(APITransactionTestCase):
     def test_parallel_failures_all_count(self):
         from userdata.auth_views import _login_failures
 
-        _parallel_failures(_failure_key("alice"), 20)
+        _parallel_failures("alice", 20)
         self.assertEqual(_login_failures(_failure_key("alice")), 20)
 
     def test_parallel_burst_trips_limit(self):
         User.objects.create_user(username="alice", password=PASSWORD)
-        _parallel_failures(_failure_key("alice"), 20)
+        _parallel_failures("alice", 20)
         res = self.client.post("/api/auth/login/", {"username": "alice", "password": PASSWORD}, format="json")
         self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)

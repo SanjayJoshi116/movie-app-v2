@@ -14,7 +14,13 @@ from django.utils import timezone
 from PIL import Image, ImageOps, UnidentifiedImageError
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
-from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    parser_classes,
+    permission_classes,
+    throttle_classes,
+)
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -27,9 +33,20 @@ from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.utils import get_md5_hash_password
 
-from . import tmdb_client
-from .models import LoginFailure, Profile, TMDBProfile
-from .signals import delete_avatar_on_commit
+from . import sessions, tmdb_client
+from .models import (
+    EpisodeProgress,
+    FollowedPerson,
+    LoginFailure,
+    Profile,
+    RatingEntry,
+    TMDBProfile,
+    UserList,
+    UserListItem,
+    WatchedEntry,
+    WatchlistEntry,
+)
+from .signals import delete_avatar_on_commit, schedule_refresh
 from .serializers import (
     LoginInputSerializer,
     PasswordInputSerializer,
@@ -113,22 +130,56 @@ def _login_failures(key):
     return _login_failure_state(key)[0]
 
 
-def _record_login_failure(key):
-    """Count one failure, atomically. The window runs from its first failure:
-    later failures never move it, and the first one after it has passed starts
-    a new one. Concurrent upserts on one key serialize on its row, so a
-    parallel burst counts every failure."""
+def _record_login_failure(username):
+    """Count one failure for username, atomically, and return the new count.
+    The window runs from its first failure: later failures never move it, and
+    the first one after it has passed starts a new one. Concurrent upserts on
+    one key serialize on its row, so a parallel burst counts every failure,
+    and exactly one of them sees the count reach the limit."""
+    key = _login_failure_key(username)
     window = _failure_window()
     with connection.cursor() as cursor:
         cursor.execute(
             f"INSERT INTO {_FAILURE_TABLE} AS f (key, count, window_start) VALUES (%s, 1, now()) "
             "ON CONFLICT (key) DO UPDATE SET "
             "count = CASE WHEN f.window_start <= now() - %s THEN 1 ELSE f.count + 1 END, "
-            "window_start = CASE WHEN f.window_start <= now() - %s THEN now() ELSE f.window_start END",
+            "window_start = CASE WHEN f.window_start <= now() - %s THEN now() ELSE f.window_start END "
+            "RETURNING count",
             [key, window, window],
         )
+        count = cursor.fetchone()[0]
         # Keeps the table at about the usernames failing within the last window.
         cursor.execute(f"DELETE FROM {_FAILURE_TABLE} WHERE window_start <= now() - %s", [window])
+    if count == settings.LOGIN_FAILURE_LIMIT:
+        _notify_locked(username)
+    return count
+
+
+def _notify_locked(username):
+    """Mail the owner once per window when their username reaches the limit.
+    The same lookup runs whether or not the account exists, and nothing it
+    finds reaches the response: the send is off the request thread."""
+    user = (
+        User.objects.filter(username=username, is_active=True)
+        .exclude(email="")
+        .only("pk", "username", "email")
+        .first()
+    )
+    if user is None:
+        return
+    _mail_in_background(
+        user.email,
+        "Sign-in to your CINE DB account is paused",
+        f"Hi {user.username},\n\n"
+        f"Someone entered a wrong password for your CINE DB account {user.username} "
+        f"{settings.LOGIN_FAILURE_LIMIT} times, so signing in with it is paused for up to an hour.\n\n"
+        "If this was you, you can wait, or reset your password to sign in straight away:\n"
+        f"{settings.FRONTEND_URL}/forgot-password\n\n"
+        "If it wasn't you, someone may be guessing your password. Resetting it "
+        "lifts the pause and keeps your account safe.",
+        "lockout notice",
+        user.pk,
+    )
 
 
 def _clear_login_failures(key):
@@ -180,9 +231,18 @@ def _reset_link_lifetime():
     return f"{hours} hour{'' if hours == 1 else 's'}"
 
 
-def _tokens_for_user(user):
+def _tokens_for_user(user, request, claims=None):
+    """A token pair for user, as one named session (sessions.py): new claims
+    from the request's user agent, or `claims` to continue an existing session
+    (a password change keeps the session it was made from)."""
     refresh = RefreshToken.for_user(user)
+    sessions.stamp(refresh, claims or sessions.new_claims(request))
     return {"access": str(refresh.access_token), "refresh": str(refresh)}
+
+
+def _current_sid(request):
+    """The session the request comes from, from its access token's claims."""
+    return sessions.claims_of(request.auth).get("sid")
 
 
 def _revoke_all_refresh_tokens(user):
@@ -209,15 +269,42 @@ def _revoke_all_refresh_tokens(user):
     )
 
 
+SESSION_ENDED = "This session was signed out from another device."
+
+
 class SafeTokenRefreshSerializer(TokenRefreshSerializer):
     def validate(self, attrs):
         try:
-            self._check_password_claim(attrs["refresh"])
-            return super().validate(attrs)
+            with transaction.atomic():
+                return self._validate(attrs)
         except User.DoesNotExist:
             raise InvalidToken("No account found for this token.") from None
 
-    def _check_password_claim(self, raw):
+    def _validate(self, attrs):
+        """Runs in one transaction holding the user's row lock (taken in
+        _check_password_claim). Ending a session takes the same lock, so an end
+        and a rotation never interleave: a refresh that waited for an end sees
+        it below, and an end that waited for a refresh finds (and blacklists)
+        the token it recorded."""
+        token = self.token_class(attrs["refresh"])
+        self._check_password_claim(token)
+        raw, sid = self._name_session(token, attrs["refresh"])
+        if sessions.is_ended(sid):
+            raise InvalidToken(SESSION_ENDED)
+        return super().validate({**attrs, "refresh": raw})
+
+    def _name_session(self, token, raw):
+        """(raw token, session id). A token from before sessions were named
+        gets its claims now (no sign-in time, the label of the device
+        refreshing), re-signed with the same jti, so the stock rotation
+        carries them on."""
+        if token.get("sid"):
+            return raw, token["sid"]
+        for key, value in sessions.new_claims(self.context.get("request"), signed_in=False).items():
+            token[key] = value
+        return str(token), token["sid"]
+
+    def _check_password_claim(self, token):
         """Reject a refresh token minted under a since-changed password.
 
         Stock simplejwt checks CHECK_REVOKE_TOKEN's claim only on access tokens.
@@ -226,8 +313,7 @@ class SafeTokenRefreshSerializer(TokenRefreshSerializer):
         and keep rotating forever. Runs before super() so a stale token is never
         rotated or recorded. A missing claim (pre-rollout token) is rejected too.
         """
-        token = self.token_class(raw)
-        user = User.objects.get(**{jwt_settings.USER_ID_FIELD: token[jwt_settings.USER_ID_CLAIM]})
+        user = sessions.lock(token[jwt_settings.USER_ID_CLAIM])
         if token.get(jwt_settings.REVOKE_TOKEN_CLAIM) != get_md5_hash_password(user.password):
             raise InvalidToken("Password changed; sign in again.")
 
@@ -343,10 +429,28 @@ def _email_taken_under_lock(email, exclude_pk=None):
     return others.exists()
 
 
+REGISTRATION_CLOSED = "Registration is closed on this server."
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+@authentication_classes([])
+@throttle_classes([])  # asked on every signed-out page load; one NAT would drain the anon bucket
+def auth_config(request):
+    """The public configuration signed-out pages need, read at run time so a
+    restart changes it without a frontend rebuild. A constant: nothing from
+    the request, no database."""
+    return Response({"registration": settings.REGISTRATION})
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([RegisterThrottle])
 def register(request):
+    # Before the serializer, so a closed server says nothing about which
+    # usernames or emails are taken. The throttle above still runs.
+    if settings.REGISTRATION == "closed":
+        return Response({"detail": REGISTRATION_CLOSED}, status=status.HTTP_403_FORBIDDEN)
     serializer = RegisterSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     email = serializer.validated_data.get("email") or ""
@@ -357,7 +461,7 @@ def register(request):
             user = serializer.save()
     except IntegrityError:
         return Response({"detail": "Username is already taken."}, status=status.HTTP_400_BAD_REQUEST)
-    tokens = _tokens_for_user(user)
+    tokens = _tokens_for_user(user, request)
     return Response(
         {"user": UserSerializer(user).data, **tokens},
         status=status.HTTP_201_CREATED,
@@ -382,35 +486,43 @@ def login(request):
         return limited
     user = authenticate(username=username, password=password)
     if user is None:
-        _record_login_failure(failure_key)
+        _record_login_failure(username)
         return Response({"detail": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
     # The right password ends this username's failure run, as a reset does.
     _clear_login_failures(failure_key)
     # As Django's own login does: last_login is part of the reset-token hash,
     # so signing in ends any reset link mailed before.
     update_last_login(None, user)
-    tokens = _tokens_for_user(user)
+    tokens = _tokens_for_user(user, request)
     return Response({"user": UserSerializer(user).data, **tokens})
+
+
+def _password_gate(request):
+    """The body's password for a password-gated action (account deletion,
+    clearing the library): None when it matches, else the refusal. Shares the
+    per-username limit with login, so a stolen session can't guess here
+    without bound, and checks setter-less: user.check_password() would rehash
+    and commit outside the caller's transaction."""
+    body = PasswordInputSerializer(data=request.data)
+    body.is_valid(raise_exception=True)
+    password = body.validated_data["password"]
+    limited = _login_limited_response(_login_failure_key(request.user.username))
+    if limited:
+        return limited
+    if not password or not check_password(password, request.user.password):
+        if password:
+            _record_login_failure(request.user.username)
+        return Response({"detail": "Incorrect password."}, status=status.HTTP_400_BAD_REQUEST)
+    return None
 
 
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def delete_account(request):
-    body = PasswordInputSerializer(data=request.data)
-    body.is_valid(raise_exception=True)
-    password = body.validated_data["password"]
-    # Same per-username limit as login, so a stolen session can't guess the
-    # password here without bound.
+    refused = _password_gate(request)
+    if refused:
+        return refused
     failure_key = _login_failure_key(request.user.username)
-    limited = _login_limited_response(failure_key)
-    if limited:
-        return limited
-    # Setter-less check: user.check_password() would rehash and commit outside
-    # the delete's transaction, so a failed delete could still end the session.
-    if not password or not check_password(password, request.user.password):
-        if password:
-            _record_login_failure(failure_key)
-        return Response({"detail": "Incorrect password."}, status=status.HTTP_400_BAD_REQUEST)
     # Read before the account (and its TMDB profile) is gone; revoke only after
     # the deletion, in the background, so a slow TMDB can never stop it.
     session_id = TMDBProfile.objects.filter(user=request.user).values_list("session_id", flat=True).first()
@@ -423,6 +535,93 @@ def delete_account(request):
     if session_id:
         tmdb_client.revoke_in_background(user_id, session_id)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _raw_delete(rows):
+    """One DELETE, no per-row signals or cascade collection: safe only for
+    models nothing references (list items go before their lists).
+    test_clear_library pins that."""
+    return rows._raw_delete(rows.db)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def clear_library(request):
+    """Empty all six library collections in one transaction, keeping the
+    account, profile, TMDB connection and sessions. POST, not DELETE: the body
+    carries the password, which some proxies drop from a DELETE. Ratings sent
+    to TMDB stay there: one bounded call per rating can't run in a request."""
+    refused = _password_gate(request)
+    if refused:
+        return refused
+    user = request.user
+    with transaction.atomic():
+        removed = {
+            "watched": _raw_delete(WatchedEntry.objects.filter(user=user)),
+            "watchlist": _raw_delete(WatchlistEntry.objects.filter(user=user)),
+            "ratings": _raw_delete(RatingEntry.objects.filter(user=user)),
+            "listItems": _raw_delete(UserListItem.objects.filter(user_list__user=user)),
+            "lists": _raw_delete(UserList.objects.filter(user=user)),
+            "followed": _raw_delete(FollowedPerson.objects.filter(user=user)),
+            "episodeProgress": _raw_delete(EpisodeProgress.objects.filter(user=user)),
+        }
+        if any(removed.values()):
+            # One refresh on commit, never one per removed row.
+            schedule_refresh(user.id)
+    return Response(removed)
+
+
+# ── Signed-in devices (signed-in-devices) ────────────────────────────────────
+# An ended session stops at its next refresh, so its access token keeps working
+# up to ACCESS_TOKEN_LIFETIME (60 min), as after a password change.
+
+def _needs_named_session():
+    """A 401 for an access token from before sessions were named. The client
+    then refreshes, which names the session (SafeTokenRefreshSerializer), and
+    retries with an access token that carries its id. Without it, this device
+    couldn't be marked current or told apart from the others."""
+    return Response(
+        {"detail": "This sign-in needs renewing.", "code": "session_unnamed"},
+        status=status.HTTP_401_UNAUTHORIZED,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def list_sessions(request):
+    current = _current_sid(request)
+    if current is None:
+        return _needs_named_session()
+    return Response({"sessions": sessions.live_sessions(request.user, current)})
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def end_session(request, sid):
+    if sid == _current_sid(request):
+        return Response({"detail": "Use Sign out to end this device's session."}, status=status.HTTP_400_BAD_REQUEST)
+    with transaction.atomic():
+        sessions.lock(request.user.pk)
+        rows = sessions.rows_by_session(request.user, live_only=False).get(sid)
+        if not rows:
+            return Response({"detail": "No such session."}, status=status.HTTP_404_NOT_FOUND)
+        sessions.end(request.user, {sid: rows})
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def end_other_sessions(request):
+    current = _current_sid(request)
+    if current is None:
+        return _needs_named_session()
+    with transaction.atomic():
+        sessions.lock(request.user.pk)
+        # Every unexpired row, blacklisted ones included: a session mid-rotation
+        # has its old row blacklisted and its new one not yet written.
+        groups = sessions.rows_by_session(request.user, live_only=False)
+        ended = sessions.end(request.user, {sid: rows for sid, rows in groups.items() if sid != current})
+    return Response({"ended": ended})
 
 
 @api_view(["GET", "PATCH"])
@@ -442,7 +641,7 @@ def profile(request):
     serializer = UserProfileUpdateSerializer(data=request.data, context={"request": request})
     if not serializer.is_valid():
         if serializer.password_rejected:
-            _record_login_failure(failure_key)
+            _record_login_failure(request.user.username)
         raise ValidationError(serializer.errors)
     data = serializer.validated_data
 
@@ -493,7 +692,13 @@ def profile(request):
         # Revoke first, then issue the fresh pair, so this session survives
         # while every other session ends at its next refresh.
         _revoke_all_refresh_tokens(user)
-        body.update(_tokens_for_user(user))
+        # Same session (id, label, sign-in time) as the request's, unless that
+        # one was ended from another device: then a new one, since the ended
+        # id would refuse the first refresh. Proving the password signs in.
+        claims = sessions.claims_of(request.auth)
+        if sessions.is_ended(claims.get("sid")):
+            claims = None
+        body.update(_tokens_for_user(user, request, claims))
     return Response(body)
 
 

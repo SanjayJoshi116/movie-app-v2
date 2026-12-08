@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react";
+import { useContext, useRef, useState, useEffect } from "react";
 import { Modal, Form, Input, Button, Divider, Tag, Space, Popconfirm, Tabs, Avatar, Typography, Alert, Spin, theme } from "antd";
 import {
   CheckCircleOutlined,
@@ -8,6 +8,8 @@ import {
   UserOutlined,
   LockOutlined,
   DatabaseOutlined,
+  ClearOutlined,
+  ExclamationCircleOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../hooks/useToast";
@@ -15,15 +17,19 @@ import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
 import { useRatingsContext } from "../context/RatingsContext";
 import { useListsContext } from "../context/useListsContext";
+import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
 import CSVUploadModal from "./CSVUploadModal";
 import CSVImportAllModal from "./lists/CSVImportAllModal";
 import PasswordStrengthMeter from "./PasswordStrengthMeter";
 import { InfoTooltip } from "./InfoTooltip";
 import { RegionSelect } from "./RegionSelect";
+import { DevicesTab } from "./DevicesTab";
+import { notifyEpisodeProgressChanged } from "../hooks/useEpisodeProgress";
 import { downloadAllAsZip } from "../utils/export";
 import {
-  getTMDBAuthStatus, getTMDBRequestToken, disconnectTMDB, uploadAvatar, removeAvatar,
-  getFollowedPeople, getAllEpisodeProgress,
+  getTMDBAuthStatus, type TMDBAuthStatus, getTMDBRequestToken, disconnectTMDB, uploadAvatar, removeAvatar,
+  getFollowedPeople, getAllEpisodeProgress, clearLibrary, currentSessionGeneration, isCurrentSession,
+  type ClearLibraryResult,
 } from "../api/userApi";
 import userApi, { SessionEndedError } from "../api/userApi";
 import { getApiError } from "../utils/apiError";
@@ -49,6 +55,19 @@ const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 /** Backup parts read at export time, named in the "couldn't load" message. */
 const SOCIAL_PARTS = { followed: "followed people", progress: "episode progress" };
 
+/** "Removed 120 watched, 3 lists (14 items)…" from a clear's counts. */
+function clearSummary(r: ClearLibraryResult): string {
+  const parts = [
+    r.watched && `${r.watched} watched`,
+    r.watchlist && `${r.watchlist} on the watchlist`,
+    r.ratings && `${r.ratings} ${r.ratings === 1 ? "rating" : "ratings"}`,
+    r.lists && `${r.lists} ${r.lists === 1 ? "list" : "lists"} (${r.listItems} ${r.listItems === 1 ? "item" : "items"})`,
+    r.followed && `${r.followed} followed ${r.followed === 1 ? "person" : "people"}`,
+    r.episodeProgress && `episode progress for ${r.episodeProgress} ${r.episodeProgress === 1 ? "show" : "shows"}`,
+  ].filter(Boolean);
+  return parts.length ? `Library cleared: removed ${parts.join(", ")}.` : "Your library was already empty.";
+}
+
 function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBusyChange: (busy: boolean) => void }) {
   const { user, updateProfile, setUserData, logout } = useAuth();
   const { showSuccess, showError } = useToast();
@@ -59,18 +78,25 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   const { token } = theme.useToken();
   const [loading, setLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [clearLoading, setClearLoading] = useState(false);
+  const [clearPassword, setClearPassword] = useState("");
+  // Straight from the context, like the import dialog: useFollowedPeople()
+  // would start the provider's lazy fetch on every Profile open.
+  const reloadFollowed = useContext(FollowedPeopleContext)?.reload;
   const [csvOpen, setCsvOpen] = useState(false);
   const [importAllOpen, setImportAllOpen] = useState(false);
   // undefined = still checking, null = the check failed: until it answers,
   // neither "connected" nor "not connected" is known.
-  const [tmdbConnected, setTmdbConnected] = useState<boolean | null | undefined>(undefined);
+  const [tmdbStatus, setTmdbStatus] = useState<TMDBAuthStatus | null | undefined>(undefined);
   const [tmdbStatusRetry, setTmdbStatusRetry] = useState(0);
   const [tmdbLoading, setTmdbLoading] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [avatarLoading, setAvatarLoading] = useState(false);
   // An import opened from here holds this dialog too (fix-components-sweep-f4).
   const [importBusy, setImportBusy] = useState(false);
-  const busy = loading || deleteLoading || avatarLoading || tmdbLoading || importBusy;
+  // A device sign-out holds it as well (signed-in-devices).
+  const [devicesBusy, setDevicesBusy] = useState(false);
+  const busy = loading || deleteLoading || clearLoading || avatarLoading || tmdbLoading || importBusy || devicesBusy;
   useEffect(() => {
     onBusyChange(busy);
     return () => onBusyChange(false);
@@ -83,8 +109,8 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
 
   useEffect(() => {
     getTMDBAuthStatus()
-      .then((res) => setTmdbConnected(res.data.connected))
-      .catch(() => setTmdbConnected(null));
+      .then((res) => setTmdbStatus(res.data))
+      .catch(() => setTmdbStatus(null));
   }, [tmdbStatusRetry]);
 
   // A backup is only as complete as what loaded: exporting a failed or
@@ -195,6 +221,29 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
     }
   };
 
+  const handleClearLibrary = async () => {
+    const generation = currentSessionGeneration();
+    setClearLoading(true);
+    try {
+      const { data } = await clearLibrary(clearPassword);
+      if (!isCurrentSession(generation)) return;
+      setClearPassword("");
+      showSuccess(clearSummary(data));
+      // Every part shows the empty library at once; a failed reload shows
+      // through that context's own `error`.
+      [...libraryParts.map((p) => p.reload()), reloadFollowed?.()].forEach((pending) =>
+        pending?.catch(() => { /* recorded in that context's `error` */ }),
+      );
+      notifyEpisodeProgressChanged();
+    } catch (err) {
+      if (!isCurrentSession(generation)) return;
+      showError(getApiError(err, "Couldn't clear your library. Nothing was removed."));
+      setClearPassword("");
+    } finally {
+      if (isCurrentSession(generation)) setClearLoading(false);
+    }
+  };
+
   const handleConnectTMDB = async () => {
     setTmdbLoading(true);
     try {
@@ -210,7 +259,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
     setTmdbLoading(true);
     try {
       await disconnectTMDB();
-      setTmdbConnected(false);
+      setTmdbStatus({ connected: false, needsReconnect: false });
       showSuccess("TMDB account disconnected.");
     } catch (err) {
       showError(getApiError(err, "Failed to disconnect TMDB."));
@@ -409,6 +458,15 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
     </>
   );
 
+  const exportBlockedAlert = exportBlocked && (
+    <Alert
+      type="warning"
+      showIcon
+      message={`Couldn't load your ${exportBlocked.join(", ")}. The backup would be incomplete.`}
+      action={<Button size="small" onClick={retryFailedParts}>Retry</Button>}
+    />
+  );
+
   const dataTab = (
     <>
       <Form layout="vertical">
@@ -422,33 +480,43 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         <Button block icon={<DownloadOutlined />} loading={libraryLoading || exporting} onClick={handleExportAll}>
           {libraryLoading ? "Loading library…" : "Export All Data (ZIP)"}
         </Button>
-        {exportBlocked && (
-          <Alert
-            type="warning"
-            showIcon
-            message={`Couldn't load your ${exportBlocked.join(", ")}. The backup would be incomplete.`}
-            action={<Button size="small" onClick={retryFailedParts}>Retry</Button>}
-          />
-        )}
+        {exportBlockedAlert}
         <Button block icon={<UploadOutlined />} onClick={() => setImportAllOpen(true)}>
           Import All from Backup
         </Button>
       </Space>
 
       <Divider style={{ margin: "20px 0 12px" }}>TMDB Account</Divider>
-      {tmdbConnected === undefined ? (
+      {tmdbStatus === undefined ? (
         <Space size={8}>
           <Spin size="small" />
           <Typography.Text type="secondary">Checking TMDB connection…</Typography.Text>
         </Space>
-      ) : tmdbConnected === null ? (
+      ) : tmdbStatus === null ? (
         <Typography.Text type="secondary">
           Couldn't check your TMDB connection.{" "}
-          <Button type="link" size="small" style={{ padding: 0 }} onClick={() => { setTmdbConnected(undefined); setTmdbStatusRetry((n) => n + 1); }}>
+          <Button type="link" size="small" style={{ padding: 0 }} onClick={() => { setTmdbStatus(undefined); setTmdbStatusRetry((n) => n + 1); }}>
             Retry
           </Button>
         </Typography.Text>
-      ) : tmdbConnected ? (
+      ) : tmdbStatus.connected && tmdbStatus.needsReconnect ? (
+        <Space direction="vertical" size={10} style={{ width: "100%" }}>
+          <Tag icon={<ExclamationCircleOutlined />} color="warning" style={{ margin: 0, alignSelf: "flex-start" }}>
+            Needs reconnecting
+          </Tag>
+          <Typography.Text type="secondary">
+            TMDB stopped accepting this connection, so new ratings aren't reaching your TMDB account.
+          </Typography.Text>
+          <div style={{ display: "flex", gap: 8 }}>
+            <Button type="primary" loading={tmdbLoading} onClick={handleConnectTMDB} style={{ flex: 1 }}>
+              Reconnect TMDB
+            </Button>
+            <Button danger disabled={tmdbLoading} onClick={handleDisconnectTMDB}>
+              Disconnect
+            </Button>
+          </div>
+        </Space>
+      ) : tmdbStatus.connected ? (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <Tag icon={<CheckCircleOutlined />} color="success" style={{ margin: 0 }}>
             Connected
@@ -465,9 +533,61 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
     </>
   );
 
+  const dangerText = { display: "block", marginBottom: 10 } as const;
   const dangerTab = (
     <>
+      <Space direction="vertical" style={{ width: "100%", marginBottom: 20 }}>
+        <Typography.Text type="secondary">
+          Both actions below are permanent. A backup can bring your library back with Import All from Backup.
+        </Typography.Text>
+        <Button block icon={<DownloadOutlined />} loading={libraryLoading || exporting} onClick={handleExportAll}>
+          {libraryLoading ? "Loading library…" : "Download a backup first"}
+        </Button>
+        {exportBlockedAlert}
+      </Space>
+
+      {sectionHeader(<ClearOutlined />, "Clear my library")}
+      <Typography.Text type="secondary" style={dangerText}>
+        Removes your watched history, watchlist, ratings, lists, followed people and episode progress. Your account,
+        profile, photo and TMDB connection stay.
+      </Typography.Text>
       <Input.Password
+        id="clear-library-password"
+        aria-label="Password to clear your library"
+        placeholder="Enter password to confirm"
+        autoComplete="current-password"
+        value={clearPassword}
+        onChange={(e) => setClearPassword(e.target.value)}
+        disabled={clearLoading}
+        style={{ marginBottom: 8 }}
+      />
+      <Popconfirm
+        title="Clear your whole library?"
+        description={
+          <div style={{ maxWidth: 280 }}>
+            Your watched history, watchlist, ratings, lists, followed people and episode progress are removed; your
+            account stays. This cannot be undone. Ratings already sent to TMDB stay on TMDB.
+          </div>
+        }
+        onConfirm={handleClearLibrary}
+        okText="Clear Library"
+        okType="danger"
+        cancelText="Cancel"
+        disabled={!clearPassword || busy}
+      >
+        <Button block danger icon={<ClearOutlined />} loading={clearLoading} disabled={!clearPassword || (busy && !clearLoading)}>
+          Clear My Library
+        </Button>
+      </Popconfirm>
+
+      <div style={{ height: 24 }} />
+      {sectionHeader(<DeleteOutlined />, "Delete account")}
+      <Typography.Text type="secondary" style={dangerText}>
+        Deletes your account and everything in it.
+      </Typography.Text>
+      <Input.Password
+        id="delete-account-password"
+        aria-label="Password to delete your account"
         placeholder="Enter password to confirm"
         autoComplete="current-password"
         value={deletePassword}
@@ -493,10 +613,12 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   return (
     <>
       <Tabs
+        className="profile-tabs"
         defaultActiveKey="account"
         items={[
           { key: "account", label: "Account", children: accountTab },
           { key: "data", label: "Data & TMDB", children: dataTab },
+          { key: "devices", label: "Devices", children: <DevicesTab onBusyChange={setDevicesBusy} /> },
           { key: "danger", label: <span style={{ color: token.colorError }}>Danger Zone</span>, children: dangerTab },
         ]}
       />

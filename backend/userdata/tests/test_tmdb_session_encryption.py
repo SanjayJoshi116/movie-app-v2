@@ -153,7 +153,9 @@ class UnreadableSessionBehaviourTests(APITestCase):
 
     def test_status_rating_and_reconnect(self):
         with self.assertLogs("userdata.secret_fields", "WARNING"):
-            self.assertEqual(self.client.get("/api/tmdb-auth/status/").json(), {"connected": False})
+            self.assertEqual(
+                self.client.get("/api/tmdb-auth/status/").json(), {"connected": False, "needsReconnect": False}
+            )
 
         with patch("userdata.tmdb_client.post_rating") as post:
             res = self.client.post("/api/ratings/", {

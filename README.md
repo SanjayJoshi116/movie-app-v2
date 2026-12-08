@@ -28,7 +28,7 @@ CINE DB is a full-stack movie and TV tracking app: a React + TypeScript frontend
 
 ## Highlights
 
-- **44 REST API endpoints** across health check, TMDB proxy, auth, watchlist/watched, ratings, lists, stats, episode progress, follows, recommendations, notifications, and TMDB OAuth (`## API Overview` below)
+- **49 REST API endpoints** across health check, TMDB proxy, auth, watchlist/watched, ratings, lists, stats, episode progress, follows, recommendations, notifications, and TMDB OAuth (`## API Overview` below)
 - **JWT auth** with silent refresh + rotation/blacklisting (coordinated across browser tabs), server-side logout, all other sessions revoked on password change/reset, email-based password reset
 - **Personalized recommendations** — K-means clustering (scikit-learn) over rating-weighted genre vectors, pre-computed and cached per user
 - **Dockerized, 3-service production stack** — nginx + React build, Django/Gunicorn, PostgreSQL (`## Docker Setup`)
@@ -110,6 +110,8 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Library Limits** — Up to 20,000 watched titles, 20,000 watchlist titles, 20,000 ratings, 200 lists, 2,000 titles per list, 1,000 followed people and 20,000 shows with episode progress. Adding past a limit says so; an import fills up to it and reports the rest; anything stored before the limits stays. A title imported without a name shows as "Untitled (#id)"
 - **CSV Import** — Bulk-import a watched history from any CSV with a TMDB ID column (optional `type`/`media_type` column); the Watched page's own export (watched time and zone, runtime, platform, poster) imports back without losing any of them, and makes no TMDB lookups for rows that already carry a poster and a score; an oversized poster value is dropped for that row only; a title over 500 characters is shortened without splitting an emoji, and length limits count characters as the server does; a file that can't be read says so; watched list refreshes immediately after import
 - **Full Backup & Restore** — "Export All Data (ZIP)" in the profile modal writes watchlist, watched (with runtime/platform), ratings with reviews, every list (names, descriptions, empty lists), followed people and episode progress, plus a `manifest.json` (format v3). Importing it restores original timestamps, skips anything you already have, and reports added/skipped/failed per section, plus rows without a TMDB id and rows not added because a collection is full (a list it couldn't create counts as failed, even an empty one). Lists that share a name stay separate. Older v1/v2 backups still import. A bad value in one backup row (poster, runtime, platform, zone, rating, time, oversized review) is dropped for that row only instead of failing its batch. Poster lookups during any import are paced under the TMDB proxy's rate limit, made once per title, skipped for rows the file already covers, and shown with progress; the result says how many titles ended up without a poster
+- **Signed-in devices** — Edit Profile's Devices tab lists where the account is signed in (browser and system, sign-in and last-active dates, this device marked) and signs out one device or all others. A signed-out device stops at its next token refresh, within an hour.
+- **Danger Zone safety net** — Edit Profile's Danger Zone offers "Download a backup first" (the same backup and the same refuse-if-incomplete rule as Export All), then "Clear my library": one password-confirmed step that removes the watched history, watchlist, ratings, lists, followed people and episode progress together (all or nothing) and keeps the account, profile, photo and TMDB connection. Import All from Backup into the emptied library gives an exact restore. Ratings already sent to TMDB stay there.
 - **Stats Dashboard** — Visual overview of your watch history at `/stats`: total counts, movie vs TV split (pie chart), personal rating distribution (bar chart), monthly activity + activity heatmap (side by side), top genres, rating-by-genre, language, and decade breakdowns (bar charts), platform breakdown (bar chart, from what you picked when marking things watched), hours watched, reviews written, lists count, and watchlist backlog size. Genre charts merge TMDB's movie and TV genres into one family (Action and Adventure count with TV's "Action & Adventure"). **Hot takes** compares your ratings with TMDB's score (from 5 watched and rated titles): your average offset ("you rate 1.4 above TMDB"), a contrarian score, and your biggest guilty pleasures and not-for-you titles
 - **Recommendations** — Personalized suggestions based on your watch history, plus "Because you watched X" sections and recommendations from people you follow (`/recommendations`); search and media-type filter narrow the sections, and each card has inline mark-watched / add-to-watchlist icons so you don't have to open the detail page first. Results are pre-computed at backend startup and served instantly from DB cache. On a cold cache (first-ever request, large watch history) the page polls the API every few seconds and shows a "crunching your watch history" state until results land. The "updating" state is right whichever server process answers, and a refresh during a TMDB outage keeps your previous recommendations instead of emptying them. Genres are matched per media type (a movie genre is never sent to TV discover), a rating change refreshes recommendations, titles you rated 4 or below never seed "Because you watched", and a group still computing after polling shows Retry
 - **Release Calendar** — The most popular releases of the next 7 days (every day of the window, not only the first), grouped by date under sticky headers, title search, "Jump to Today", one-click iCal export of what's shown (`.ics`, standards-compliant: `DTSTAMP`, escaped titles, folded long lines) for Google Calendar / Apple Calendar (`/calendar`); a failed load shows an error with Retry, and changing the filter mid-request never shows the old results
@@ -122,7 +124,9 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Username and Email Changes Need the Password** — Both are part of signing in, so changing either asks for the current password, and the address on file is told
 - **Password Change Signs Out Other Devices** — Tokens are bound to the current password. Changing it (or completing a reset) ends every other session at once, including its already-issued access token and any refresh that was in flight. The device that made the change stays signed in
 - **Profile Photo** — Upload/remove a JPEG/PNG/WebP avatar (5MB max) from the Edit Profile modal; replaces the initials avatar in the sidebar/bottom nav everywhere. Each upload gets a new URL, so a new photo shows at once; a replaced, removed or deleted-account photo is no longer served, and a failed replace keeps the current one
-- **TMDB Connection** — Disconnecting TMDB, or deleting your account while connected, also revokes the session on TMDB's side (best-effort; a TMDB outage never blocks either)
+- **TMDB Connection** — Disconnecting TMDB, or deleting your account while connected, also revokes the session on TMDB's side (best-effort; a TMDB outage never blocks either). When TMDB stops accepting the connection (revoked or expired on TMDB's side), Edit Profile shows "Needs reconnecting" with Reconnect TMDB, instead of "Connected", and rating syncs pause until you reconnect
+- **Lockout Help** — A sign-in refused for too many attempts shows how long to wait in a notice that counts down, with a password-reset link when the wait is long; the account's address gets one mail when the limit is reached
+- **Registration Modes** — `REGISTRATION=closed` stops new sign-ups on a private instance (the sign-in page hides Register); accounts are then made with `manage.py create_account`
 
 ### UI & UX
 - **Skeleton Loaders** — Content placeholders while data loads
@@ -306,8 +310,9 @@ src/
 │   │                            #   season sits behind its own collapse toggle; spoiler shield hides
 │   │                            #   episodes past your progress (per-episode reveal, device switch)
 │   ├── CSVUploadModal.tsx       # CSV import modal with preview + TMDB poster enrichment
-│   ├── ProfileModal.tsx         # Edit profile, tabbed (Account / Data & TMDB / Danger Zone): avatar upload,
-│   │                            #   change password w/ strength meter, delete account (password-confirmed), TMDB OAuth connect
+│   ├── ProfileModal.tsx         # Edit profile, tabbed (Account / Data & TMDB / Devices / Danger Zone): avatar upload,
+│   │                            #   change password w/ strength meter, backup + clear library + delete account (password-confirmed), TMDB OAuth connect
+│   ├── DevicesTab.tsx           # Edit Profile's Devices tab: live sign-in sessions, sign out one / all others
 │   ├── PasswordStrengthMeter.tsx # Live strength bar + label under New Password, used by ProfileModal
 │   ├── RegionSelect.tsx         # Region setting (Data & TMDB tab), options from TMDB's watch-provider regions
 │   ├── Movies.tsx / TVShows.tsx # Browse/Anime grids; both map a memoized per-item MediaCard
@@ -557,6 +562,8 @@ FRONTEND_URL=http://localhost:3000
 # TRUSTED_PROXY_COUNT=0
 # Only with DEBUG off, and only for a frontend on another origin (unset = none)
 # CORS_ALLOWED_ORIGINS=https://app.example.com
+# Who may create an account: open (default) or closed (any other value stops startup)
+# REGISTRATION=closed
 ```
 
 ---
@@ -607,6 +614,20 @@ docker compose up --build
 ```
 
 The app will be available at `http://localhost`. If `.env.db` is missing, compose refuses to start and names the file.
+
+### Closing registration and creating accounts
+
+Registration is open to anyone who can reach the server by default. On an instance exposed to the internet, set `REGISTRATION=closed` in `.env.docker` and restart the backend container (`docker compose up -d backend`): the register endpoint then answers `403`, the sign-in page stops offering "Register" and `/register` says registration is closed. The frontend reads the mode at run time (`GET /api/auth/config/`), so no image rebuild is needed. Unset it and restart to reopen; existing accounts keep working either way.
+
+Create accounts from the server, in either mode, under the same username, email and password rules as registration. Create your own before closing registration if you haven't registered yet:
+
+```bash
+docker compose exec backend python manage.py create_account alice --email alice@example.com
+# prompts for the password twice; for scripts, pipe it in instead:
+printf '%s\n' "$PASSWORD" | docker compose exec -T backend python manage.py create_account alice --password-stdin
+```
+
+The password is never a command argument, so it stays out of shell history and process lists.
 
 ### Upgrading an existing deployment
 
@@ -1028,13 +1049,18 @@ Every job has a `timeout-minutes` cap (e2e 15, the others 20), and `e2e/python/p
 | --------------- | ------------------------------------------- | -------------------------------------------------- |
 | GET             | `/api/health/`                              | Health check (no DB/TMDB calls)                    |
 | GET             | `/api/tmdb/<path>`                          | TMDB API passthrough (key stays server-side)       |
-| POST            | `/api/auth/register/`                       | Create account                                     |
+| POST            | `/api/auth/register/`                       | Create account (`403` when `REGISTRATION=closed`)  |
+| GET             | `/api/auth/config/`                         | Public config: `{registration: "open" \| "closed"}` (no auth, unthrottled) |
 | POST            | `/api/auth/login/`                          | Login (returns access + refresh tokens)            |
 | POST            | `/api/auth/token/refresh/`                  | Refresh access token                               |
 | POST            | `/api/auth/logout/`                         | Revoke a refresh token (server-side logout)        |
 | GET/PATCH       | `/api/auth/profile/`                        | Get or update profile (requires auth)              |
 | POST/DELETE     | `/api/auth/avatar/`                         | Upload or remove profile photo (requires auth)     |
 | DELETE          | `/api/auth/delete-account/`                 | Permanently delete account and all data            |
+| POST            | `/api/auth/clear-library/`                  | Empty the whole library (password in body), keep the account |
+| GET             | `/api/auth/sessions/`                       | This account's live sign-in sessions (device, dates, current) |
+| DELETE          | `/api/auth/sessions/<id>/`                  | Sign out another session (at its next refresh)               |
+| POST            | `/api/auth/sessions/end-others/`            | Sign out every session except this one                       |
 | POST            | `/api/auth/password-reset/`                 | Request email password reset link                  |
 | POST            | `/api/auth/password-reset/confirm/`         | Confirm reset with uid + token + new password      |
 | GET/POST        | `/api/watchlist/`                           | List or add watchlist entries                      |

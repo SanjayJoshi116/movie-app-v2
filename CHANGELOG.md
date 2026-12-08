@@ -3,6 +3,59 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.34.0] - 2026-12-08
+
+Five B1 Auth & account ideas from `ideas.md`, built as OpenSpec changes, plus the `ideas.md` reorganization. `/simplify` and a code review ran over all five before commit (backlog item 65), findings fixed directly. Two migrations (`0034`, `0035`); no dependency change.
+
+### Added
+- **Lockout wait and way out** (`lockout-help`, ideas 79 and 101). A sign-in refused for too many attempts now shows how long to wait ("Try again in 43 min") in a notice that stays on the page and counts down, and, for a wait over a minute (the per-username lock, not the per-IP limit), says a password reset lets you in straight away, with a link. Sign In stays enabled, and editing the username removes the notice. Without a usable `Retry-After` the old message stays.
+- **Lockout mail to the owner** (`lockout-help`). When a username reaches the failure limit (sign-in, a profile update's current password or account deletion), its account's address gets one mail per window with the reset page's address. Sent off the request; the response is the same whether or not the account exists or has an address.
+
+- **Backup before delete, and clear my library** (`account-safety-net`, ideas 82 and 100). Edit Profile's Danger Zone offers "Download a backup first" (same file and same refuse-if-incomplete rule as Export All), then "Clear my library": one password-confirmed, all-or-nothing step that removes the watched history, watchlist, ratings, lists, followed people and episode progress and keeps the account, profile, photo and TMDB connection. Every part of the app shows the empty library at once, and recommendations are recomputed once. Importing a backup afterwards restores it exactly. Ratings already sent to TMDB stay there.
+
+- **Registration modes** (`registration-modes`, idea 42 step 1). `REGISTRATION=closed` in the backend env (and a restart) stops new sign-ups: the register endpoint answers `403` without looking at the details, the sign-in page stops offering Register and `/register` says registration is closed. The pages read the mode at run time, so no frontend rebuild is needed; if it can't be read they behave as open. `manage.py create_account <username> [--email] [--password-stdin]` creates accounts in either mode under registration's rules. Default stays `open`. Any other value stops startup.
+
+- **TMDB connection health** (`tmdb-connection-health`, idea 81). When TMDB refuses a rating sync because your TMDB session is no longer accepted (revoked or expired on TMDB's side), Edit Profile now shows "Needs reconnecting" with Reconnect TMDB and Disconnect, and says new ratings aren't reaching TMDB, instead of "Connected". Syncs pause until you reconnect; the local rating is always saved. A refused server key never marks anyone. Ratings made while it was broken aren't sent afterwards.
+- **Signed-in devices** (`signed-in-devices`, idea 77). Edit Profile has a Devices tab listing where your account is signed in (a coarse label such as "Chrome on Windows", when it signed in and was last active, and which one is this device), with Sign out per device and "Sign out all other devices". A signed-out device stops at its next sign-in renewal, up to an hour later. Sessions from before this release show as "Unknown device" until they next renew. No IP addresses are stored.
+
+### API
+- `GET /api/auth/sessions/` (new): `{sessions: [{id, device, signedInAt, lastActiveAt, current}]}`, current first.
+- `DELETE /api/auth/sessions/<id>/` (new): ends another session (`204`); this device's is `400`, an unknown or another account's id `404`.
+- `POST /api/auth/sessions/end-others/` (new): `{ended}`. It and the session list answer `401` `{code: "session_unnamed"}` to an access token from before session names, so the client refreshes and retries.
+- Access and refresh tokens carry `sid`, `dev` and `sat` claims.
+- `GET /api/tmdb-auth/status/` adds `needsReconnect` (additive).
+- `GET /api/auth/config/` (new): `{registration: "open" | "closed"}`, no sign-in, not rate limited.
+- `POST /api/auth/register/` answers `403` `{"detail": "Registration is closed on this server."}` when closed.
+- `POST /api/auth/clear-library/` (new): `{password}` → `{watched, watchlist, ratings, lists, listItems, followed, episodeProgress}` removed counts. Shares the per-username failure limit (`429` with `Retry-After`).
+
+### Fixed (code review before release, backlog item 65)
+- The Devices tab showed sign-in and last-active days in UTC; it now uses the device's day.
+- A device signed in before this release can use "Sign out all other devices": the server asks it to renew (`401` `session_unnamed`), and the app renews and retries by itself.
+- An ended session can no longer slip past its end through a refresh at the same moment: ending sessions and refreshing take the account's row lock, and the list leaves out ended sessions.
+- A password change from a session already signed out elsewhere starts a new session instead of one that fails at its first refresh.
+- Clearing the library also reloads episode progress on an open TV page.
+- Edit Profile's four tabs fit a phone's dialog from 360px (tighter spacing, caption-size labels below 768px); with the default spacing the row scrolled and taps on a tab were sometimes lost. At 320px the row still scrolls.
+- The TMDB status answer reads the profile row itself, not the relation cached on the request's user.
+- Clear Library no longer updates the dialog after a sign-out; signing out one device no longer spins the "all others" button; `create_account` prints nested errors as plain text.
+
+### Migration
+- `0034_tmdb_needs_reconnect`: adds `TMDBProfile.needs_reconnect` (boolean, default false). Rollback drops the column.
+- `0035_ended_session`: adds `EndedSession` (user, unique `sid`, `expires_at`). Rollback drops the table; leftover token claims are ignored.
+
+### Internal
+- `/simplify` before the review: `_password_gate()` shared by account deletion and library clear; `sessions.end()` owns the end's order and count; the refresh builds its token once; the Devices tab uses `useLatestOnly`; Edit Profile keeps one TMDB status state.
+- `_record_login_failure` takes the username and returns the new count (`RETURNING count`); `CORS_EXPOSE_HEADERS` exposes `Retry-After` for a cross-origin frontend.
+
+### Docs
+- `ideas.md`: a Modules table (the 13 sweep modules and their paths); one brainstorm per module (ideas 40–76); a B1 Auth & account deep dive ranked P1–P3 (ideas 77–92: signed-in devices, "this wasn't me" links, unlock by email, TMDB connection health, backup before delete, magic links, TOTP, preference sync and more).
+- `ideas.md` tidied: built features 1–3 and the module sweep moved to a Done section at the end, with their open follow-ups as Tier 1 entries 1a, 1b and 3a; nine overlapping ideas merged into others (numbers retired, listed under "Merged during cleanup"); the Facts section cut to "Current limits these ideas work around", each tagged with the ideas it affects.
+- `ideas.md` B1 reviewed against the code (2026-12-07) and its three sections (40–42, 77–92, 94–104) merged into one "B1 Auth & account: deep dive": eleven ideas kept and updated (P1: 79 lockout wait and way out, 82 backup before delete, 42 registration modes, 81 TMDB connection health, 77 signed-in devices, 94 pull my TMDB library; P2: 101 lockout alert, 88 soft email verification, 100 replace my library, 95 taste seed, 78 "this wasn't me" link), 102 merged into 57, and sixteen dropped with reasons under "Dropped after review" (40, 41, 83–87, 89, 90, 92, 96–99, 103, 104).
+- `ideas.md` B2 reviewed against the code (2026-12-07) and its two sections (43–45, 105–116) merged into one "B2 TMDB access: deep dive": four ideas kept and updated (P1: 111 trim oversized appended parts, 43 serve stale cache, 106 circuit breaker; P2: 112 budget you can see), 113 merged into 15, and ten dropped with reasons (44, 45, 105, 107–110, 114–116).
+- `ideas.md` B3 reviewed against the code (2026-12-07) and its two sections (46–48, 117–127) merged into one "B3 Library CRUD: deep dive": seven ideas kept and updated (P1: 122 snapshot refresh, 123 list tools; P2: 118 multi-select, 120 push ratings to TMDB, 119 pin on the watchlist, 48 instant lists, 47 did-not-finish), 124 merged into 6, and six dropped with reasons (46, 117, 121, 125–127).
+- `ideas.md` B4 reviewed against the code (2026-12-07) and its two sections (49–51, 128–139) merged into one "B4 Social & notifications: deep dive": eight ideas kept and updated (P1: 130 pause the poll in hidden tabs, 131 finish a show from its progress, 128 say why and filter by role; P2: 132 follow nudge, 129 not interested, 133 followed people on the calendar, 136 show news in the bell, 49 follow a studio), 50 merged into 136, and six dropped with reasons (51, 134, 135, 137–139).
+- `ideas.md` B5 reviewed against the code (2026-12-07) and its two sections (52–54, 140–152) merged into one "B5 Recommendations & stats: deep dive": five ideas kept and updated (P1: 141 use the watchlist and unwatched ratings, 140 dismiss a recommendation; P2: 142 rotate within a section, 146 blind spots, 145 fits-your-evening), 143 and 149 merged into 19, and nine dropped with reasons (52–54, 144, 147, 148, 150–152).
+- BUG_BACKLOG: references to `ideas.md` item 1 and the sweep table point to their new places.
+
 ## [0.33.0] - 2026-11-03
 
 A second feature after the sweep: Hot takes on Stats (`ideas.md` item 3), plus `/simplify` and a code review over 0.32.0 and 0.33.0 together (backlog item 64), fixed directly. No migration or dependency change; one additive API field.

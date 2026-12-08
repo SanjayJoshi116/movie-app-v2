@@ -407,3 +407,57 @@ class TmdbConnectBudgetTests(SimpleTestCase):
         # One bounded TMDB call per request; the revoke runs after it, in the background.
         self.assertLessEqual(tmdb_client.TMDB_CALL_DEADLINE, timeout - 10)
 
+
+
+class TmdbNeedsReconnectTests(APITestCase):
+    """tmdb-connection-health: the status reports a marked connection; connect
+    and disconnect clear the mark."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(username="rex", password="Xk9#mQ2vTz8p")
+        self.client.force_authenticate(user=self.user)
+
+    def _status(self):
+        return self.client.get("/api/tmdb-auth/status/").json()
+
+    def test_status_shape(self):
+        self.assertEqual(self._status(), {"connected": False, "needsReconnect": False})
+        profile = TMDBProfile.objects.create(user=self.user, session_id="sess-ok")
+        self.assertEqual(self._status(), {"connected": True, "needsReconnect": False})
+        TMDBProfile.objects.filter(pk=profile.pk).update(needs_reconnect=True)
+        self.assertEqual(self._status(), {"connected": True, "needsReconnect": True})
+
+    @patch("userdata.tmdb_client.revoke_in_background")
+    @patch("userdata.tmdb_client.create_session", return_value={"session_id": "sess-fresh"})
+    def test_reconnect_clears_the_mark(self, _create, _delete):
+        TMDBProfile.objects.create(user=self.user, session_id="sess-dead", needs_reconnect=True)
+        with patch("userdata.tmdb_client.get_request_token", return_value={"request_token": "tok"}):
+            self.client.get("/api/tmdb-auth/request-token/")
+        res = self.client.post("/api/tmdb-auth/create-session/", {"request_token": "tok"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        profile = TMDBProfile.objects.get(user=self.user)
+        self.assertEqual((profile.session_id, profile.needs_reconnect), ("sess-fresh", False))
+        self.assertEqual(self._status(), {"connected": True, "needsReconnect": False})
+
+    @patch("userdata.tmdb_client.post_rating")
+    @patch("userdata.tmdb_client.revoke_in_background")
+    @patch("userdata.tmdb_client.create_session", return_value={"session_id": "sess-fresh"})
+    def test_next_rating_after_reconnect_reaches_tmdb(self, _create, _delete, post):
+        TMDBProfile.objects.create(user=self.user, session_id="sess-dead", needs_reconnect=True)
+        with patch("userdata.tmdb_client.get_request_token", return_value={"request_token": "tok"}):
+            self.client.get("/api/tmdb-auth/request-token/")
+        self.client.post("/api/tmdb-auth/create-session/", {"request_token": "tok"}, format="json")
+        self.client.post("/api/ratings/", {
+            "mediaId": 550, "mediaType": "movie", "title": "Fight Club", "userRating": 8, "review": "",
+        }, format="json")
+        post.assert_called_once()
+
+    @patch("userdata.tmdb_client.revoke_in_background")
+    def test_disconnect_clears_the_mark(self, _delete):
+        TMDBProfile.objects.create(user=self.user, session_id="sess-dead", needs_reconnect=True)
+        res = self.client.delete("/api/tmdb-auth/disconnect/")
+        self.assertEqual(res.data, {"connected": False})
+        profile = TMDBProfile.objects.get(user=self.user)
+        self.assertEqual((profile.session_id, profile.needs_reconnect), ("", False))
+        self.assertEqual(self._status(), {"connected": False, "needsReconnect": False})

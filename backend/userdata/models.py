@@ -160,6 +160,10 @@ class TMDBProfile(models.Model):
     # Encrypted at rest (secret_fields.py): a session can write to the user's
     # TMDB account, so the database alone must never yield one.
     session_id = EncryptedSessionField(blank=True, default="")
+    # Set when TMDB refused a rating sync for this session (its status_code 3),
+    # never for a refused server key; cleared by reconnecting or disconnecting.
+    # The session stays stored meanwhile, and rating syncs are skipped.
+    needs_reconnect = models.BooleanField(default=False)
 
     def __str__(self):
         return f"{self.user.username} — TMDB {'connected' if self.session_id else 'disconnected'}"
@@ -259,3 +263,17 @@ class TmdbTitleBudget(models.Model):
 
     def __str__(self):
         return f"{self.user_id}: {self.used} title fetches on {self.day}"
+
+
+class EndedSession(models.Model):
+    """A named session (the tokens' `sid` claim) its owner signed out from
+    another device. The refresh refuses an ended id even when a token of the
+    session escaped the blacklist (sessions.py). Rows outlive every token of
+    the session (one refresh lifetime) and are pruned as new ones are written."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="ended_sessions")
+    sid = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+    def __str__(self):
+        return f"{self.user_id}: session {self.sid[:8]}… ended until {self.expires_at}"

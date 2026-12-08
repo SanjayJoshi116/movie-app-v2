@@ -45,7 +45,7 @@ test.describe("desktop sidebar", () => {
   });
 
   test("profile password fields declare their purpose", async ({ page }) => {
-    await page.route("**/api/tmdb-auth/status/**", (r) => r.fulfill({ json: { connected: false } }));
+    await page.route("**/api/tmdb-auth/status/**", (r) => r.fulfill({ json: { connected: false, needsReconnect: false } }));
     await page.goto("/watchlist");
     await page.getByRole("button", { name: "Edit profile" }).click();
     const modal = page.locator(".ant-modal");
