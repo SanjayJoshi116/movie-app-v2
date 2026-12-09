@@ -13,6 +13,7 @@ import { arrayOr, isRecord, objectOr, resultsOf } from "../utils/appended";
 import type { TMDBAggregateCreditsFull, TMDBImages, TMDBReview, TMDBTVDetailResponse } from "../types";
 import { usePageTitle, detailPageTitle } from "../hooks/usePageTitle";
 import type { DetailHeadings } from "../hooks/usePageTitle";
+import { useLibrarySnapshotRefresh } from "../hooks/useLibrarySnapshotRefresh";
 
 const HEADINGS: DetailHeadings = {
   generic: "TV Show",
@@ -27,6 +28,10 @@ function TVDetailPage() {
   const [error, setError] = useState<"not-found" | "failed" | null>(null);
   usePageTitle(...detailPageTitle({ validId: id !== null, loading, error, name: tvShow?.name }, HEADINGS));
   const [reloadKey, setReloadKey] = useState(0);
+  // A library copy of this title stored stale (score 0, no poster) is updated from what loaded.
+  useLibrarySnapshotRefresh("tv", id, tvShow
+    ? { title: tvShow.name, posterPath: tvShow.poster_path, voteAverage: tvShow.vote_average }
+    : null);
 
   useEffect(() => {
     if (!id) return;

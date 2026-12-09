@@ -9,6 +9,7 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, Ou
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from userdata.models import (
+    AbandonedEntry,
     EpisodeProgress,
     FollowedPerson,
     LoginFailure,
@@ -22,7 +23,9 @@ from userdata.models import (
 
 PASSWORD = "Xk9#mQ2vTz8p"
 URL = "/api/auth/clear-library/"
-CLEARED = (WatchedEntry, WatchlistEntry, RatingEntry, UserListItem, UserList, FollowedPerson, EpisodeProgress)
+CLEARED = (
+    WatchedEntry, WatchlistEntry, RatingEntry, UserListItem, UserList, FollowedPerson, EpisodeProgress, AbandonedEntry,
+)
 
 
 def _fill(user, n=2):
@@ -44,6 +47,9 @@ def _fill(user, n=2):
         [FollowedPerson(user=user, person_id=i, name="p") for i in range(1, n + 1)]
     )
     EpisodeProgress.objects.bulk_create([EpisodeProgress(user=user, show_id=i) for i in range(1, n + 1)])
+    AbandonedEntry.objects.bulk_create(
+        [AbandonedEntry(user=user, media_id=100 + i, media_type="movie", title="a") for i in range(1, n + 1)]
+    )
 
 
 def _owned(user):
@@ -55,10 +61,13 @@ def _owned(user):
         "listItems": UserListItem.objects.filter(user_list__user=user).count(),
         "followed": FollowedPerson.objects.filter(user=user).count(),
         "episodeProgress": EpisodeProgress.objects.filter(user=user).count(),
+        "didntFinish": AbandonedEntry.objects.filter(user=user).count(),
     }
 
 
-ZERO = dict.fromkeys(("watched", "watchlist", "ratings", "lists", "listItems", "followed", "episodeProgress"), 0)
+ZERO = dict.fromkeys(
+    ("watched", "watchlist", "ratings", "lists", "listItems", "followed", "episodeProgress", "didntFinish"), 0,
+)
 
 
 class ClearLibraryTests(APITestCase):
@@ -82,7 +91,7 @@ class ClearLibraryTests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data, {
             "watched": 2, "watchlist": 2, "ratings": 2, "lists": 2,
-            "listItems": 6, "followed": 2, "episodeProgress": 2,
+            "listItems": 6, "followed": 2, "episodeProgress": 2, "didntFinish": 2,
         })
         self.assertEqual(_owned(self.user), ZERO)
         refresh.assert_called_once_with(self.user.id)

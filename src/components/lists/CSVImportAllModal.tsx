@@ -11,6 +11,7 @@ import userApi, {
   type BulkImportResult, type SessionGuard,
 } from "../../api/userApi";
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
+import { AbandonedContext } from "../../context/AbandonedContext";
 import { lookupImportPosters } from "../../utils/importPosters";
 import { notAddedParts, type LimitedCollection } from "../../utils/importSummary";
 import { ImportProgress } from "../ImportProgress";
@@ -103,6 +104,8 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
   // lazy fetch, so every Profile open (this dialog is always rendered there)
   // fetched /followed-people/.
   const reloadFollowed = useContext(FollowedPeopleContext)?.reload;
+  // Read directly: the dialog's tests render without the shelf's provider.
+  const reloadAbandoned = useContext(AbandonedContext)?.reload;
   const [contents, setContents] = useState<BackupContents | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -231,7 +234,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
 
     try {
       const postersMissing = await enrichPosterPaths(
-        [...contents.watchlist, ...contents.watched, ...contents.lists.flatMap((l) => l.entries)],
+        [...contents.watchlist, ...contents.watched, ...contents.didntFinish, ...contents.lists.flatMap((l) => l.entries)],
         (done, total) => setProgress({ done, total }),
         guard,
       );
@@ -242,7 +245,11 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       if (contents.watchlist.length > 0) {
         await run(
           "Watchlist",
-          () => bulkImport("watchlist", contents.watchlist.map((r) => ({ ...mediaFields(r), addedAt: r.addedAt })), { guard }),
+          () => bulkImport(
+            "watchlist",
+            contents.watchlist.map((r) => ({ ...mediaFields(r), addedAt: r.addedAt, pinnedAt: r.pinnedAt })),
+            { guard },
+          ),
           { collection: "watchlist" },
         );
       }
@@ -260,6 +267,19 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
             { guard },
           ),
           { collection: "watched" },
+        );
+      }
+      // did-not-finish: after the watched history, so a title in both ends
+      // watched only (the server skips watched titles for the shelf).
+      if (contents.didntFinish.length > 0) {
+        await run(
+          "Didn't finish",
+          () => bulkImport(
+            "abandoned",
+            contents.didntFinish.map((r) => ({ ...mediaFields(r), abandonedAt: r.abandonedAt })),
+            { guard },
+          ),
+          { collection: "abandoned" },
         );
       }
       const ratings = contents.ratings.filter((r) => r.userRating !== undefined);
@@ -304,7 +324,10 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       }
 
       guard.check();
-      const reloads = await Promise.allSettled([reloadWatchlist(), reloadWatched(), reloadRatings(), reloadLists()]);
+      const reloads = await Promise.allSettled([
+        reloadWatchlist(), reloadWatched(), reloadRatings(), reloadLists(),
+        ...(reloadAbandoned ? [reloadAbandoned()] : []),
+      ]);
       // Refetches only if something on screen already uses follows; either
       // way it counts as a follow change, so the notifications refresh.
       if (contents.followed.length > 0) reloadFollowed?.();

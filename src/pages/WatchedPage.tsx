@@ -1,10 +1,13 @@
-import { useState, useEffect, useMemo } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useState, useEffect, useMemo, useContext } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { AbandonedContext } from "../context/AbandonedContext";
 import { motion } from "framer-motion";
 import {
   Button, Tag, Typography, Empty, Space, Popconfirm, Pagination,
 } from "antd";
-import { StarFilled, EyeFilled, EyeOutlined, ClearOutlined, DownloadOutlined } from "@ant-design/icons";
+import {
+  StarFilled, EyeFilled, EyeOutlined, ClearOutlined, DownloadOutlined, UnorderedListOutlined,
+} from "@ant-design/icons";
 import { useAppContext } from "../context/useAppContext";
 import { useWatchedContext } from "../context/WatchedContext";
 import { useToast } from "../hooks/useToast";
@@ -20,6 +23,10 @@ import { RateQueuePrompt } from "../components/RateQueuePrompt";
 import MediaGrid from "../components/MediaGrid";
 import { ConfirmIconButton } from "../components/ConfirmIconButton";
 import FilterBar from "../components/FilterBar";
+import { SaveAsListDialog } from "../components/lists/SaveAsListDialog";
+import { LibrarySelectTools, SelectButton } from "../components/LibrarySelectTools";
+import { useSelectMode } from "../hooks/useSelection";
+import { titleKey } from "../utils/titleKey";
 import { mediaTypeOf, useLibraryFilters } from "../hooks/useLibraryFilters";
 import { FONT_SIZE } from "../constants/typography";
 import { pageVariants, WATCHED_GREEN } from "../constants/ui";
@@ -42,9 +49,15 @@ function WatchedPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { watchedList, removeFromWatched, clearAllWatched, getRating, allRatings } = useAppContext();
-  const { isLoading, hasLoaded, error: loadError, reload } = useWatchedContext();
+  const { isLoading, hasLoaded, error: loadError, reload, removeMany } = useWatchedContext();
   const { showSuccess, showError } = useToast();
   const [clearing, setClearing] = useState(false);
+  const [saveListOpen, setSaveListOpen] = useState(false);
+  // Read directly: page tests render without the shelf's provider.
+  const shelf = useContext(AbandonedContext);
+  // The count only once the shelf has loaded: "(0)" while loading or after a
+  // failed load would claim an empty shelf.
+  const abandonedCount = shelf?.hasLoaded ? shelf.abandoned.length : undefined;
 
   // Memoized: a new object each render would re-filter and re-sort the whole
   // history on every render (useLibraryFilters keys its memo on it). Keyed on
@@ -94,7 +107,10 @@ function WatchedPage() {
     return qs ? `/watched?${qs}` : "/watched";
   };
 
-  const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const paginated = useMemo(() => filtered.slice((page - 1) * pageSize, page * pageSize), [filtered, page, pageSize]);
+  // Select mode (library-bulk-actions): the selection is this page's cards,
+  // cleared by any change of search, filters, sort or page.
+  const select = useSelectMode(paginated, [search, sortKey, typeFilter, page, pageSize].join("|"));
   const movies = watchedList.filter((w) => w.type === "movie");
   const tvShows = watchedList.filter((w) => w.type === "tv");
 
@@ -132,6 +148,16 @@ function WatchedPage() {
             <Button icon={<DownloadOutlined />} onClick={handleExport} size="small">
               Export CSV
             </Button>
+            {/* Every title the current filters and sort select, across all pages (list-tools). */}
+            <Button
+              icon={<UnorderedListOutlined />}
+              onClick={() => setSaveListOpen(true)}
+              size="small"
+              disabled={filtered.length === 0}
+            >
+              Save as list
+            </Button>
+            {!select.active && <SelectButton onClick={select.start} disabled={filtered.length === 0} />}
             <Popconfirm
               title="Clear all watched?"
               description="This will permanently remove all watched entries."
@@ -163,6 +189,15 @@ function WatchedPage() {
           <Tag color="blue">{movies.length} movie{movies.length !== 1 ? "s" : ""}</Tag>
           <Tag color="purple">{tvShows.length} TV show{tvShows.length !== 1 ? "s" : ""}</Tag>
         </Space>
+      )}
+
+      {/* did-not-finish: the shelf of titles started and abandoned, kept apart from this history. */}
+      {shelf && (
+        <Typography.Paragraph style={{ marginBottom: 12 }}>
+          <Link to="/watched/didnt-finish">
+            {abandonedCount === undefined ? "Didn't finish" : `Didn't finish (${abandonedCount})`}
+          </Link>
+        </Typography.Paragraph>
       )}
 
       <RateQueuePrompt minCount={1} variant="watched" />
@@ -215,6 +250,14 @@ function WatchedPage() {
         />
       ) : (
         <>
+          {select.active && (
+            <LibrarySelectTools
+              select={select}
+              pageCount={paginated.length}
+              collection="watched history"
+              onRemove={removeMany}
+            />
+          )}
           <MediaGrid
             items={paginated}
             keyFn={(item) => `${item.type}-${item.id}`}
@@ -225,6 +268,9 @@ function WatchedPage() {
                   posterPath={item.posterPath}
                   title={label}
                   to={`/${item.type}/${item.id}`}
+                  selectable={select.active}
+                  selected={select.active && select.isSelected(item)}
+                  onSelect={(shift) => select.selection.toggle(titleKey(item.id, item.type), { shift })}
                   onOpen={() =>
                     navigate(item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`, { state: { from: buildFromUrl() } })
                   }
@@ -283,6 +329,16 @@ function WatchedPage() {
             </div>
           )}
         </>
+      )}
+      {/* Mounted only while open: it reads the lists context. */}
+      {saveListOpen && (
+        <SaveAsListDialog
+          open
+          onClose={() => setSaveListOpen(false)}
+          heading="Save as list"
+          defaultName=""
+          titles={filtered}
+        />
       )}
     </motion.div>
   );

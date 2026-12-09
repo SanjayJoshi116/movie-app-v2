@@ -52,6 +52,7 @@ const mockBackup: BackupContents = {
   lists: [{ name: "Faves", entries: [{ mediaId: 3, type: "movie", title: "C", posterPath: null, voteAverage: 7 }] }],
   followed: [{ personId: 287, name: "Brad Pitt", profilePath: null }],
   episodeProgress: [],
+  didntFinish: [],
 } as unknown as BackupContents;
 // Plain functions, not jest.fn(impl): CRA's resetMocks clears those before each test.
 jest.mock("jszip", () => ({ __esModule: true, default: { loadAsync: async () => ({}) } }));

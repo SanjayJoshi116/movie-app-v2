@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, mockAuthedBase, paginated, movieDetail, tvDetail } from "./fixtures";
+import { test, expect, mockAuthedBase, mockLibrarySnapshot, paginated, movieDetail, tvDetail } from "./fixtures";
 import type { FollowedPersonEntry, PersonalizedRecSection } from "../src/api/userApi";
 import type { UserListDTO, UserListItemDTO, WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
 
@@ -10,7 +10,34 @@ const BARE_ZERO = /(^|\s)0(\s|$)/;
 
 test.beforeEach(async ({ page }) => {
   await mockAuthedBase(page);
+  await mockLibrarySnapshot(page);
   await page.route("**/api/episode-progress/**", (route) => route.fulfill({ json: null }));
+});
+
+test.describe("Library snapshots", () => {
+  test("a watchlist poster stored missing appears after visiting the title", async ({ page }) => {
+    const bodies = await mockLibrarySnapshot(page);
+    const entry = {
+      id: 1, mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: null,
+      voteAverage: 0, pinnedAt: null, addedAt: "2026-01-01T00:00:00Z",
+    } satisfies WatchlistEntryDTO;
+    await page.route("**/api/watchlist/**", (route) => route.fulfill({ json: paginated([entry]) }));
+    await page.route("**/api/tmdb/movie/100**", (route) =>
+      route.fulfill({ json: movieDetail({ poster_path: "/fresh.jpg", vote_average: 7.4 }) }));
+    await page.goto("/watchlist");
+    await expect(page.getByRole("img", { name: "Movie 1" })).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Movie 1" }).first().click();
+    await expect(page).toHaveURL("/movie/100");
+    await expect.poll(() => bodies.length).toBe(1);
+    expect(bodies[0]).toEqual({
+      mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: "/fresh.jpg", voteAverage: 7.4,
+    });
+
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page).toHaveURL(/\/watchlist/);
+    await expect(page.getByRole("img", { name: "Movie 1" })).toHaveAttribute("src", /\/fresh\.jpg$/);
+  });
 });
 
 test.describe("Detail facts", () => {
@@ -273,7 +300,7 @@ test.describe("Recent searches", () => {
 test.describe("Watchlist scroll restore", () => {
   const ENTRIES = Array.from({ length: 48 }, (_, i) => ({
     id: i + 1, mediaId: 1000 + i, mediaType: "movie", title: `Saved ${i + 1}`, posterPath: null,
-    voteAverage: 7, addedAt: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
+    voteAverage: 7, pinnedAt: null, addedAt: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
   }) satisfies WatchlistEntryDTO);
   const LAST = ENTRIES[ENTRIES.length - 1]!;
 

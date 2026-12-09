@@ -10,7 +10,7 @@ const MOCK_MOVIE = {
 
 const FIGHT_CLUB_ENTRY = {
   id: 1, mediaId: 550, mediaType: "movie", title: "Fight Club",
-  posterPath: null, voteAverage: 8.4, addedAt: new Date().toISOString(),
+  posterPath: null, voteAverage: 8.4, pinnedAt: null, addedAt: new Date().toISOString(),
 } satisfies WatchlistEntryDTO;
 
 test.beforeEach(async ({ page }) => {

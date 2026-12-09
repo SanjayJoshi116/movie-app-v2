@@ -6,6 +6,8 @@ import { createInflight } from "../utils/inflight";
 import { guardedReload } from "../utils/guardedReload";
 import type { WatchedEntry, WatchedEntryDTO, WatchedInput } from "../types";
 import { titleKey } from "../utils/titleKey";
+import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
+import { removeManyAction, removeManyTitles } from "../utils/removeMany";
 
 /** The app's entry for one API row. `satisfies Required<WatchedEntry>`
  *  makes leaving out any WatchedEntry field a type error: one was dropped
@@ -173,5 +175,21 @@ export function useWatched() {
     setWatchedList([]);
   }), [isAuthenticated, setWatchedList]);
 
-  return { watchedList, isLoading, hasLoaded, error, add, remove, isWatched, toggle, clearAll, reload };
+  // Several titles in one request per 500 (library-bulk-actions). Ordered like
+  // a clear: waits for pending item writes, and writes started meanwhile wait.
+  const removeMany = useCallback((titles: { id: number; type: WatchedEntry["type"] }[]) =>
+    inflight.current.runExclusive(() => removeManyTitles("watched", titles, (keys) => {
+      keys.forEach((k) => { delete dbIdMap.current[k]; });
+      setWatchedList((prev) => prev.filter((i) => !keys.has(titleKey(i.id, i.type))));
+    }), removeManyAction(titles)), [setWatchedList]);
+
+  // Refreshed title/poster/score after a detail page's snapshot update
+  // succeeded (library-snapshots). The caller checks the session; no inflight
+  // slot, since a row removed meanwhile just isn't there to update.
+  const applySnapshot = useCallback((id: number, type: string, fields: SnapshotFields) => {
+    if (!isAuthenticated) return;
+    setWatchedList((prev) => applySnapshotToRows(prev, id, type, fields));
+  }, [isAuthenticated, setWatchedList]);
+
+  return { watchedList, isLoading, hasLoaded, error, add, remove, isWatched, toggle, clearAll, reload, applySnapshot, removeMany };
 }

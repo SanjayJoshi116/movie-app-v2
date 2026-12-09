@@ -41,6 +41,7 @@ from rest_framework_simplejwt.utils import get_md5_hash_password
 
 from . import sessions, tmdb_client
 from .models import (
+    AbandonedEntry,
     EpisodeProgress,
     FollowedPerson,
     LoginFailure,
@@ -722,7 +723,7 @@ def _raw_delete(rows):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def clear_library(request):
-    """Empty all six library collections in one transaction, keeping the
+    """Empty every library collection in one transaction, keeping the
     account, profile, TMDB connection and sessions. POST, not DELETE: the body
     carries the password, which some proxies drop from a DELETE. Ratings sent
     to TMDB stay there: one bounded call per rating can't run in a request."""
@@ -739,6 +740,7 @@ def clear_library(request):
             "lists": _raw_delete(UserList.objects.filter(user=user)),
             "followed": _raw_delete(FollowedPerson.objects.filter(user=user)),
             "episodeProgress": _raw_delete(EpisodeProgress.objects.filter(user=user)),
+            "didntFinish": _raw_delete(AbandonedEntry.objects.filter(user=user)),
         }
         if any(removed.values()):
             # One refresh on commit, never one per removed row.

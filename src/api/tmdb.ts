@@ -3,6 +3,7 @@ import type {
   TMDBPaginatedResponse,
   TMDBMovieSummary,
   TMDBMovieDetailResponse,
+  TMDBCollection,
   TMDBTVSummary,
   TMDBTVDetailResponse,
   TMDBSeasonDetail,
@@ -130,6 +131,10 @@ export const fetchMovieDetails = (
         "credits,images,videos,recommendations,reviews,similar,watch/providers,release_dates",
     },
   });
+
+/** A movie series and its parts ("Save collection as list", list-tools). */
+export const fetchCollection = (id: number): Promise<AxiosResponse<TMDBCollection>> =>
+  sharedGet(`/collection/${id}`);
 
 export const fetchMoviePoster = (
   id: number | string,

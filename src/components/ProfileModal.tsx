@@ -11,6 +11,7 @@ import {
   ClearOutlined,
   ExclamationCircleOutlined,
   ImportOutlined,
+  CloudUploadOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../hooks/useToast";
@@ -19,9 +20,11 @@ import { useWatchedContext } from "../context/WatchedContext";
 import { useRatingsContext } from "../context/RatingsContext";
 import { useListsContext } from "../context/useListsContext";
 import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
+import { AbandonedContext } from "../context/AbandonedContext";
 import CSVUploadModal from "./CSVUploadModal";
 import CSVImportAllModal from "./lists/CSVImportAllModal";
 import TmdbImportModal from "./TmdbImportModal";
+import TmdbPushModal from "./TmdbPushModal";
 import PasswordStrengthMeter from "./PasswordStrengthMeter";
 import { InfoTooltip } from "./InfoTooltip";
 import { RegionSelect } from "./RegionSelect";
@@ -67,6 +70,7 @@ function clearSummary(r: ClearLibraryResult): string {
     r.lists && `${r.lists} ${r.lists === 1 ? "list" : "lists"} (${r.listItems} ${r.listItems === 1 ? "item" : "items"})`,
     r.followed && `${r.followed} followed ${r.followed === 1 ? "person" : "people"}`,
     r.episodeProgress && `episode progress for ${r.episodeProgress} ${r.episodeProgress === 1 ? "show" : "shows"}`,
+    r.didntFinish && `${r.didntFinish} from Didn't finish`,
   ].filter(Boolean);
   return parts.length ? `Library cleared: removed ${parts.join(", ")}.` : "Your library was already empty.";
 }
@@ -86,9 +90,12 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   // Straight from the context, like the import dialog: useFollowedPeople()
   // would start the provider's lazy fetch on every Profile open.
   const reloadFollowed = useContext(FollowedPeopleContext)?.reload;
+  // Read directly: this dialog's tests render without the shelf's provider.
+  const abandonedCtx = useContext(AbandonedContext);
   const [csvOpen, setCsvOpen] = useState(false);
   const [importAllOpen, setImportAllOpen] = useState(false);
   const [tmdbImportOpen, setTmdbImportOpen] = useState(false);
+  const [tmdbPushOpen, setTmdbPushOpen] = useState(false);
   const [verifySending, setVerifySending] = useState(false);
   // undefined = still checking, null = the check failed: until it answers,
   // neither "connected" nor "not connected" is known.
@@ -125,6 +132,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
     { label: "watched history", ctx: watchedCtx, reload: watchedCtx.reload },
     { label: "ratings", ctx: ratingsCtx, reload: ratingsCtx.reload },
     { label: "lists", ctx: listsCtx, reload: listsCtx.reloadLists },
+    ...(abandonedCtx ? [{ label: "Didn't finish shelf", ctx: abandonedCtx, reload: abandonedCtx.reload }] : []),
   ];
   const libraryLoading = libraryParts.some((p) => p.ctx.isLoading);
 
@@ -160,6 +168,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
             personId: p.personId, name: p.name, profilePath: p.profilePath, followedAt: p.followedAt,
           })),
           episodeProgress: progress.value,
+          abandoned: abandonedCtx?.abandoned ?? [],
         },
       );
     } catch {
@@ -575,6 +584,10 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
           <Button block icon={<ImportOutlined />} disabled={tmdbLoading} onClick={() => setTmdbImportOpen(true)}>
             Import from TMDB
           </Button>
+          {/* tmdb-rating-push: ratings made before connecting, or while it needed reconnecting. */}
+          <Button block icon={<CloudUploadOutlined />} disabled={tmdbLoading} onClick={() => setTmdbPushOpen(true)}>
+            Send my ratings to TMDB
+          </Button>
         </Space>
       ) : (
         <Button block loading={tmdbLoading} onClick={handleConnectTMDB}>
@@ -599,7 +612,8 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
 
       {sectionHeader(<ClearOutlined />, "Clear my library")}
       <Typography.Text type="secondary" style={dangerText}>
-        Removes your watched history, watchlist, ratings, lists, followed people and episode progress. Your account,
+        Removes your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people and episode
+        progress. Your account,
         profile, photo and TMDB connection stay.
       </Typography.Text>
       <Input.Password
@@ -616,7 +630,8 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         title="Clear your whole library?"
         description={
           <div style={{ maxWidth: 280 }}>
-            Your watched history, watchlist, ratings, lists, followed people and episode progress are removed; your
+            Your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people and episode progress
+            are removed; your
             account stays. This cannot be undone. Ratings already sent to TMDB stay on TMDB.
           </div>
         }
@@ -681,6 +696,12 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         onClose={() => setTmdbImportOpen(false)}
         onBusyChange={setImportBusy}
         // A refused read marked the connection: show "Needs reconnecting" here.
+        onConnectionRefused={() => setTmdbStatusRetry((n) => n + 1)}
+      />
+      <TmdbPushModal
+        open={tmdbPushOpen}
+        onClose={() => setTmdbPushOpen(false)}
+        onBusyChange={setImportBusy}
         onConnectionRefused={() => setTmdbStatusRetry((n) => n + 1)}
       />
     </>

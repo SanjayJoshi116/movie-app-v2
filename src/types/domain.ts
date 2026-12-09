@@ -15,9 +15,33 @@ export interface WatchlistEntry {
   posterPath: string | null;
   voteAverage: number;
   addedAt: string;
+  /** When it was pinned (watchlist-pins); null or absent = not pinned.
+   *  Watchlist rows only: list items share this type and carry no pin. */
+  pinnedAt?: string | null;
 }
 
-export type WatchlistInput = Omit<WatchlistEntry, "addedAt">;
+export type WatchlistInput = Omit<WatchlistEntry, "addedAt" | "pinnedAt">;
+
+/** One library title as the bulk tools pass it (select mode, list tools). */
+export interface LibraryTitle {
+  id: number;
+  type: MediaType;
+  title: string;
+  posterPath: string | null;
+  voteAverage: number;
+}
+
+/** A title on the "Didn't finish" shelf (did-not-finish): started, then abandoned. */
+export interface AbandonedEntry {
+  id: number;
+  type: MediaType;
+  title: string;
+  posterPath: string | null;
+  voteAverage: number;
+  abandonedAt: string;
+}
+
+export type AbandonedInput = Omit<AbandonedEntry, "abandonedAt">;
 
 export interface RatingEntry {
   id: number;
@@ -104,6 +128,17 @@ export interface WatchlistEntryDTO {
   posterPath: string | null;
   voteAverage: number;
   addedAt: string;
+  pinnedAt: string | null;
+}
+
+export interface AbandonedEntryDTO {
+  id: number;
+  mediaId: number;
+  mediaType: MediaType;
+  title: string;
+  posterPath: string | null;
+  voteAverage: number;
+  abandonedAt: string;
 }
 
 export interface WatchedEntryDTO {
@@ -158,6 +193,8 @@ export interface BulkImportResponseDTO {
   ignored: number;
   /** Not added because the collection reached its library limit. */
   overLimit: number;
+  /** Watchlist only: added, but unpinned because the 50-pin limit was reached. */
+  pinsDropped?: number;
 }
 
 /** One live sign-in session (GET /api/auth/sessions/). `id` and `signedInAt` are null for a session from before sessions were named, until it next refreshes. */

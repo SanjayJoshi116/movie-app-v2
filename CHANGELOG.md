@@ -5,6 +5,39 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-09
+
+The B3 library ideas from `ideas.md` (47, 118, 119, 120, 122 step 1, 123 with 48), built as six OpenSpec changes: `did-not-finish`, `library-multi-select`, `list-tools`, `library-snapshot-refresh`, `watchlist-pins` and `push-ratings-to-tmdb`. A code review ran over all six before commit (backlog item 69), findings fixed directly.
+
+### Added
+- **Didn't finish shelf** (`did-not-finish`, idea 47). Movie and TV pages get "Didn't finish" beside Mark as Watched for a title you haven't watched (its dialog offers to take the title off the watchlist too). Shelf titles have their own page, `/watched/didnt-finish`, linked from Watched with its count. A title is never both watched and on the shelf: marking it watched takes it off, and a watched title can't be shelved. Shelf titles are never recommended and never seed a section; Stats doesn't count them. Up to 20,000 titles; the backup carries them as `didnt_finish.csv`, and "Clear my library" clears them.
+- **Select mode** (`library-multi-select`, idea 118). Watched, Watchlist and list pages get Select: a checkbox per card, shift-click for a range, select all on the page, Escape or Done to leave. On the selection: Add to list (all three), Mark watched (Watchlist: one dialog, runtimes looked up at a steady pace, no platform) and Remove (confirmed with the count). Changing search, filter, sort or page clears the selection.
+- **List tools** (`list-tools`, ideas 123 and 48). A list page can Duplicate the list ("<name> (copy)", same order) and Merge into another list (titles already there skipped; optionally delete the source, only when every title got in). Watched and Watchlist get Save as list for everything the current search, filter and sort select, in that order (the Watchlist's pinned titles first). A movie in a TMDB collection gets Save collection as list, parts in release order. Each tool reports added, already there and over a limit.
+- **Pinned watchlist titles** (`watchlist-pins`, idea 119). A pin button on Watchlist cards; pinned titles that match the current search and filters show in a Pinned band above the grid, newest pin first. Up to 50 pins. Pins survive the Watchlist CSV and the backup (`pinned_at` column); a restore never pins past the limit and says how many came in unpinned.
+- **Send my ratings to TMDB** (`push-ratings-to-tmdb`, idea 120). With TMDB connected, Edit Profile reads your TMDB ratings, shows how many app ratings TMDB is missing or holds with a different score, and sends those at a steady pace with progress, waiting out a rate limit and resuming where it stopped. The server sends each rating as stored at that moment; it never deletes or changes a TMDB rating the app doesn't have. A refused session marks the connection "needs reconnecting" and stops.
+
+### Changed
+- **Stored titles stay current** (`library-snapshot-refresh`, idea 122 step 1). Opening a movie or TV page updates the title, poster and score stored with your library rows for it (watchlist, watched, lists, ratings, the shelf) when they're out of date, in one request. A missing poster or blank title never erases a stored one, a score moves only from 0 or by 0.1, and a failure is silent.
+
+### API
+- `GET/POST /api/abandoned/`, `POST /api/abandoned/bulk/`, `DELETE /api/abandoned/<id>/`: the Didn't finish shelf (paginated; bulk create-only like the other collections).
+- `POST /api/watchlist/bulk-remove/`, `/api/watched/bulk-remove/`, `/api/lists/<id>/items/bulk-remove/`: up to 500 `{mediaId, mediaType}` per request; Watched schedules one recommendations refresh per request.
+- `POST /api/library/snapshot/`: update the stored title, poster and score of every library row for one title.
+- `POST /api/tmdb-auth/push-ratings/`: send up to 2 stored ratings to TMDB per request (throttle `tmdb_push: 60/min`); a `409` part way carries `sent`/`skipped`/`failed`.
+- Watchlist entries carry `pinnedAt`; `PATCH /api/watchlist/<id>/` accepts `{pinned}`; the watchlist bulk endpoint accepts `pinnedAt` and answers `pinsDropped` (additive).
+
+### Migration
+- `0039_watchlist_pinned_at`: `WatchlistEntry.pinned_at` (nullable).
+- `0040_abandoned_entry`: the `AbandonedEntry` table.
+
+### Docs
+### Docs
+- `ideas.md` B3 ideas (47, 48, 118, 119, 120, 122 step 1, 123) marked built in 0.38.0 and moved under Done.
+- `ideas.md` F3 reviewed against the code (2026-12-09) and its two sections (66–68, 197–207) merged into one "F3 Pages: deep dive": seven ideas kept and updated (P1: 68 now a ratings page with review search, 204 empty states that teach, 197 a personal home, 199 collection pages; P2: 198 settings as a page, 202 company and keyword pages, 203 Stats split into tabs), 66 moved to B5 as personal hidden gems, 201 merged into 136, 207 into 72, the franchise half of 8 into 199, and four dropped with reasons (67, 200, 205, 206).
+- `ideas.md` F4 reviewed against the code (2026-12-09) and its two sections (70, 208–218, plus 242) merged into one "F4 Components: deep dive": five ideas kept and updated (P1: 212 shared detail header, 210 your take on the detail page, 70 now year and your score on cards, 208 axe checks; P2: 242 one save path for rating dialogs), 215 merged into 70, 213 into 74, and six dropped with reasons (209, 211, 214, 216, 217, 218).
+- `ideas.md` F5 reviewed against the code (2026-12-09) and its two sections (72–73, 219–229) merged into one "F5 Shell & theme: deep dive": five ideas kept and updated (P1: 219 tabs that survive a deploy, 221 follow the system theme; P2: 226 friendlier crash screen, 73 now Windows contrast themes, 72 TV mode with keyboard grids first), 220 merged into 219, 228 into 31, and six dropped with reasons (222–225, 227, 229).
+- `ideas.md` I1 reviewed against the code (2026-12-09) and its two sections (74–76, 230–241) merged into one "I1 Deploy & CI: deep dive": eight ideas kept and updated (P1: 232 full-stack compose smoke with an upgrade step, 233 scheduled weekly run with the live TMDB checks, 231 vulnerability scanning, 230 dependency updates through Dependabot, 238 skip docs-only pushes; P2: 76 now a self-host deploy kit, 74 visual regression, 75 bundle-size budget), 235 merged into 232, 236 and 239 into 76, and four dropped with reasons (234, 237, 240, 241). Every module's ideas are now reviewed; the module-ideas section is a pointer.
+
 ## [0.37.0] - 2026-12-09
 
 The B2 TMDB access ideas from `ideas.md` (111, 43 with 106, 112), built as three OpenSpec changes: `trim-detail-answers`, `tmdb-outage-fallback` and `tmdb-budget-notice`. `/simplify` and a code review ran over all three before commit (backlog item 68), findings fixed directly. One migration (`0038`); no dependency change.

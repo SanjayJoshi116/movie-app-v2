@@ -12,8 +12,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
-from .models import TMDBProfile
-from .serializers import INT32_MAX, TMDBSessionInputSerializer
+from .models import RatingEntry, TMDBProfile
+from .ratings_views import SYNC_REJECTED, SYNC_SENT, _rating_lock, _sync_rating_to_tmdb
+from .serializers import INT32_MAX, MediaIdentityMixin, TMDBSessionInputSerializer
 from . import tmdb_client, tmdb_connection
 
 logger = logging.getLogger(__name__)
@@ -242,3 +243,54 @@ def tmdb_library(request):
     if isinstance(total_pages, bool) or not isinstance(total_pages, int) or total_pages < 1:
         total_pages = page
     return Response({"page": page, "totalPages": min(total_pages, TMDB_MAX_PAGE), "items": items})
+
+
+# tmdb-rating-push: at most PUSH_BATCH titles per request, one bounded TMDB
+# call each; test_tmdb_push pins the sum under gunicorn's timeout. The rating
+# lock is only tried, never waited on (a title another write holds counts as
+# failed), so no lock wait adds to the budget.
+PUSH_BATCH = 2
+PUSH_TMDB_CALLS = PUSH_BATCH
+PUSH_BUDGET_SECONDS = PUSH_TMDB_CALLS * tmdb_client.TMDB_CALL_DEADLINE
+
+
+class TmdbPushThrottle(UserRateThrottle):
+    scope = "tmdb_push"
+
+
+class TmdbPushInputSerializer(serializers.Serializer):
+    items = serializers.ListField(child=MediaIdentityMixin(), min_length=1, max_length=PUSH_BATCH)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([TmdbPushThrottle])
+def tmdb_push_ratings(request):
+    """Send the app's stored ratings of the named titles to the connected TMDB
+    account. The request names titles only: each title's score is the one
+    stored when its turn comes, read under the rating's per-title lock, so a
+    re-rate during a push wins and a removed rating is skipped. A refused
+    session marks the connection for reconnect and stops with 409."""
+    params = TmdbPushInputSerializer(data=request.data)
+    params.is_valid(raise_exception=True)
+    session_id = tmdb_connection.usable_session_id(request.user)
+    if not session_id:
+        return Response({"error": TMDB_CONNECT_FIRST}, status=status.HTTP_409_CONFLICT)
+
+    counts = {"sent": 0, "skipped": 0, "failed": 0}
+    for item in params.validated_data["items"]:
+        media_type, media_id = item["media_type"], item["media_id"]
+        with _rating_lock(request.user.id, media_type, media_id, wait=False) as locked:
+            if not locked:
+                # Another write to this title is syncing it now; a rerun sends it.
+                counts["failed"] += 1
+                continue
+            entry = RatingEntry.objects.filter(user=request.user, media_type=media_type, media_id=media_id).first()
+            if entry is None:
+                counts["skipped"] += 1
+                continue
+            outcome = _sync_rating_to_tmdb(request.user, entry, session_id=session_id)
+        if outcome == SYNC_REJECTED:
+            return Response({"error": TMDB_CONNECT_FIRST, **counts}, status=status.HTTP_409_CONFLICT)
+        counts["sent" if outcome == SYNC_SENT else "failed"] += 1
+    return Response(counts)

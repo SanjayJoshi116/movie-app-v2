@@ -6,6 +6,7 @@ import {
 } from "antd";
 import {
   LeftOutlined, EditOutlined, DeleteOutlined, DownloadOutlined, UploadOutlined, ClearOutlined, StarFilled,
+  CopyOutlined, MergeCellsOutlined,
 } from "@ant-design/icons";
 import { useListsContext } from "../context/useListsContext";
 import { useToast } from "../hooks/useToast";
@@ -19,6 +20,11 @@ import { ConfirmIconButton } from "../components/ConfirmIconButton";
 import FilterBar from "../components/FilterBar";
 import MediaGrid from "../components/MediaGrid";
 import CSVListImportModal from "../components/lists/CSVListImportModal";
+import { SaveAsListDialog } from "../components/lists/SaveAsListDialog";
+import { MergeListDialog } from "../components/lists/MergeListDialog";
+import { LibrarySelectTools, SelectButton } from "../components/LibrarySelectTools";
+import { useSelectMode } from "../hooks/useSelection";
+import { titleKey } from "../utils/titleKey";
 import { FONT_SIZE } from "../constants/typography";
 import { pageVariants } from "../constants/ui";
 import type { WatchlistEntry } from "../types";
@@ -39,17 +45,24 @@ function ListDetailPage() {
   const listId = Number(id);
   const navigate = useNavigate();
   const { showSuccess, showError } = useToast();
-  const { lists, isLoading, error: loadError, reloadLists, deleteList, updateList, removeFromList, clearList } = useListsContext();
+  const {
+    lists, isLoading, error: loadError, reloadLists, deleteList, updateList, removeFromList, clearList, removeManyFromList,
+  } = useListsContext();
   const list = lists.find((l) => l.id === listId) ?? null;
+  // A merge deleting this list: hold a spinner, not "not found", until the
+  // dialog navigates away.
+  const [leaving, setLeaving] = useState(false);
   usePageTitle(...detailPageTitle({
     validId: Number.isInteger(listId) && listId > 0,
-    loading: isLoading && !list,
+    loading: (isLoading || leaving) && !list,
     error: list ? null : loadError ? "failed" : "not-found",
     name: list?.name,
   }, LIST_HEADINGS));
 
   const [editOpen, setEditOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [form] = Form.useForm();
 
   const {
@@ -62,6 +75,8 @@ function ListDetailPage() {
     defaultSort: "added-desc",
     getType: mediaTypeOf,
   });
+  // Select mode (library-bulk-actions): a list page shows every item at once.
+  const select = useSelectMode(filteredItems, [listId, search, sortKey, typeFilter].join("|"));
 
   const handleExport = () => {
     if (!list) return;
@@ -101,7 +116,7 @@ function ListDetailPage() {
 
   // Only block the page while there's nothing to show yet: a background reload
   // (e.g. after importing into this list) must not unmount the open modal.
-  if (!list && isLoading) {
+  if (!list && (isLoading || leaving)) {
     return (
       <div style={{ display: "flex", justifyContent: "center", paddingTop: 80 }}>
         <Spin size="large" />
@@ -150,6 +165,13 @@ function ListDetailPage() {
             </Button>
             <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>
               Import to This List
+            </Button>
+            {!select.active && <SelectButton onClick={select.start} disabled={filteredItems.length === 0} />}
+            <Button icon={<CopyOutlined />} onClick={() => setDuplicateOpen(true)}>
+              Duplicate
+            </Button>
+            <Button icon={<MergeCellsOutlined />} onClick={() => setMergeOpen(true)} disabled={list.items.length === 0}>
+              Merge into…
             </Button>
             <Popconfirm
               title="Clear all items from this list?"
@@ -230,6 +252,16 @@ function ListDetailPage() {
             style={{ padding: "40px 0" }}
           />
         ) : (
+          <>
+          {select.active && (
+            <LibrarySelectTools
+              select={select}
+              pageCount={filteredItems.length}
+              collection="list"
+              listId={list.id}
+              onRemove={(titles) => removeManyFromList(list.id, titles)}
+            />
+          )}
           <MediaGrid
             items={filteredItems}
             colSpan={{ md: 4 }}
@@ -241,6 +273,9 @@ function ListDetailPage() {
                   posterPath={item.posterPath}
                   title={label}
                   to={`/${item.type}/${item.id}`}
+                  selectable={select.active}
+                  selected={select.active && select.isSelected(item)}
+                  onSelect={(shift) => select.selection.toggle(titleKey(item.id, item.type), { shift })}
                   onOpen={() => navigate(item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`, { state: { from: `/lists/${list.id}` } })}
                   tags={
                     <>
@@ -275,6 +310,7 @@ function ListDetailPage() {
               );
             }}
           />
+          </>
         )}
       </div>
 
@@ -306,6 +342,24 @@ function ListDetailPage() {
       </Modal>
 
       <CSVListImportModal open={importOpen} onClose={() => setImportOpen(false)} lockedListId={list.id} />
+      {duplicateOpen && <SaveAsListDialog
+        open
+        onClose={() => setDuplicateOpen(false)}
+        heading="Duplicate list"
+        defaultName={`${list.name} (copy)`}
+        defaultDescription={list.description}
+        titles={list.items}
+        keepDates
+        allowEmpty
+        onSaved={(copy) => navigate(`/lists/${copy.id}`)}
+      />}
+      {mergeOpen && <MergeListDialog
+        open
+        onClose={() => setMergeOpen(false)}
+        source={list}
+        onSourceDeleting={() => setLeaving(true)}
+        onSourceDeleted={() => navigate("/lists")}
+      />}
     </motion.div>
   );
 }

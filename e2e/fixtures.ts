@@ -68,13 +68,24 @@ export async function seedAuth(page: Page) {
  * matters: fetchAllPages() always appends `?page=N`.
  */
 export async function mockAppApi(page: Page) {
-  for (const path of ["watchlist", "watched", "ratings", "lists", "followed-people"]) {
+  for (const path of ["watchlist", "watched", "ratings", "lists", "followed-people", "abandoned"]) {
     await page.route(`**/api/${path}/**`, (route) => route.fulfill({ json: paginated([]) }));
   }
   await page.route("**/api/notifications/new-releases/**", (route) =>
     route.fulfill({ json: { items: [], unreadCount: 0 } })
   );
   await page.route("**/api/notifications/mark-seen/**", (route) => route.fulfill({ status: 204, body: "" }));
+}
+
+/** The stored-copy refresh a detail page sends when it opens a library title
+ *  stored stale (library-snapshots). Returns the request bodies sent. */
+export async function mockLibrarySnapshot(page: Page): Promise<Record<string, unknown>[]> {
+  const bodies: Record<string, unknown>[] = [];
+  await page.route("**/api/library/snapshot/**", (route) => {
+    bodies.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: { updated: 1 } });
+  });
+  return bodies;
 }
 
 /** Signed-in session plus `mockAppApi`. */

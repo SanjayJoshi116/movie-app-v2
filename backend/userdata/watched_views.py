@@ -6,6 +6,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import library_limits
+from .bulk_remove import requested_rows
+from .abandoned_views import drop_watched_from_shelf
 from .models import WatchedEntry
 from .pagination import DefaultPagination
 from .bulk_import import bulk_import, timestamp_or_now
@@ -30,24 +32,29 @@ def watched_list(request):
         "media_type": serializer.validated_data["media_type"],
     }
     rows = request.user.watched  # a related manager: get_or_create sets user
-    entry, created = library_limits.get_or_create(
-        "watched", request.user.id, rows, identity,
-        defaults={
-            "title": serializer.validated_data["title"],
-            "poster_path": serializer.validated_data.get("poster_path"),
-            "vote_average": serializer.validated_data.get("vote_average", 0),
-            "runtime_minutes": serializer.validated_data.get("runtime_minutes"),
-            "platform": serializer.validated_data.get("platform"),
-            "original_language": serializer.validated_data.get("original_language"),
-            "release_year": serializer.validated_data.get("release_year"),
-            # The logging device's zone fixes this watch's day everywhere.
-            "watched_tz": request_tz_name(request),
-        },
-    )
+    with transaction.atomic():
+        entry, created = library_limits.get_or_create(
+            "watched", request.user.id, rows, identity,
+            defaults={
+                "title": serializer.validated_data["title"],
+                "poster_path": serializer.validated_data.get("poster_path"),
+                "vote_average": serializer.validated_data.get("vote_average", 0),
+                "runtime_minutes": serializer.validated_data.get("runtime_minutes"),
+                "platform": serializer.validated_data.get("platform"),
+                "original_language": serializer.validated_data.get("original_language"),
+                "release_year": serializer.validated_data.get("release_year"),
+                # The logging device's zone fixes this watch's day everywhere.
+                "watched_tz": request_tz_name(request),
+            },
+        )
+        if created:
+            # did-not-finish: a watched title leaves the shelf.
+            drop_watched_from_shelf(request.user.id, [(identity["media_id"], identity["media_type"])])
     return Response(
         WatchedEntrySerializer(entry).data,
         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
     )
+
 
 
 @api_view(["DELETE"])
@@ -74,6 +81,18 @@ def watched_clear(request):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+def watched_bulk_remove(request):
+    # Like watched_clear: one DELETE and one refresh trigger, not one per row.
+    rows = requested_rows(request, WatchedEntry.objects.filter(user=request.user))
+    with transaction.atomic():
+        removed = rows._raw_delete(rows.db)
+        if removed:
+            schedule_refresh(request.user.id)
+    return Response({"removed": removed})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def bulk_watched(request):
     def build(user, media_type, item):
         vote_average = item.get("voteAverage")
@@ -92,16 +111,19 @@ def bulk_watched(request):
             platform=item.get("platform"),
         )
 
-    def after_create(user, added):
+    def after_insert(user, ids):
         # bulk_create sends no post_save, so the signal's refresh never fires.
-        if added:
+        if ids:
             schedule_refresh(user.id)
+            # did-not-finish: watched titles leave the shelf, in this transaction.
+            added = WatchedEntry.objects.filter(pk__in=ids).values_list("media_id", "media_type")
+            drop_watched_from_shelf(user.id, added)
 
     return bulk_import(
         request,
         model=WatchedEntry,
         entry_serializer=BulkWatchedEntrySerializer,
         build=build,
-        after_create=after_create,
+        after_insert=after_insert,
         limit="watched",
     )

@@ -223,6 +223,7 @@ REST_FRAMEWORK = {
         "notifications": "30/min",
         "followed_recs": "30/min",
         "tmdb_library": "60/min",
+        "tmdb_push": "60/min",
         "verify_email_send": "5/hour",
         "verify_email_confirm": "20/hour",
         "undo_change": "10/hour",

@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Card } from "antd";
+import { Card, Checkbox } from "antd";
 import MarqueeTitle from "./MarqueeTitle";
 import { POSTER_URL } from "../constants/ui";
 import { FONT_SIZE } from "../constants/typography";
@@ -18,9 +18,25 @@ interface Props {
   tags?: ReactNode;
   actionButtons?: ReactNode;
   footer?: ReactNode;
+  /** Select mode (library-bulk-actions): a checkbox replaces the action buttons. */
+  selectable?: boolean;
+  selected?: boolean;
+  /** `shift`: extend the selection from the last toggled card. */
+  onSelect?: (shift: boolean) => void;
 }
 
-const LibraryItemCard = ({ posterPath, title, to, onOpen, tags, actionButtons, footer }: Props) => {
+const LibraryItemCard = ({
+  posterPath, title, to, onOpen, tags, actionButtons, footer, selectable, selected, onSelect,
+}: Props) => {
+  // In select mode the card's own actions are hidden; the poster still opens the title.
+  const actions = selectable ? (
+    // Outside the poster link: a control can't be nested in a link.
+    <Checkbox
+      checked={selected}
+      aria-label={`Select ${title}`}
+      onChange={(e) => onSelect?.((e.nativeEvent as MouseEvent).shiftKey === true)}
+    />
+  ) : actionButtons;
   return (
     <motion.div
       role="article"
@@ -49,10 +65,10 @@ const LibraryItemCard = ({ posterPath, title, to, onOpen, tags, actionButtons, f
             <MarqueeTitle style={{ fontSize: FONT_SIZE.emphasis, lineHeight: "1.3" }}>{title}</MarqueeTitle>
           }
           description={
-            (tags || actionButtons) && (
+            (tags || actions) && (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4, gap: 8 }}>
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{tags}</div>
-                <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>{actionButtons}</div>
+                <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>{actions}</div>
               </div>
             )
           }

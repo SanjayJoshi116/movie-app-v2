@@ -7,6 +7,7 @@ import {
 } from "antd";
 import {
   BookOutlined, BookFilled, StarOutlined, StarFilled, LeftOutlined, EyeOutlined, EyeFilled, PlusOutlined,
+  UnorderedListOutlined,
 } from "@ant-design/icons";
 import { useAppContext } from "../context/useAppContext";
 import { useWatchedContext } from "../context/WatchedContext";
@@ -15,6 +16,7 @@ import { useToast } from "../hooks/useToast";
 import { RatingModal } from "./watchlist/RatingModal";
 import { AddToListModal } from "./AddToListModal";
 import { MarkWatchedModal } from "./MarkWatchedModal";
+import { DidNotFinishButton } from "./DidNotFinishButton";
 import { getApiError } from "../utils/apiError";
 import { formatDateDMY } from "../utils/formatDate";
 import { InfoTooltip } from "./InfoTooltip";
@@ -33,7 +35,10 @@ import { filterByGenreOverlap, genreIdsOf } from "../utils/filterByGenreOverlap"
 import { goBack } from "../utils/goBack";
 import { pickRegion, regionName } from "../utils/region";
 import { useRegion } from "../hooks/useRegion";
-import { arrayOr } from "../utils/appended";
+import { arrayOr, isRecord } from "../utils/appended";
+import { fetchCollection } from "../api/tmdb";
+import { collectionTitles, type ListToolTitle } from "../utils/listTools";
+import { SaveAsListDialog } from "./lists/SaveAsListDialog";
 
 // USD amounts: grouped the US way whatever the browser locale (no "1.000.000 $").
 const USD_AMOUNT = new Intl.NumberFormat("en-US");
@@ -86,6 +91,9 @@ const MovieDetails = ({ movie }: Props) => {
   const [showRatingModal, setShowRatingModal] = useState(false);
   const [showListModal, setShowListModal] = useState(false);
   const [showMarkWatchedModal, setShowMarkWatchedModal] = useState(false);
+  // "Save collection as list" (list-tools): loaded on click, saved through the dialog.
+  const [collection, setCollection] = useState<{ name: string; titles: ListToolTitle[] } | null>(null);
+  const [loadingCollection, setLoadingCollection] = useState(false);
 
   const {
     id, title, overview, release_date, poster_path, backdrop_path, genres, runtime,
@@ -110,6 +118,27 @@ const MovieDetails = ({ movie }: Props) => {
   const watched = isWatched(id, "movie");
   const myRating = getRating(id, "movie");
   const hasBackdrop = !!backdrop_path;
+  const collectionRef = isRecord(movie.belongs_to_collection)
+    && Number.isInteger(movie.belongs_to_collection.id) && movie.belongs_to_collection.id > 0
+    ? movie.belongs_to_collection
+    : null;
+
+  const openCollection = async () => {
+    if (!collectionRef || loadingCollection) return;
+    setLoadingCollection(true);
+    try {
+      const { data } = await fetchCollection(collectionRef.id);
+      const titles = isRecord(data) ? collectionTitles(data.parts) : [];
+      // Nothing to save is a failed load: no list is created.
+      if (titles.length === 0) throw new Error("empty collection");
+      const name = isRecord(data) && typeof data.name === "string" && data.name.trim() ? data.name : collectionRef.name;
+      setCollection({ name: name || "Collection", titles });
+    } catch (err) {
+      showError(getApiError(err, "Couldn't load this collection. Please try again."));
+    } finally {
+      setLoadingCollection(false);
+    }
+  };
 
   return (
     <div>
@@ -202,6 +231,15 @@ const MovieDetails = ({ movie }: Props) => {
                 <Button icon={<PlusOutlined />} onClick={() => setShowListModal(true)}>
                   Add to List
                 </Button>
+                <DidNotFinishButton
+                  mediaId={id} mediaType="movie" title={title} posterPath={poster_path}
+                  voteAverage={vote_average ?? 0} watched={watched}
+                />
+                {collectionRef && (
+                  <Button icon={<UnorderedListOutlined />} onClick={openCollection} loading={loadingCollection}>
+                    Save collection as list
+                  </Button>
+                )}
               </div>
 
               <Typography.Paragraph style={{ fontSize: FONT_SIZE.body, lineHeight: 1.7 }}>{overview}</Typography.Paragraph>
@@ -282,6 +320,17 @@ const MovieDetails = ({ movie }: Props) => {
         posterPath={poster_path}
         voteAverage={vote_average}
       />
+
+      {/* Mounted only while open: it reads the lists context. */}
+      {collection && (
+        <SaveAsListDialog
+          open
+          onClose={() => setCollection(null)}
+          heading="Save collection as list"
+          defaultName={collection.name}
+          titles={collection.titles}
+        />
+      )}
 
       <MarkWatchedModal
         open={showMarkWatchedModal}

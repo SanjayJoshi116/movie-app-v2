@@ -13,16 +13,16 @@ from .serializers import BulkImportSerializer
 MAX_BULK_ENTRIES = 500
 
 
-def insert_ignoring_conflicts(model, objs):
-    """Insert `objs`, skipping any that hit a unique constraint, and return how
-    many rows were actually inserted.
+def inserted_ids(model, objs):
+    """Insert `objs`, skipping any that hit a unique constraint, and return the
+    primary keys of the rows actually inserted.
 
     `bulk_create(ignore_conflicts=True)` can't say which rows it skipped, so a
     row another request created between the pre-check and the insert used to
     be counted as added. PostgreSQL only (the project's one database).
     """
     if not objs:
-        return 0
+        return []
     fields = [f for f in model._meta.concrete_fields if not f.primary_key]
     quote = connection.ops.quote_name
     columns = ", ".join(quote(f.column) for f in fields)
@@ -34,16 +34,16 @@ def insert_ignoring_conflicts(model, objs):
     ]
     sql = (
         f"INSERT INTO {quote(model._meta.db_table)} ({columns}) "
-        f"VALUES {', '.join([row] * len(objs))} ON CONFLICT DO NOTHING RETURNING 1"
+        f"VALUES {', '.join([row] * len(objs))} ON CONFLICT DO NOTHING RETURNING {quote(model._meta.pk.column)}"
     )
     with connection.cursor() as cursor:
         cursor.execute(sql, params)
-        return len(cursor.fetchall())
+        return [row[0] for row in cursor.fetchall()]
 
 
 def bulk_import(
-    request, *, model, entry_serializer, build, after_create=None, max_entries=MAX_BULK_ENTRIES, scope=None,
-    identity=None, limit=None,
+    request, *, model, entry_serializer, build, after_insert=None, max_entries=MAX_BULK_ENTRIES, scope=None,
+    identity=None, limit=None, also_existing=None,
 ):
     """Validate a `{"entries": [...], "mediaType": ...}` body and create the
     entries that don't exist yet.
@@ -64,8 +64,12 @@ def bulk_import(
     episode progress (`showId`); `build` then gets `media_type=None`.
     `scope` is the filter that selects the rows an entry could collide with
     (default `{"user": request.user}`; list items pass `{"user_list": ...}`).
-    `after_create(user, added)` runs inside the transaction, so anything it
-    defers with on_commit sees the new rows.
+    `after_insert(user, ids)` runs inside the transaction with the new rows'
+    primary keys (possibly none), so anything it defers with on_commit sees
+    the new rows; it may return extra fields for the response (the
+    watchlist's `pinsDropped`). `also_existing(user, ids)`
+    returns more (media_id, media_type) keys to skip as if present (the
+    shelf skips watched titles).
     """
     body = BulkImportSerializer(data=request.data)
     body.is_valid(raise_exception=True)
@@ -120,6 +124,8 @@ def bulk_import(
                 existing = {(entry_id, None) for entry_id in rows.values_list(model_id_field, flat=True)}
             else:
                 existing = set(rows.values_list("media_id", "media_type"))
+            if also_existing is not None:
+                existing |= also_existing(user, ids)
             to_create = [
                 build(user, media_type, item)
                 for (entry_id, media_type), item in unique.items()
@@ -129,9 +135,9 @@ def bulk_import(
             if room is not None:
                 over_limit = max(0, len(to_create) - room)
                 to_create = to_create[:room]
-            added = insert_ignoring_conflicts(model, to_create)
-            if after_create is not None:
-                after_create(user, added)
+            ids_added = inserted_ids(model, to_create)
+            added = len(ids_added)
+            extra = (after_insert(user, ids_added) if after_insert is not None else None) or {}
     except IntegrityError:
         # FKs are deferred, so a user deleted mid-import surfaces at commit.
         # Their session is gone: 401, not a 500. Anything else is a real bug.
@@ -140,7 +146,10 @@ def bulk_import(
         return Response({"detail": "Your account no longer exists."}, status=status.HTTP_401_UNAUTHORIZED)
 
     return Response(
-        {"added": added, "skipped": len(valid_items) - added - over_limit, "ignored": ignored, "overLimit": over_limit},
+        {
+            "added": added, "skipped": len(valid_items) - added - over_limit, "ignored": ignored,
+            "overLimit": over_limit, **extra,
+        },
         status=status.HTTP_200_OK,
     )
 

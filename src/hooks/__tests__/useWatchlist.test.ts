@@ -214,3 +214,31 @@ describe("useWatchlist", () => {
     expect(result.current.watchlist).toHaveLength(0);
   });
 });
+
+// watchlist-pins: the pin shows only once the server accepted it.
+describe("useWatchlist setPinned", () => {
+  it("patches the entry and applies the returned pin time", async () => {
+    mockGet.mockResolvedValue({ data: [
+      { id: 7, mediaId: 1, mediaType: "movie", title: "T", posterPath: null, voteAverage: 7, addedAt: "2024-01-01T00:00:00Z", pinnedAt: null },
+    ] });
+    mockPatch.mockResolvedValueOnce({ data: { pinnedAt: "2024-02-01T00:00:00Z" } });
+    const { result } = renderHook(() => useWatchlist(), { wrapper });
+    await waitFor(() => expect(result.current.watchlist).toHaveLength(1));
+
+    await act(async () => { await result.current.setPinned(1, "movie", true); });
+    expect(mockPatch).toHaveBeenCalledWith("/watchlist/7/", { pinned: true });
+    expect(result.current.watchlist[0]!.pinnedAt).toBe("2024-02-01T00:00:00Z");
+  });
+
+  it("leaves the entry unpinned when the request fails", async () => {
+    mockGet.mockResolvedValue({ data: [
+      { id: 7, mediaId: 1, mediaType: "movie", title: "T", posterPath: null, voteAverage: 7, addedAt: "2024-01-01T00:00:00Z", pinnedAt: null },
+    ] });
+    mockPatch.mockRejectedValueOnce(new Error("limit"));
+    const { result } = renderHook(() => useWatchlist(), { wrapper });
+    await waitFor(() => expect(result.current.watchlist).toHaveLength(1));
+
+    await act(async () => { await expect(result.current.setPinned(1, "movie", true)).rejects.toThrow("limit"); });
+    expect(result.current.watchlist[0]!.pinnedAt).toBeNull();
+  });
+});

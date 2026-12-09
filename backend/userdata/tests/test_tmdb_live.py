@@ -60,6 +60,7 @@ CALENDAR_MAX_PAGES = 3
 # Long-lived TMDB ids. Checks assert presence and type, never content.
 MOVIE_ID = 550  # Fight Club
 TV_ID = 1396  # Breaking Bad: has season 0 (specials)
+COLLECTION_MOVIE_ID = 155  # The Dark Knight: in a collection
 ACTOR_ID = 287  # Brad Pitt: acting credits
 DIRECTOR_ID = 525  # Christopher Nolan: crew-heavy (backlog 36 adds a crew check)
 QUERY = "batman"
@@ -430,6 +431,23 @@ class TestLiveFrontendShapes:
             for j, rd in enumerate(country["release_dates"]):
                 assert_shape("Movie detail", f"{path} release_dates[{i}][{j}]", rd,
                              {"certification": (str, REQ), "type": (int, REQ)})
+
+    def test_movie_collection(self):
+        # list-tools: "Save collection as list" reads belongs_to_collection from
+        # the (trimmed) detail answer, then /collection/{id}'s parts.
+        path = f"movie/{COLLECTION_MOVIE_ID}"
+        data = proxy_get("Collection", path, {"append_to_response": MOVIE_APPEND})
+        ref = data.get("belongs_to_collection")
+        assert_shape("Collection", f"{path} belongs_to_collection", ref, {
+            "id": (int, REQ), "name": (str, REQ), "poster_path": (str, NULLABLE), "backdrop_path": (str, NULLABLE),
+        })
+        cpath = f"collection/{ref['id']}"
+        collection = proxy_get("Collection", cpath)
+        assert_shape("Collection", cpath, collection, {"id": (int, REQ), "name": (str, REQ), "parts": (list, REQ)})
+        assert_items("Collection", f"{cpath} parts", collection["parts"], {
+            "id": (int, REQ), "title": (str, REQ), "poster_path": (str, NULLABLE),
+            "vote_average": (NUMBER, REQ), "release_date": (str, OPT),
+        })
 
     def test_tv_detail(self):
         path = f"tv/{TV_ID}"

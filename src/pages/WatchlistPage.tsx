@@ -2,7 +2,10 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Button, Tag, Typography, Empty, Space, Popconfirm, Pagination, Select, Tooltip, theme } from "antd";
-import { StarFilled, DeleteOutlined, EditOutlined, BookOutlined, DownloadOutlined, EyeOutlined, EyeFilled } from "@ant-design/icons";
+import {
+  StarFilled, DeleteOutlined, EditOutlined, BookOutlined, DownloadOutlined, EyeOutlined, EyeFilled, UnorderedListOutlined,
+  PushpinOutlined, PushpinFilled,
+} from "@ant-design/icons";
 import { useAppContext } from "../context/useAppContext";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
@@ -17,6 +20,10 @@ import MediaGrid from "../components/MediaGrid";
 import { ConfirmIconButton } from "../components/ConfirmIconButton";
 import FilterBar from "../components/FilterBar";
 import { mediaTypeOf, useLibraryFilters } from "../hooks/useLibraryFilters";
+import { SaveAsListDialog } from "../components/lists/SaveAsListDialog";
+import { LibrarySelectTools, SelectButton } from "../components/LibrarySelectTools";
+import { useSelectMode } from "../hooks/useSelection";
+import { titleKey } from "../utils/titleKey";
 import { downloadCSV } from "../utils/export";
 import { getApiError } from "../utils/apiError";
 import { mediaLabel } from "../utils/mediaLabel";
@@ -66,7 +73,7 @@ function WatchlistPage() {
     watchlist, removeFromWatchlist, clearAllWatchlist, getRating, setRating, removeRating, isWatched,
   } = useAppContext();
   const idleIconColor = useActionIconColor();
-  const { isLoading, hasLoaded, error: loadError, reload } = useWatchlistContext();
+  const { isLoading, hasLoaded, error: loadError, reload, removeMany, setPinned } = useWatchlistContext();
   const {
     hasLoaded: watchedLoaded, isLoading: watchedLoading, error: watchedError, reload: reloadWatched,
     // Explicit add/remove, never toggle: a stale render can't run the opposite.
@@ -75,6 +82,7 @@ function WatchlistPage() {
   const { showSuccess, showError } = useToast();
   const [ratingTarget, setRatingTarget] = useState<RatingTarget | null>(null);
   const [pendingWatch, setPendingWatch] = useState<PendingWatch | null>(null);
+  const [saveListOpen, setSaveListOpen] = useState(false);
   const [watchedFilter, setWatchedFilter] = useState<WatchedFilter>(() => pickKey(sessionStorage.getItem(SS_WATCHED_FILTER), WATCHED_FILTERS, "all"));
   const didRestoreScroll = useRef(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -139,7 +147,18 @@ function WatchlistPage() {
   // keeps the loaded history, so the clamp still runs), and not while it
   // reloads (an import may be adding the titles this page is waiting for).
   // Likewise a failed watchlist reload that kept the list still clamps.
-  const lastPage = Math.max(1, Math.ceil(filtered.length / pageSize));
+  // watchlist-pins: pinned titles that pass the filters go in the band above,
+  // newest pin first whatever the sort; the grid and its pages hold the rest.
+  const { pinned, rest } = useMemo(() => {
+    const pins: WatchlistEntry[] = [];
+    const others: WatchlistEntry[] = [];
+    for (const item of filtered) (item.pinnedAt ? pins : others).push(item);
+    pins.sort((a, b) => (b.pinnedAt ?? "").localeCompare(a.pinnedAt ?? ""));
+    return { pinned: pins, rest: others };
+  }, [filtered]);
+  // Save as list keeps the order the page shows: the pinned band, then the grid.
+  const shownOrder = useMemo(() => [...pinned, ...rest], [pinned, rest]);
+  const lastPage = Math.max(1, Math.ceil(rest.length / pageSize));
   const filterReady = watchedFilter === "all" || watchedLoaded;
   const filterSettled = watchedFilter === "all" || (watchedLoaded && !watchedLoading);
   useEffect(() => {
@@ -154,7 +173,12 @@ function WatchlistPage() {
     return qs ? `/watchlist?${qs}` : "/watchlist";
   };
 
-  const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const paginated = useMemo(() => rest.slice((page - 1) * pageSize, page * pageSize), [rest, page, pageSize]);
+  // Select mode (library-bulk-actions): the selection is this page's cards,
+  // cleared by any change of search, filters, sort or page.
+  const select = useSelectMode(
+    paginated, [search, sortKey, typeFilter, watchedFilter, page, pageSize].join("|"),
+  );
 
   const handleExport = () => {
     const rows = watchlist.map((i) => ({
@@ -163,9 +187,125 @@ function WatchlistPage() {
       tmdb_id: i.id,
       vote_average: i.voteAverage,
       added_at: i.addedAt,
+      pinned_at: i.pinnedAt ?? "",
       watched: isWatched(i.id, i.type),
     }));
     downloadCSV(rows, "watchlist.csv");
+  };
+
+  const renderCard = (item: WatchlistEntry, selectable: boolean) => {
+    const rating = getRating(item.id, item.type);
+    const watched = isWatched(item.id, item.type);
+    // Shown and sent: the single-item endpoints refuse the blank
+    // title a bulk import can store.
+    const label = mediaLabel(item.title, item.id);
+    return (
+      <LibraryItemCard
+        posterPath={item.posterPath}
+        title={label}
+        to={`/${item.type}/${item.id}`}
+        selectable={selectable}
+        selected={selectable && select.isSelected(item)}
+        onSelect={(shift) => select.selection.toggle(titleKey(item.id, item.type), { shift })}
+        onOpen={() => {
+          const scrollY = window.scrollY;
+          stashReturnState({ scrollY, isReturn: true });
+          navigate(item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`, { state: { from: buildFromUrl(), scrollY } });
+        }}
+        tags={
+          <>
+            <Tag color={item.type === "movie" ? "blue" : "purple"} style={{ margin: 0 }}>
+              {item.type === "movie" ? "Movie" : "TV"}
+            </Tag>
+            {item.voteAverage != null && (
+              <Tag color="gold" style={{ margin: 0 }}><StarFilled /> {item.voteAverage.toFixed(1)}</Tag>
+            )}
+            {rating && <Tag color="green" style={{ margin: 0 }}>My: {rating.userRating}/10</Tag>}
+          </>
+        }
+        actionButtons={
+          <>
+            <Tooltip title={item.pinnedAt ? "Unpin" : "Pin to the top"}>
+              <Button
+                type="text"
+                size="small"
+                icon={item.pinnedAt ? <PushpinFilled /> : <PushpinOutlined />}
+                style={item.pinnedAt ? undefined : { color: idleIconColor }}
+                className={item.pinnedAt ? "accent-figure" : undefined}
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  const pin = !item.pinnedAt;
+                  try {
+                    await setPinned(item.id, item.type, pin);
+                    showSuccess(pin ? "Pinned to the top" : "Unpinned");
+                  } catch (err) {
+                    showError(getApiError(err, pin ? "Failed to pin." : "Failed to unpin."));
+                  }
+                }}
+                aria-label={`${item.pinnedAt ? "Unpin" : "Pin"}: ${label}`}
+              />
+            </Tooltip>
+            <Tooltip title={watched ? "Mark unwatched" : "Mark watched"}>
+              <Button
+                type="text"
+                size="small"
+                icon={watched ? <EyeFilled /> : <EyeOutlined />}
+                style={{ color: watched ? WATCHED_GREEN : idleIconColor }}
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  if (watched) {
+                    try {
+                      await removeWatched(item.id, item.type);
+                      showSuccess("Removed from watched");
+                    } catch (err) {
+                      showError(getApiError(err, "Failed to update watched status."));
+                    }
+                  } else {
+                    setPendingWatch({ id: item.id, type: item.type, title: label, posterPath: item.posterPath, voteAverage: item.voteAverage });
+                  }
+                }}
+                aria-label={`${watched ? "Mark unwatched" : "Mark watched"}: ${label}`}
+              />
+            </Tooltip>
+            <Tooltip title={rating ? "Edit rating" : "Rate"}>
+              <Button
+                type="text"
+                size="small"
+                icon={<EditOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRatingTarget({ id: item.id, type: item.type, title: label });
+                }}
+                aria-label={`${rating ? "Edit rating" : "Rate"}: ${label}`}
+              />
+            </Tooltip>
+            <ConfirmIconButton
+              title="Remove from watchlist?"
+              onConfirm={async () => {
+                try {
+                  await removeFromWatchlist(item.id, item.type);
+                  showSuccess("Removed from watchlist");
+                } catch (err) {
+                  showError(getApiError(err, "Failed to remove from watchlist."));
+                }
+              }}
+              okText="Remove"
+              tooltip="Remove"
+              icon={<DeleteOutlined />}
+              danger
+              ariaLabel={`Remove from watchlist: ${label}`}
+            />
+          </>
+        }
+        footer={
+          rating?.review && (
+            <Typography.Paragraph ellipsis={{ rows: 2 }} style={{ fontSize: FONT_SIZE.caption, color: token.colorTextTertiary, marginTop: 6, marginBottom: 0 }}>
+              "{rating.review}"
+            </Typography.Paragraph>
+          )
+        }
+      />
+    );
   };
 
   return (
@@ -185,6 +325,16 @@ function WatchlistPage() {
             <Button icon={<DownloadOutlined />} onClick={handleExport} size="small">
               Export CSV
             </Button>
+            {/* Every title the current filters and sort select, across all pages (list-tools). */}
+            <Button
+              icon={<UnorderedListOutlined />}
+              onClick={() => setSaveListOpen(true)}
+              size="small"
+              disabled={filtered.length === 0}
+            >
+              Save as list
+            </Button>
+            {!select.active && <SelectButton onClick={select.start} disabled={filtered.length === 0} />}
             <Popconfirm
               title="Clear entire watchlist?"
               description="This will permanently remove all items."
@@ -271,108 +421,36 @@ function WatchlistPage() {
         />
       ) : (
         <>
+          {select.active && (
+            <LibrarySelectTools
+              select={select}
+              pageCount={paginated.length}
+              collection="watchlist"
+              onRemove={removeMany}
+              canMarkWatched
+            />
+          )}
+          {pinned.length > 0 && (
+            <section aria-labelledby="watchlist-pinned-heading" style={{ marginBottom: 28 }}>
+              <Typography.Title level={4} id="watchlist-pinned-heading" style={{ marginTop: 0 }}>
+                <span aria-hidden="true"><PushpinFilled className="accent-figure" /></span> Pinned
+              </Typography.Title>
+              {/* Not selectable: select mode works on the grid's page below. */}
+              <MediaGrid items={pinned} keyFn={(item) => `${item.type}-${item.id}`} renderCard={(item) => renderCard(item, false)} />
+            </section>
+          )}
           <MediaGrid
             items={paginated}
             keyFn={(item) => `${item.type}-${item.id}`}
-            renderCard={(item) => {
-              const rating = getRating(item.id, item.type);
-              const watched = isWatched(item.id, item.type);
-              // Shown and sent: the single-item endpoints refuse the blank
-              // title a bulk import can store.
-              const label = mediaLabel(item.title, item.id);
-              return (
-                <LibraryItemCard
-                  posterPath={item.posterPath}
-                  title={label}
-                  to={`/${item.type}/${item.id}`}
-                  onOpen={() => {
-                    const scrollY = window.scrollY;
-                    stashReturnState({ scrollY, isReturn: true });
-                    navigate(item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`, { state: { from: buildFromUrl(), scrollY } });
-                  }}
-                  tags={
-                    <>
-                      <Tag color={item.type === "movie" ? "blue" : "purple"} style={{ margin: 0 }}>
-                        {item.type === "movie" ? "Movie" : "TV"}
-                      </Tag>
-                      {item.voteAverage != null && (
-                        <Tag color="gold" style={{ margin: 0 }}><StarFilled /> {item.voteAverage.toFixed(1)}</Tag>
-                      )}
-                      {rating && <Tag color="green" style={{ margin: 0 }}>My: {rating.userRating}/10</Tag>}
-                    </>
-                  }
-                  actionButtons={
-                    <>
-                      <Tooltip title={watched ? "Mark unwatched" : "Mark watched"}>
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={watched ? <EyeFilled /> : <EyeOutlined />}
-                          style={{ color: watched ? WATCHED_GREEN : idleIconColor }}
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            if (watched) {
-                              try {
-                                await removeWatched(item.id, item.type);
-                                showSuccess("Removed from watched");
-                              } catch (err) {
-                                showError(getApiError(err, "Failed to update watched status."));
-                              }
-                            } else {
-                              setPendingWatch({ id: item.id, type: item.type, title: label, posterPath: item.posterPath, voteAverage: item.voteAverage });
-                            }
-                          }}
-                          aria-label={`${watched ? "Mark unwatched" : "Mark watched"}: ${label}`}
-                        />
-                      </Tooltip>
-                      <Tooltip title={rating ? "Edit rating" : "Rate"}>
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={<EditOutlined />}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setRatingTarget({ id: item.id, type: item.type, title: label });
-                          }}
-                          aria-label={`${rating ? "Edit rating" : "Rate"}: ${label}`}
-                        />
-                      </Tooltip>
-                      <ConfirmIconButton
-                        title="Remove from watchlist?"
-                        onConfirm={async () => {
-                          try {
-                            await removeFromWatchlist(item.id, item.type);
-                            showSuccess("Removed from watchlist");
-                          } catch (err) {
-                            showError(getApiError(err, "Failed to remove from watchlist."));
-                          }
-                        }}
-                        okText="Remove"
-                        tooltip="Remove"
-                        icon={<DeleteOutlined />}
-                        danger
-                        ariaLabel={`Remove from watchlist: ${label}`}
-                      />
-                    </>
-                  }
-                  footer={
-                    rating?.review && (
-                      <Typography.Paragraph ellipsis={{ rows: 2 }} style={{ fontSize: FONT_SIZE.caption, color: token.colorTextTertiary, marginTop: 6, marginBottom: 0 }}>
-                        "{rating.review}"
-                      </Typography.Paragraph>
-                    )
-                  }
-                />
-              );
-            }}
+            renderCard={(item) => renderCard(item, select.active)}
           />
 
-          {filtered.length > pageSize && (
+          {rest.length > pageSize && (
             <div style={{ display: "flex", justifyContent: "center", marginTop: 32 }}>
               <Pagination
                 current={page}
                 pageSize={pageSize}
-                total={filtered.length}
+                total={rest.length}
                 showSizeChanger
                 pageSizeOptions={[...PAGE_SIZES]}
                 onChange={(p, ps) => {
@@ -430,6 +508,16 @@ function WatchlistPage() {
           setPendingWatch(null);
         }}
       />
+      {/* Mounted only while open: it reads the lists context. */}
+      {saveListOpen && (
+        <SaveAsListDialog
+          open
+          onClose={() => setSaveListOpen(false)}
+          heading="Save as list"
+          defaultName=""
+          titles={shownOrder}
+        />
+      )}
     </motion.div>
   );
 }

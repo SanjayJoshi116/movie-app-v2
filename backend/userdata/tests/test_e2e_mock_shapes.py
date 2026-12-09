@@ -16,6 +16,7 @@ from rest_framework.test import APITestCase
 
 from userdata.models import RatingEntry, UserList, UserListItem, WatchedEntry, WatchlistEntry
 from userdata.serializers import (
+    AbandonedEntrySerializer,
     RatingEntrySerializer,
     UserListItemSerializer,
     UserListSerializer,
@@ -36,6 +37,7 @@ TS_TYPE_SERIALIZERS = {
     "RatingEntryDTO": RatingEntrySerializer,
     "UserListItemDTO": UserListItemSerializer,
     "UserListDTO": UserListSerializer,
+    "AbandonedEntryDTO": AbandonedEntrySerializer,
 }
 
 RECORD_SERIALIZERS = {
@@ -72,6 +74,13 @@ def _ts_interfaces():
     return found
 
 
+def _answer_fields(serializer):
+    """The fields a serializer sends back: write-only ones (the watchlist's
+    `pinned`) are input only."""
+    fields = serializer().fields
+    return {name for name in serializer.Meta.fields if not fields[name].write_only}
+
+
 class TSApiTypeTests(APITestCase):
     """The TS e2e mocks are checked against these types by `satisfies`; this
     keeps the types themselves equal to what the serializers send."""
@@ -81,7 +90,7 @@ class TSApiTypeTests(APITestCase):
         for name, serializer in TS_TYPE_SERIALIZERS.items():
             with self.subTest(type=name):
                 self.assertIn(name, interfaces, f"{name} not found in {DOMAIN_TS.name}")
-                expected = set(serializer.Meta.fields)
+                expected = _answer_fields(serializer)
                 actual = interfaces[name]
                 self.assertEqual(
                     actual, expected,
@@ -101,7 +110,7 @@ class E2EMockShapeTests(APITestCase):
     def test_record_mocks_have_the_serializer_fields(self):
         for name, serializer in RECORD_SERIALIZERS.items():
             with self.subTest(mock=name):
-                expected = set(serializer.Meta.fields)
+                expected = _answer_fields(serializer)
                 actual = set(self.mocks[name])
                 self.assertEqual(
                     actual, expected,

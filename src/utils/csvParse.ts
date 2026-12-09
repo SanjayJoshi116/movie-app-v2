@@ -26,6 +26,10 @@ export interface BackupRow {
   voteAverage: number;
   posterPath: string | null;
   addedAt?: string;
+  /** Watchlist rows (watchlist-pins): when the title was pinned. */
+  pinnedAt?: string;
+  /** Didn't finish rows (did-not-finish): when it went on the shelf. */
+  abandonedAt?: string;
   watchedAt?: string;
   watchedTz?: string;
   runtimeMinutes?: number | null;
@@ -362,6 +366,11 @@ export function parseBackupCSV(text: string): BackupRow[] {
     // A dropped time leaves the row to get the restore time.
     const addedAt = normalizeWatchedAt(optional(cols, "added_at") ?? "");
     if (addedAt) row.addedAt = addedAt;
+    // Same rules as the other times: a bad one leaves the row unpinned.
+    const pinnedAt = normalizeWatchedAt(optional(cols, "pinned_at") ?? "");
+    if (pinnedAt) row.pinnedAt = pinnedAt;
+    const abandonedAt = normalizeWatchedAt(optional(cols, "abandoned_at") ?? "");
+    if (abandonedAt) row.abandonedAt = abandonedAt;
     const watchedAt = normalizeWatchedAt(optional(cols, "watched_at") ?? "");
     if (watchedAt) row.watchedAt = watchedAt;
     const watchedTz = parseBoundedText(optional(cols, "watched_tz"), MAX_TZ_LENGTH);

@@ -6,9 +6,12 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
-from .models import MEDIA_TYPES, WatchlistEntry, WatchedEntry, RatingEntry, UserList, UserListItem
+
+from . import library_limits
+from .models import MEDIA_TYPES, AbandonedEntry, WatchlistEntry, WatchedEntry, RatingEntry, UserList, UserListItem
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -189,11 +192,54 @@ class WatchlistEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
     posterPath = serializers.CharField(source="poster_path", allow_null=True, required=False, max_length=500)
     voteAverage = FiniteFloatField(source="vote_average", required=False, min_value=0, max_value=10)
     addedAt = serializers.DateTimeField(source="added_at", read_only=True)
+    # watchlist-pins: written as `pinned`, read as `pinnedAt` (null = not pinned).
+    pinned = serializers.BooleanField(write_only=True, required=False)
+    pinnedAt = serializers.DateTimeField(source="pinned_at", read_only=True)
 
     class Meta:
         model = WatchlistEntry
-        fields = ("id", "mediaId", "mediaType", "title", "posterPath", "voteAverage", "addedAt")
-        read_only_fields = ("id", "addedAt")
+        fields = ("id", "mediaId", "mediaType", "title", "posterPath", "voteAverage", "addedAt", "pinned", "pinnedAt")
+        read_only_fields = ("id", "addedAt", "pinnedAt")
+
+    def create(self, validated_data):
+        validated_data.pop("pinned", None)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        """Saves only the fields sent. Pinning an unpinned entry takes the pin
+        limit's lock and count; repinning keeps the pin time; unpinning is
+        always allowed."""
+        pinned = validated_data.pop("pinned", None)
+        with transaction.atomic():
+            fields = list(validated_data)
+            for field, value in validated_data.items():
+                setattr(instance, field, value)
+            if pinned is True and instance.pinned_at is None:
+                library_limits.check_room(
+                    "watchlist_pins", instance.user_id,
+                    WatchlistEntry.objects.filter(user_id=instance.user_id, pinned_at__isnull=False),
+                )
+                instance.pinned_at = timezone.now()
+                fields.append("pinned_at")
+            elif pinned is False and instance.pinned_at is not None:
+                instance.pinned_at = None
+                fields.append("pinned_at")
+            if fields:
+                instance.save(update_fields=fields)
+        return instance
+
+
+class AbandonedEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
+    """did-not-finish: one title on the "Didn't finish" shelf."""
+
+    posterPath = serializers.CharField(source="poster_path", allow_null=True, required=False, max_length=500)
+    voteAverage = FiniteFloatField(source="vote_average", required=False, min_value=0, max_value=10)
+    abandonedAt = serializers.DateTimeField(source="abandoned_at", read_only=True)
+
+    class Meta:
+        model = AbandonedEntry
+        fields = ("id", "mediaId", "mediaType", "title", "posterPath", "voteAverage", "abandonedAt")
+        read_only_fields = ("id", "abandonedAt")
 
 
 class WatchedEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
@@ -319,11 +365,44 @@ class BulkWatchlistEntrySerializer(BulkMediaEntrySerializer):
     addedAt = _past_timestamp()
 
 
+class BulkAbandonedEntrySerializer(BulkMediaEntrySerializer):
+    abandonedAt = _past_timestamp()
+
+
+class BulkWatchlistImportEntrySerializer(BulkWatchlistEntrySerializer):
+    """The watchlist's own bulk entries: list items don't take a pin."""
+
+    pinnedAt = _past_timestamp()
+
+
 class BulkRatingEntrySerializer(BulkEntrySerializer):
     userRating = FiniteFloatField(min_value=0.5, max_value=10, validators=[_validate_half_step])
     # Trimmed like a single write, so saving a restored review unchanged isn't a change.
     review = serializers.CharField(allow_blank=True, default="", max_length=REVIEW_MAX_LENGTH)
     ratedAt = _past_timestamp()
+
+
+class LibrarySnapshotSerializer(MediaIdentityMixin):
+    """Current TMDB copy of one title, sent by a detail page to refresh the
+    title, poster and score stored with the user's library rows. Blank or null
+    values mean "unknown" and never erase a stored one (library_views)."""
+
+    title = serializers.CharField(max_length=500, allow_blank=True, required=False, default="")
+    posterPath = serializers.CharField(
+        source="poster_path", max_length=500, allow_null=True, allow_blank=True, required=False, default=None
+    )
+    voteAverage = FiniteFloatField(
+        source="vote_average", allow_null=True, required=False, default=None, min_value=0, max_value=10
+    )
+
+
+BULK_REMOVE_MAX = 500
+
+
+class BulkRemoveSerializer(serializers.Serializer):
+    """`{"items": [{mediaId, mediaType}, ...]}` for a bulk remove (library-bulk-actions)."""
+
+    items = serializers.ListField(child=MediaIdentityMixin(), max_length=BULK_REMOVE_MAX)
 
 
 class BulkImportSerializer(serializers.Serializer):

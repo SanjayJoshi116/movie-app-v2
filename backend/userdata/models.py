@@ -22,10 +22,35 @@ class WatchlistEntry(models.Model):
     vote_average = models.FloatField(default=0)
     # default, not auto_now_add: a backup restore supplies the original time.
     added_at = models.DateTimeField(default=timezone.now)
+    # watchlist-pins: when the user pinned it (null = not pinned). The Pinned
+    # band is ordered by it; no index, since only a pin write counts pins.
+    pinned_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         unique_together = ("user", "media_id", "media_type")
         indexes = (models.Index(fields=["user", "-added_at", "-id"], name="watchlist_user_date_idx"),)
+
+    def __str__(self):
+        return f"{self.user.username} — {self.title}"
+
+
+class AbandonedEntry(models.Model):
+    """did-not-finish: a title the user started and gave up on (the "Didn't
+    finish" shelf). Never watched at the same time: a watched add removes it,
+    and a shelf add refuses a watched title."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="abandoned")
+    media_id = models.IntegerField()
+    media_type = models.CharField(max_length=10, choices=MEDIA_TYPES)
+    title = models.CharField(max_length=500)
+    poster_path = models.CharField(max_length=500, blank=True, null=True)
+    vote_average = models.FloatField(default=0)
+    # default, not auto_now_add: a backup restore supplies the original time.
+    abandoned_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        unique_together = ("user", "media_id", "media_type")
+        indexes = (models.Index(fields=["user", "-abandoned_at", "-id"], name="abandoned_user_date_idx"),)
 
     def __str__(self):
         return f"{self.user.username} — {self.title}"

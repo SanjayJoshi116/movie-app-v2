@@ -18,6 +18,7 @@ import { useEpisodeProgress } from "../hooks/useEpisodeProgress";
 import { RatingModal } from "./watchlist/RatingModal";
 import { AddToListModal } from "./AddToListModal";
 import { MarkWatchedModal } from "./MarkWatchedModal";
+import { DidNotFinishButton } from "./DidNotFinishButton";
 import { getApiError } from "../utils/apiError";
 import { formatDateDMY } from "../utils/formatDate";
 import { InfoTooltip } from "./InfoTooltip";
@@ -197,6 +198,10 @@ const TVShowDetails = ({ tvShow }: Props) => {
                 <Button icon={<PlusOutlined />} onClick={() => setShowListModal(true)}>
                   Add to List
                 </Button>
+                <DidNotFinishButton
+                  mediaId={id} mediaType="tv" title={name} posterPath={poster_path}
+                  voteAverage={vote_average ?? 0} watched={watched}
+                />
               </div>
 
               <Typography.Paragraph style={{ fontSize: FONT_SIZE.body, lineHeight: 1.7 }}>{overview}</Typography.Paragraph>

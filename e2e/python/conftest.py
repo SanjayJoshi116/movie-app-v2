@@ -114,6 +114,7 @@ MOCK_WATCHLIST_ITEM = {
     "posterPath": None,
     "voteAverage": 8.4,
     "addedAt": "2024-01-15T10:00:00Z",
+    "pinnedAt": None,
 }
 
 MOCK_WATCHED_ITEM = {
@@ -274,7 +275,7 @@ EMPTY_RESPONSE = {"results": [], "total_pages": 1, "total_results": 0, "page": 1
 # ---------------------------------------------------------------------------
 
 # Collection URLs of the paginated list endpoints (not detail/bulk/clear routes).
-PAGINATED_LIST_URL = re.compile(r"/api/(watchlist|watched|ratings|lists|followed-people|episode-progress)/(\?|$)")
+PAGINATED_LIST_URL = re.compile(r"/api/(watchlist|watched|ratings|lists|followed-people|episode-progress|abandoned)/(\?|$)")
 
 # Bare-list bodies sent to a paginated endpoint; the autouse fixture below
 # fails the test at teardown. Raising inside a route handler wouldn't reach
@@ -330,7 +331,7 @@ def mock_base_django_routes(page: Page) -> None:
     and fails the test at teardown, naming the URL. Every list here, `lists/`
     included, is paginated, so each gets the real DRF shape via paginated().
     """
-    for path in ("watchlist", "ratings", "watched", "lists", "followed-people"):
+    for path in ("watchlist", "ratings", "watched", "lists", "followed-people", "abandoned"):
         page.route(f"**/api/{path}/**", lambda r: fulfill_json(r, paginated([])))
     # NotificationBell polls this on every authenticated page (Sidebar/BottomNav
     # render it globally); the bell marks items seen when it closes.

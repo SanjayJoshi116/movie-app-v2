@@ -6,6 +6,8 @@ import { createInflight } from "../utils/inflight";
 import { guardedReload } from "../utils/guardedReload";
 import type { WatchlistEntry, WatchlistEntryDTO, WatchlistInput } from "../types";
 import { titleKey } from "../utils/titleKey";
+import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
+import { removeManyAction, removeManyTitles } from "../utils/removeMany";
 
 
 export function useWatchlist() {
@@ -57,6 +59,7 @@ export function useWatchlist() {
               posterPath: item.posterPath,
               voteAverage: item.voteAverage,
               addedAt: item.addedAt,
+              pinnedAt: item.pinnedAt ?? null,
             };
           });
           dbIdMap.current = map;
@@ -106,7 +109,7 @@ export function useWatchlist() {
     dbIdMap.current[titleKey(entry.id, entry.type)] = data.id;
     setWatchlist((prev) => {
       if (prev.some((i) => i.id === entry.id && i.type === entry.type)) return prev;
-      return [...prev, { ...entry, addedAt: data.addedAt }];
+      return [...prev, { ...entry, addedAt: data.addedAt, pinnedAt: data.pinnedAt ?? null }];
     });
   }, [isAuthenticated, setWatchlist]);
 
@@ -147,6 +150,41 @@ export function useWatchlist() {
     inflight.current.run(titleKey(id, type), () => removeRaw(id, type), "remove"),
   [removeRaw]);
 
+  // watchlist-pins: shown only after the server accepted it (a full pin set
+  // is a 400 naming the limit). Shares the title's slot, so a pin queues
+  // behind a pending remove and reports its own outcome.
+  const setPinned = useCallback((id: number, type: string, pinned: boolean) =>
+    inflight.current.run(titleKey(id, type), async () => {
+      if (!isAuthenticated) return;
+      const dbId = dbIdMap.current[titleKey(id, type)];
+      if (dbId == null) return;
+      const gen = currentSessionGeneration();
+      const { data } = await userApi.patch<WatchlistEntryDTO>(`/watchlist/${dbId}/`, { pinned });
+      if (!isCurrentSession(gen)) return;
+      setWatchlist((prev) => prev.map((i) => (
+        i.id === id && i.type === type ? { ...i, pinnedAt: data.pinnedAt ?? null } : i
+      )));
+    }, pinned ? "pin" : "unpin"),
+  [isAuthenticated, setWatchlist]);
+
+  // Several titles in one request per 500 (library-bulk-actions). Ordered like
+  // a clear: waits for pending item writes, and writes started meanwhile wait.
+  const removeMany = useCallback((titles: { id: number; type: WatchlistEntry["type"] }[]) =>
+    inflight.current.runExclusive(() => removeManyTitles("watchlist", titles, (keys) => {
+      keys.forEach((k) => { delete dbIdMap.current[k]; });
+      setWatchlist((prev) => prev.filter((i) => !keys.has(titleKey(i.id, i.type))));
+    }), removeManyAction(titles)), [setWatchlist]);
+
+  // Refreshed title/poster/score after a detail page's snapshot update
+  // succeeded (library-snapshots). The caller checks the session; no inflight
+  // slot, since a row removed meanwhile just isn't there to update.
+  const applySnapshot = useCallback((id: number, type: string, fields: SnapshotFields) => {
+    if (!isAuthenticated) return;
+    setWatchlist((prev) => applySnapshotToRows(prev, id, type, fields));
+  }, [isAuthenticated, setWatchlist]);
+
   // No toggle: every button runs the add or remove it showed (write-feedback).
-  return { watchlist, isLoading, hasLoaded, error, add, remove, clearAll, isIn, reload };
+  return {
+    watchlist, isLoading, hasLoaded, error, add, remove, clearAll, isIn, reload, applySnapshot, removeMany, setPinned,
+  };
 }

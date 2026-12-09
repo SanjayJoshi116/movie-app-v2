@@ -146,7 +146,23 @@ export interface TMDBMovieSummary {
   popularity: number;
 }
 
+/** The collection (film series) a movie belongs to, as `/movie/{id}` names it. */
+export interface TMDBCollectionRef {
+  id: number;
+  name: string;
+  poster_path: string | null;
+  backdrop_path: string | null;
+}
+
+/** `/collection/{id}`: the series and its movies. Parts are shape-checked before use. */
+export interface TMDBCollection {
+  id: number;
+  name: string;
+  parts: unknown;
+}
+
 export interface TMDBMovieDetail extends Omit<TMDBMovieSummary, "genre_ids"> {
+  belongs_to_collection?: TMDBCollectionRef | null;
   genres: TMDBGenre[];
   runtime: number | null;
   status: string;

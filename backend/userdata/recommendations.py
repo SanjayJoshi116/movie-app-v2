@@ -24,7 +24,9 @@ from sklearn.metrics.pairwise import cosine_similarity
 from . import genre_families, tmdb_budget, tmdb_client
 from .metadata_backfill import backfill_entries
 from .social_views import is_talk_or_news
-from .models import CACHE_TTL_DAYS, LIKED_ABOVE, RatingEntry, TMDBMediaCache, UserRecommendationCache, WatchedEntry
+from .models import (
+    CACHE_TTL_DAYS, LIKED_ABOVE, AbandonedEntry, RatingEntry, TMDBMediaCache, UserRecommendationCache, WatchedEntry,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -254,6 +256,16 @@ class SeedData:
 
     def __init__(self, user, health):
         self.seeds, self.ratings, self.watched = _seeds(user)
+        # did-not-finish: shelf titles are never recommended (and seed nothing).
+        abandoned = set(AbandonedEntry.objects.filter(user=user).values_list("media_id", "media_type"))
+        # Every compute's candidate filter: watched, rated (dropped rows
+        # included) and shelf titles are never recommended.
+        self.excluded_keys = (
+            {(w.media_id, w.media_type) for w in self.watched}
+            | {(r.media_id, r.media_type) for r in self.ratings}
+            | abandoned
+        )
+        self.seeds = [s for s in self.seeds if (s.media_id, s.media_type) not in abandoned]
         self._health = health
         # Seeds left without title details once the rows are filled (never
         # cached, not fetched yet: the per-refresh cap, today's budget, or a
@@ -422,8 +434,8 @@ def _compute_for_you(user, health=None, data=None) -> list:
     ][:2]
     because_source = by_rating + by_recency
 
-    # A rated title counts as seen even if it was never marked watched.
-    watched_set = {(w.media_id, w.media_type) for w in data.watched} | {(r.media_id, r.media_type) for r in ratings}
+    # A rated or shelved title counts as seen even if it was never marked watched.
+    watched_set = data.excluded_keys
     # Titles an earlier section shows. Only shown titles are reserved: one
     # that a section scanned but cut stays available to the next section.
     seen = set()
@@ -675,8 +687,8 @@ def _compute_personalized(user, health=None, data=None) -> list:
 
     genre_name_map = tmdb_client.cached_genre_names()
 
-    # Every watched or rated title is excluded, dropped rows included.
-    watched_set = {(e.media_id, e.media_type) for e in watched} | {(r.media_id, r.media_type) for r in ratings}
+    # Every watched, rated or shelved title is excluded, dropped rows included.
+    watched_set = data.excluded_keys
     seen = set()
     sections = []
 

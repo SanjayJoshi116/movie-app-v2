@@ -37,7 +37,7 @@ class TestMovieDetailPage:
         mock_movie_detail_routes(authed_page, 100)
         added_item = {
             "id": 99, "mediaId": 100, "mediaType": "movie", "title": "Movie 1",
-            "posterPath": None, "voteAverage": 7.5, "addedAt": "2024-01-01T00:00:00Z",
+            "posterPath": None, "voteAverage": 7.5, "addedAt": "2024-01-01T00:00:00Z", "pinnedAt": None,
         }
         posts = []
         authed_page.route("**/api/watchlist/**", lambda r: (

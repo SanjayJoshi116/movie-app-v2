@@ -3,6 +3,7 @@ import { fetchAllPages } from "../utils/fetchAllPages";
 import type { MediaType } from "../types";
 import type { AuthUser, BulkImportResponseDTO, SessionDTO } from "../types/domain";
 import { deviceTimeZone } from "../utils/formatDate";
+import type { SnapshotFields } from "../utils/librarySnapshot";
 
 // Same-origin by default: nginx routes /api in production, and in development
 // CRA's `proxy` (package.json) forwards it to Django over 127.0.0.1, so there's
@@ -372,11 +373,19 @@ export interface ClearLibraryResult {
   listItems: number;
   followed: number;
   episodeProgress: number;
+  /** The "Didn't finish" shelf (did-not-finish). */
+  didntFinish: number;
 }
 
 /** Empty the whole library in one password-gated step (the account stays). */
 export const clearLibrary = (password: string) =>
   userApi.post<ClearLibraryResult>("/auth/clear-library/", { password });
+
+/** Refresh the title, poster and score stored with every library row the user
+ *  has for one title (library-snapshots). Sent by a detail page only when a
+ *  stored copy is out of date; blank/null fields keep the stored values. */
+export const refreshSnapshot = (mediaId: number, mediaType: MediaType, fields: SnapshotFields) =>
+  userApi.post<{ updated: number }>("/library/snapshot/", { mediaId, mediaType, ...fields });
 
 export type TmdbLibraryKind = "rated_movies" | "rated_tv" | "watchlist_movies" | "watchlist_tv";
 
@@ -402,6 +411,21 @@ export interface TmdbLibraryPage {
  *  `409`: no usable connection. `502`: TMDB failed. `429`: wait `Retry-After`. */
 export const getTmdbLibraryPage = (kind: TmdbLibraryKind, page: number) =>
   userApi.get<TmdbLibraryPage>("/tmdb-auth/library/", { params: { kind, page } });
+
+/** What one push request did (tmdb-rating-push). */
+export interface TmdbPushResult {
+  sent: number;
+  /** No longer rated in the app when its turn came. */
+  skipped: number;
+  /** TMDB failed or didn't answer in time. */
+  failed: number;
+}
+
+/** Send the app's stored ratings of at most 2 titles to the connected TMDB
+ *  account: the server reads each score itself. `409`: no usable connection,
+ *  or TMDB refused it (now marked as needing reconnect). `429`: wait `Retry-After`. */
+export const pushTmdbRatings = (items: { mediaId: number; mediaType: MediaType }[]) =>
+  userApi.post<TmdbPushResult>("/tmdb-auth/push-ratings/", { items });
 
 export const getSessions = () => userApi.get<{ sessions: SessionDTO[] }>("/auth/sessions/");
 
@@ -480,6 +504,10 @@ export interface BulkImportEntry {
   posterPath?: string | null;
   voteAverage?: number;
   addedAt?: string;
+  /** Watchlist only (watchlist-pins). */
+  pinnedAt?: string;
+  /** Didn't finish shelf only (did-not-finish). */
+  abandonedAt?: string;
   watchedAt?: string;
   watchedTz?: string;
   runtimeMinutes?: number | null;
@@ -502,6 +530,8 @@ export function addBulkResult(into: BulkImportResult, r: BulkImportResponseDTO &
   into.skipped += r.skipped;
   into.ignored += r.ignored;
   into.overLimit += r.overLimit;
+  // Optional: only the watchlist answers it, so it appears only when a pin was dropped.
+  if (r.pinsDropped) into.pinsDropped = (into.pinsDropped ?? 0) + r.pinsDropped;
   into.failed += r.failed ?? 0;
 }
 
@@ -512,7 +542,7 @@ export function addBulkResult(into: BulkImportResult, r: BulkImportResponseDTO &
  * failed and the rest still go through.
  */
 export function bulkImport(
-  kind: "watched" | "watchlist" | "ratings",
+  kind: "watched" | "watchlist" | "ratings" | "abandoned",
   entries: BulkImportEntry[],
   options?: BulkOptions,
 ): Promise<BulkImportResult> {
@@ -529,6 +559,44 @@ export function bulkAddListItems(
   options?: BulkOptions,
 ): Promise<BulkImportResult> {
   return postBulkChunks(`/lists/${listId}/items/bulk/`, entries, options);
+}
+
+/** Bulk-remove requests' size cap (BULK_REMOVE_MAX in serializers.py). */
+export const BULK_REMOVE_CHUNK = 500;
+
+export type BulkRemoveKind = "watchlist" | "watched" | { listId: number };
+
+export interface BulkRemoveChunk {
+  /** The titles this request named. */
+  items: { mediaId: number; mediaType: MediaType }[];
+  /** Rows the server removed, or null when the request failed. */
+  removed: number | null;
+}
+
+/**
+ * Remove named titles from one collection, at most BULK_REMOVE_CHUNK per
+ * request (library-bulk-actions). `onChunk` runs after each request settles,
+ * so the caller can apply that chunk's removal; a failed chunk is reported
+ * there and the rest still go. A session that ends stops before the next one.
+ */
+export async function bulkRemove(
+  kind: BulkRemoveKind,
+  items: { mediaId: number; mediaType: MediaType }[],
+  onChunk: (chunk: BulkRemoveChunk) => void,
+  { guard }: BulkOptions = {},
+): Promise<void> {
+  const url = typeof kind === "string" ? `/${kind}/bulk-remove/` : `/lists/${kind.listId}/items/bulk-remove/`;
+  for (let i = 0; i < items.length; i += BULK_REMOVE_CHUNK) {
+    guard?.check();
+    const chunk = items.slice(i, i + BULK_REMOVE_CHUNK);
+    let removed: number | null;
+    try {
+      ({ data: { removed } } = await userApi.post<{ removed: number }>(url, { items: chunk }));
+    } catch {
+      removed = null;
+    }
+    onChunk({ items: chunk, removed });
+  }
 }
 
 /** A followed person in a backup restore. */

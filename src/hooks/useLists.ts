@@ -6,6 +6,8 @@ import { createInflight } from "../utils/inflight";
 import { guardedReload } from "../utils/guardedReload";
 import type { UserList, UserListDTO, UserListItemDTO, WatchlistInput } from "../types";
 import { titleKey } from "../utils/titleKey";
+import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
+import { removeManyAction, removeManyTitles } from "../utils/removeMany";
 
 function mapListData(data: UserListDTO[]): UserList[] {
   return data.map((l) => ({
@@ -193,5 +195,34 @@ export function useLists() {
     return list ? list.items.some((i) => i.id === id && i.type === type) : false;
   }, [lists]);
 
-  return { lists, isLoading, error, createList, deleteList, updateList, addToList, removeFromList, clearList, isInList, reloadLists: fetchLists };
+  // Several titles of one list in one request per 500 (library-bulk-actions),
+  // ordered with that list's item writes like clearList.
+  const removeManyFromList = useCallback((listId: number, titles: { id: number; type: WatchlistInput["type"] }[]) =>
+    inflight.current.group(listId).runExclusive(() => removeManyTitles({ listId }, titles, (keys) => {
+      setLists((prev) => prev.map((l) => (
+        l.id !== listId ? l : { ...l, items: l.items.filter((i) => !keys.has(titleKey(i.id, i.type))) }
+      )));
+    }), removeManyAction(titles)), [setLists]);
+
+  // Every list holding the title gets the refreshed title/poster/score after a detail page's snapshot update
+  // succeeded (library-snapshots). The caller checks the session; no inflight
+  // slot, since a row removed meanwhile just isn't there to update.
+  const applySnapshot = useCallback((id: number, type: string, fields: SnapshotFields) => {
+    if (!isAuthenticated) return;
+    setLists((prev) => {
+      let changed = false;
+      const next = prev.map((l) => {
+        const items = applySnapshotToRows(l.items, id, type, fields);
+        if (items === l.items) return l;
+        changed = true;
+        return { ...l, items };
+      });
+      return changed ? next : prev;
+    });
+  }, [isAuthenticated, setLists]);
+
+  return {
+    lists, isLoading, error, createList, deleteList, updateList, addToList, removeFromList, clearList, isInList,
+    reloadLists: fetchLists, applySnapshot, removeManyFromList,
+  };
 }

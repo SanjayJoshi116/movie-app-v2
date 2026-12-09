@@ -93,7 +93,7 @@ async function confirmClear(password = "Xk9#mQ2vTz8p") {
   fireEvent.click(within(popup).getByRole("button", { name: "Clear Library" }));
 }
 
-const COUNTS = { watched: 3, watchlist: 0, ratings: 1, lists: 1, listItems: 2, followed: 0, episodeProgress: 0 };
+const COUNTS = { watched: 3, watchlist: 0, ratings: 1, lists: 1, listItems: 2, followed: 0, episodeProgress: 0, didntFinish: 0 };
 
 it("the backup button saves the same backup as Export All", async () => {
   await openDangerZone();

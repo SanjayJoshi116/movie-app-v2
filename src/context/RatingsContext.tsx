@@ -6,11 +6,11 @@ type RatingsContextType = ReturnType<typeof useRatings>;
 export const RatingsContext = createContext<RatingsContextType | null>(null);
 
 export function RatingsProvider({ children }: { children: ReactNode }) {
-  const { ratings, isLoading, hasLoaded, error, set, get, remove, reload } = useRatings();
+  const { ratings, isLoading, hasLoaded, error, set, get, remove, reload, applySnapshot } = useRatings();
 
   const value = useMemo<RatingsContextType>(() => ({
-    ratings, isLoading, hasLoaded, error, set, get, remove, reload,
-  }), [ratings, isLoading, hasLoaded, error, set, get, remove, reload]);
+    ratings, isLoading, hasLoaded, error, set, get, remove, reload, applySnapshot,
+  }), [ratings, isLoading, hasLoaded, error, set, get, remove, reload, applySnapshot]);
 
   return <RatingsContext.Provider value={value}>{children}</RatingsContext.Provider>;
 }

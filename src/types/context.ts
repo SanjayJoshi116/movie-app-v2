@@ -7,7 +7,10 @@ import type {
   WatchedEntry,
   WatchedInput,
   UserList,
+  MediaType,
 } from "./domain";
+import type { SnapshotFields } from "../utils/librarySnapshot";
+import type { RemoveManyResult } from "../utils/removeMany";
 
 export interface UIContextType {
   searchTerm: string;
@@ -77,4 +80,8 @@ export interface ListsContextType {
   clearList(listId: number): Promise<void>;
   isInList(listId: number, id: number, type: string): boolean;
   reloadLists(): Promise<void>;
+  /** Refreshed title/poster/score in every list holding the title (library-snapshots). */
+  applySnapshot(id: number, type: string, fields: SnapshotFields): void;
+  /** Removes several titles from one list, 500 per request, ordered like a clear (library-bulk-actions). */
+  removeManyFromList(listId: number, titles: { id: number; type: MediaType }[]): Promise<RemoveManyResult>;
 }

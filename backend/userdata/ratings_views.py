@@ -26,19 +26,29 @@ RATING_LOCK_NAMESPACE = 7313
 
 
 @contextmanager
-def _rating_lock(user_id, media_type, media_id):
+def _rating_lock(user_id, media_type, media_id, *, wait=True):
     """Serialize one user's writes to one title's rating, TMDB sync included.
 
     Session-level, not transaction-level: the local change must commit before
     the sync (a killed request never leaves TMDB with a score the app rolled
     back), yet the next write must wait until this one's sync is sent, or two
     syncs can reach TMDB in the wrong order. A dropped connection releases it.
+
+    Yields whether the lock was taken. With `wait=False` it tries once and
+    yields False when another write holds it, so a caller with a fixed time
+    budget (the rating push) never waits behind another request's TMDB sync.
     """
     key = [RATING_LOCK_NAMESPACE, f"{user_id}:{media_type}:{media_id}"]
     with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_lock(%s, hashtext(%s))", key)
+        if wait:
+            cursor.execute("SELECT pg_advisory_lock(%s, hashtext(%s))", key)
+        else:
+            cursor.execute("SELECT pg_try_advisory_lock(%s, hashtext(%s))", key)
+            if not cursor.fetchone()[0]:
+                yield False
+                return
     try:
-        yield
+        yield True
     finally:
         try:
             with connection.cursor() as cursor:
@@ -49,7 +59,14 @@ def _rating_lock(user_id, media_type, media_id):
             pass
 
 
-def _sync_to_tmdb(user, action, call):
+# Outcomes of one rating sync (tmdb-rating-push reads them; writes ignore them).
+SYNC_NOT_CONNECTED = "not_connected"
+SYNC_SENT = "sent"
+SYNC_FAILED = "failed"
+SYNC_REJECTED = "rejected"
+
+
+def _sync_to_tmdb(user, action, call, session_id=None):
     """Mirror a rating change to the user's connected TMDB account, if any,
     after the local change is saved. Best-effort and bounded: a TMDB failure,
     or TMDB not answering within TMDB_CALL_DEADLINE, is logged and never fails
@@ -57,22 +74,31 @@ def _sync_to_tmdb(user, action, call):
     reach TMDB in the order they were made: background syncs on different
     server processes could arrive out of order. A refusal of the user's
     session marks the connection for reconnect (on this thread, never the
-    pool's); a refused server key marks nobody."""
-    session_id = tmdb_connection.usable_session_id(user)
+    pool's); a refused server key marks nobody.
+
+    Returns one of the SYNC_* outcomes. `session_id`: the caller already read
+    the usable session (the push), so it isn't read again per title."""
+    if session_id is None:
+        session_id = tmdb_connection.usable_session_id(user)
     if not session_id:
-        return
+        return SYNC_NOT_CONNECTED
     try:
         tmdb_client.call_with_deadline(call, tmdb_client.TMDB_CALL_DEADLINE, session_id)
     except (requests.RequestException, ValueError) as e:
-        if tmdb_client.is_session_rejected(e):
-            tmdb_connection.mark_needs_reconnect(user, session_id)
         # Type only: str(e) carries the request URL, session_id included.
         logger.warning("TMDB rating %s failed for user %s (%s)", action, user.pk, type(e).__name__)
+        if tmdb_client.is_session_rejected(e):
+            tmdb_connection.mark_needs_reconnect(user, session_id)
+            return SYNC_REJECTED
+        return SYNC_FAILED
+    return SYNC_SENT
 
 
-def _sync_rating_to_tmdb(user, entry):
+def _sync_rating_to_tmdb(user, entry, session_id=None):
     media_type, media_id, value = entry.media_type, entry.media_id, entry.user_rating
-    _sync_to_tmdb(user, "sync", lambda session_id: tmdb_client.post_rating(media_type, media_id, session_id, value))
+    return _sync_to_tmdb(
+        user, "sync", lambda sid: tmdb_client.post_rating(media_type, media_id, sid, value), session_id=session_id,
+    )
 
 
 @api_view(["GET", "POST"])
@@ -176,13 +202,13 @@ def bulk_ratings(request):
             rated_at=timestamp_or_now(item.get("ratedAt")),
         )
 
-    def after_create(user, added):
+    def after_insert(user, ids):
         # bulk_create sends no signals. A backup restore imports watched first;
         # this refresh (coalesced after that one) is the one that sees ratings.
-        if added:
+        if ids:
             schedule_refresh(user.id)
 
     return bulk_import(
         request, model=RatingEntry, entry_serializer=BulkRatingEntrySerializer, build=build,
-        after_create=after_create, limit="ratings",
+        after_insert=after_insert, limit="ratings",
     )

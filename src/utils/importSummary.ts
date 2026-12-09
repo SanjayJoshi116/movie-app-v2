@@ -9,23 +9,31 @@ const FULL = {
   list: "list is full",
   followed: "follow limit reached",
   episode_progress: "episode progress is full",
+  abandoned: "Didn't finish shelf is full",
 } as const;
 
 /** A collection with a library limit (`library_limits.LIMITS` on the server). */
 export type LimitedCollection = keyof typeof FULL;
 
+/** The watchlist's pin limit (`LIMITS["watchlist_pins"]` on the server). */
+export const PIN_LIMIT = 50;
+
 /**
  * Result-message parts for entries an import sent but the server neither added
  * nor found already present: rows without a TMDB id, and rows past
- * `collection`'s library limit. Empty when there are none.
+ * `collection`'s library limit. Also watchlist titles added without their pin
+ * because the pin limit was reached. Empty when there are none.
  */
 export function notAddedParts(
-  { ignored, overLimit }: Pick<BulkImportResult, "ignored" | "overLimit">,
+  { ignored, overLimit, pinsDropped = 0 }: Pick<BulkImportResult, "ignored" | "overLimit" | "pinsDropped">,
   collection?: LimitedCollection,
 ): string[] {
   const parts: string[] = [];
   if (ignored > 0) parts.push(`${ignored} without a TMDB id`);
   if (overLimit > 0 && collection) parts.push(`${overLimit} not added: ${FULL[collection]}`);
+  if (pinsDropped > 0) {
+    parts.push(`${pinsDropped} ${pinsDropped === 1 ? "pin" : "pins"} not restored: at most ${PIN_LIMIT} titles can be pinned`);
+  }
   return parts;
 }
 

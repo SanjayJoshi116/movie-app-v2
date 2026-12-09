@@ -1,6 +1,7 @@
 from django.urls import path
 from . import (
-    auth_views, lists_views, ratings_views, social_views, stats_views, tmdb_views, watched_views, watchlist_views,
+    abandoned_views, auth_views, library_views, lists_views, ratings_views, social_views, stats_views, tmdb_views,
+    watched_views, watchlist_views,
 )
 from rest_framework_simplejwt.views import TokenBlacklistView
 
@@ -42,18 +43,28 @@ urlpatterns = [
     path("watchlist/", watchlist_views.watchlist_list),
     path("watchlist/clear/", watchlist_views.watchlist_clear),
     path("watchlist/bulk/", watchlist_views.bulk_watchlist),
+    path("watchlist/bulk-remove/", watchlist_views.watchlist_bulk_remove),
     path("watchlist/<int:pk>/", watchlist_views.watchlist_detail),
 
     # Watched
     path("watched/", watched_views.watched_list),
     path("watched/clear/", watched_views.watched_clear),
     path("watched/bulk/", watched_views.bulk_watched),
+    path("watched/bulk-remove/", watched_views.watched_bulk_remove),
     path("watched/<int:pk>/", watched_views.watched_detail),
+
+    # Didn't finish shelf (did-not-finish)
+    path("abandoned/", abandoned_views.abandoned_list),
+    path("abandoned/bulk/", abandoned_views.bulk_abandoned),
+    path("abandoned/<int:pk>/", abandoned_views.abandoned_detail),
 
     # Ratings
     path("ratings/", ratings_views.ratings_list),
     path("ratings/bulk/", ratings_views.bulk_ratings),
     path("ratings/<int:pk>/", ratings_views.ratings_detail),
+
+    # Stored title/poster/score refresh from a detail page
+    path("library/snapshot/", library_views.library_snapshot),
 
     # Lists
     path("lists/", lists_views.lists_list),
@@ -61,6 +72,7 @@ urlpatterns = [
     path("lists/<int:list_pk>/items/", lists_views.list_items_create),
     path("lists/<int:list_pk>/items/clear/", lists_views.list_items_clear),
     path("lists/<int:list_pk>/items/bulk/", lists_views.list_items_bulk),
+    path("lists/<int:list_pk>/items/bulk-remove/", lists_views.list_items_bulk_remove),
     path("lists/<int:list_pk>/items/<int:item_pk>/", lists_views.list_items_detail),
 
     # Recommendations
@@ -91,4 +103,5 @@ urlpatterns = [
     path("tmdb-auth/status/", tmdb_views.tmdb_auth_status),
     path("tmdb-auth/disconnect/", tmdb_views.tmdb_disconnect),
     path("tmdb-auth/library/", tmdb_views.tmdb_library),
+    path("tmdb-auth/push-ratings/", tmdb_views.tmdb_push_ratings),
 ]

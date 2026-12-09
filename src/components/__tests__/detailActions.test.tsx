@@ -12,9 +12,16 @@ jest.setTimeout(30_000);
 const mockApp = { isInWatchlist: jest.fn(), getRating: jest.fn(), setRating: jest.fn(), removeRating: jest.fn() };
 jest.mock("../../context/useAppContext", () => ({ useAppContext: () => mockApp }));
 const mockWatchlist = { add: jest.fn(), remove: jest.fn() };
-jest.mock("../../context/WatchlistContext", () => ({ useWatchlistContext: () => mockWatchlist }));
+// The raw contexts too: DidNotFinishButton reads them with useContext (null = no provider).
+jest.mock("../../context/WatchlistContext", () => ({
+  useWatchlistContext: () => mockWatchlist,
+  WatchlistContext: jest.requireActual("react").createContext(null),
+}));
 const mockWatched = { isWatched: jest.fn(), add: jest.fn(), remove: jest.fn() };
-jest.mock("../../context/WatchedContext", () => ({ useWatchedContext: () => mockWatched }));
+jest.mock("../../context/WatchedContext", () => ({
+  useWatchedContext: () => mockWatched,
+  WatchedContext: jest.requireActual("react").createContext(null),
+}));
 const mockToast = { showSuccess: jest.fn(), showError: jest.fn() };
 jest.mock("../../hooks/useToast", () => ({ useToast: () => mockToast }));
 const mockEpisodes = {

@@ -6,6 +6,7 @@ import { createInflight } from "../utils/inflight";
 import { guardedReload } from "../utils/guardedReload";
 import type { RatingEntry, RatingEntryDTO, RatingsMap } from "../types";
 import { titleKey } from "../utils/titleKey";
+import { applySnapshotFields, type SnapshotFields } from "../utils/librarySnapshot";
 
 
 export function useRatings() {
@@ -155,5 +156,19 @@ export function useRatings() {
     [removeRaw],
   );
 
-  return { ratings, isLoading, hasLoaded, error, set, get, remove, reload };
+  // Refreshed title/poster/score after a detail page's snapshot update
+  // succeeded (library-snapshots). The caller checks the session; no inflight
+  // slot, since a row removed meanwhile just isn't there to update.
+  const applySnapshot = useCallback((id: number, type: string, fields: SnapshotFields) => {
+    if (!isAuthenticated) return;
+    const k = titleKey(id, type);
+    setRatings((prev) => {
+      const row = prev[k];
+      if (!row) return prev;
+      // Ratings store only a title: their poster and score are never set.
+      return { ...prev, [k]: applySnapshotFields(row, fields) };
+    });
+  }, [isAuthenticated]);
+
+  return { ratings, isLoading, hasLoaded, error, set, get, remove, reload, applySnapshot };
 }

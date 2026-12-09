@@ -5,10 +5,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import library_limits
+from .bulk_remove import requested_rows
 from .models import WatchlistEntry
 from .pagination import DefaultPagination
 from .bulk_import import bulk_import, timestamp_or_now
-from .serializers import BulkWatchlistEntrySerializer, WatchlistEntrySerializer
+from .serializers import BulkWatchlistImportEntrySerializer, WatchlistEntrySerializer
 
 
 @api_view(["GET", "POST"])
@@ -48,6 +49,14 @@ def watchlist_clear(request):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def watchlist_bulk_remove(request):
+    # No delete signals on the watchlist: a plain queryset delete is one statement.
+    removed, _ = requested_rows(request, WatchlistEntry.objects.filter(user=request.user)).delete()
+    return Response({"removed": removed})
+
+
 @api_view(["DELETE", "PATCH"])
 @permission_classes([IsAuthenticated])
 def watchlist_detail(request, pk):
@@ -64,8 +73,12 @@ def watchlist_detail(request, pk):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def bulk_watchlist(request):
+    built_pin = False
+
     def build(user, media_type, item):
+        nonlocal built_pin
         vote_average = item.get("voteAverage")
+        built_pin = built_pin or item.get("pinnedAt") is not None
         return WatchlistEntry(
             user=user,
             media_id=item["mediaId"],
@@ -74,8 +87,24 @@ def bulk_watchlist(request):
             poster_path=item.get("posterPath"),
             vote_average=0 if vote_average is None else vote_average,
             added_at=timestamp_or_now(item.get("addedAt")),
+            pinned_at=item.get("pinnedAt"),
         )
 
+    def unpin_beyond_room(user, ids):
+        """A restore never pins past the pin limit: the restored pins beyond
+        the room left keep their entry, unpinned (newest pins first to go).
+        Counted under the limit's lock, after the insert, in its transaction."""
+        if not built_pin:
+            return {}  # nearly every import: no pins, no query
+        new_pins = WatchlistEntry.objects.filter(pk__in=ids, pinned_at__isnull=False)
+        others = WatchlistEntry.objects.filter(user=user, pinned_at__isnull=False).exclude(pk__in=ids)
+        room = library_limits.room("watchlist_pins", user.id, others)
+        dropped = list(new_pins.order_by("pinned_at", "id").values_list("pk", flat=True)[room:])
+        if dropped:
+            WatchlistEntry.objects.filter(pk__in=dropped).update(pinned_at=None)
+        return {"pinsDropped": len(dropped)}
+
     return bulk_import(
-        request, model=WatchlistEntry, entry_serializer=BulkWatchlistEntrySerializer, build=build, limit="watchlist",
+        request, model=WatchlistEntry, entry_serializer=BulkWatchlistImportEntrySerializer, build=build,
+        limit="watchlist", after_insert=unpin_beyond_room,
     )

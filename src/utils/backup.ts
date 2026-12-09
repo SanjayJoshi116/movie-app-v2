@@ -1,5 +1,5 @@
 import JSZip from "jszip";
-import type { RatingEntry, UserList, WatchedEntry, WatchlistEntry } from "../types";
+import type { AbandonedEntry, RatingEntry, UserList, WatchedEntry, WatchlistEntry } from "../types";
 import { CSV_BOM, buildCSVString } from "./export";
 import {
   normalizeWatchedAt, parseBackupCSV, parseCSVRecords, parseId, parsePosterPath, parseTitle, type BackupRow,
@@ -28,6 +28,8 @@ export interface BackupProgress {
 export interface BackupSocial {
   followed: BackupFollow[];
   episodeProgress: BackupProgress[];
+  /** The "Didn't finish" shelf (did-not-finish): didnt_finish.csv. */
+  abandoned?: AbandonedEntry[];
 }
 
 export interface BackupManifest {
@@ -45,6 +47,8 @@ export interface BackupContents {
   watchlist: BackupRow[];
   watched: BackupRow[];
   ratings: BackupRow[];
+  /** The "Didn't finish" shelf; empty for backups without didnt_finish.csv. */
+  didntFinish: BackupRow[];
   lists: { name: string; description: string; createdAt?: string; entries: BackupRow[] }[];
   /** Empty for v1/v2 backups. */
   followed: BackupFollow[];
@@ -52,6 +56,8 @@ export interface BackupContents {
 }
 
 const LIST_COLUMNS = ["tmdb_id", "title", "type", "vote_average", "added_at", "poster_path"];
+// watchlist-pins: appended, so older readers still read the rest.
+const WATCHLIST_COLUMNS = [...LIST_COLUMNS, "pinned_at"];
 
 /** A file name for each list, unique case-insensitively (Windows/macOS unzip). */
 function listFileNames(lists: UserList[]): string[] {
@@ -82,8 +88,11 @@ export function buildBackupZip(
   zip.file(
     "watchlist.csv",
     csvOrHeader(
-      watchlist.map((i) => ({ tmdb_id: i.id, title: i.title, type: i.type, vote_average: i.voteAverage, added_at: i.addedAt, poster_path: i.posterPath ?? "" })),
-      LIST_COLUMNS,
+      watchlist.map((i) => ({
+        tmdb_id: i.id, title: i.title, type: i.type, vote_average: i.voteAverage, added_at: i.addedAt,
+        poster_path: i.posterPath ?? "", pinned_at: i.pinnedAt ?? "",
+      })),
+      WATCHLIST_COLUMNS,
     ),
   );
 
@@ -106,6 +115,18 @@ export function buildBackupZip(
     csvOrHeader(
       ratings.map((r) => ({ tmdb_id: r.id, title: r.title, type: r.type, user_rating: r.userRating, review: r.review, rated_at: r.ratedAt })),
       ["tmdb_id", "title", "type", "user_rating", "review", "rated_at"],
+    ),
+  );
+
+  // did-not-finish: additive, so older readers ignore the file.
+  zip.file(
+    "didnt_finish.csv",
+    csvOrHeader(
+      (social.abandoned ?? []).map((i) => ({
+        tmdb_id: i.id, title: i.title, type: i.type, vote_average: i.voteAverage, abandoned_at: i.abandonedAt,
+        poster_path: i.posterPath ?? "",
+      })),
+      ["tmdb_id", "title", "type", "vote_average", "abandoned_at", "poster_path"],
     ),
   );
 
@@ -247,7 +268,7 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
 
   const csvFiles = listCSVFiles(zip);
   const hasData =
-    ["watchlist.csv", "watched.csv", "ratings.csv", "followed.csv", "episode_progress.csv"].some((f) => zip.file(f)) ||
+    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "episode_progress.csv"].some((f) => zip.file(f)) ||
     csvFiles.length > 0;
   if (!hasData && !manifest) {
     throw new Error("No recognizable CSV files found. Expected watchlist.csv, watched.csv, or lists/*.csv.");
@@ -278,6 +299,7 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
     watchlist: await readCSV(zip, "watchlist.csv"),
     watched: await readCSV(zip, "watched.csv"),
     ratings: await readCSV(zip, "ratings.csv"),
+    didntFinish: await readCSV(zip, "didnt_finish.csv"),
     lists,
     followed: await readFollowed(zip),
     episodeProgress: await readEpisodeProgress(zip),

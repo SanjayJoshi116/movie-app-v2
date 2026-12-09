@@ -9,7 +9,7 @@ import type { TMDBPersonSummary } from "../src/types/tmdb";
 
 const FIGHT_CLUB = {
   id: 1, mediaId: 550, mediaType: "movie", title: "Fight Club",
-  posterPath: null, voteAverage: 8.4, addedAt: "2024-01-15T10:00:00Z",
+  posterPath: null, voteAverage: 8.4, pinnedAt: null, addedAt: "2024-01-15T10:00:00Z",
 } satisfies WatchlistEntryDTO;
 
 const PERSON = {

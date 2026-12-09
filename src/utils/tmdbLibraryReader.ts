@@ -32,12 +32,18 @@ export interface TmdbLibraryRead {
   items: Record<TmdbLibraryKind, TmdbLibraryItem[]>;
   /** The next page to ask for; null once everything is read. */
   next: { kind: TmdbLibraryKind; page: number } | null;
+  /** The kinds this read covers, in order. */
+  kinds: readonly TmdbLibraryKind[];
 }
 
-export function newTmdbLibraryRead(): TmdbLibraryRead {
+/** The rated kinds only: what the rating push compares against (tmdb-rating-push). */
+export const TMDB_RATED_KINDS: readonly TmdbLibraryKind[] = ["rated_movies", "rated_tv"];
+
+export function newTmdbLibraryRead(kinds: readonly TmdbLibraryKind[] = TMDB_LIBRARY_KINDS): TmdbLibraryRead {
   return {
     items: { rated_movies: [], rated_tv: [], watchlist_movies: [], watchlist_tv: [] },
-    next: { kind: TMDB_LIBRARY_KINDS[0]!, page: 1 },
+    next: { kind: kinds[0]!, page: 1 },
+    kinds,
   };
 }
 
@@ -94,7 +100,7 @@ export async function readTmdbLibrary(
     if (page < totalPages) {
       read.next = { kind, page: page + 1 };
     } else {
-      const following = TMDB_LIBRARY_KINDS[TMDB_LIBRARY_KINDS.indexOf(kind) + 1];
+      const following = read.kinds[read.kinds.indexOf(kind) + 1];
       read.next = following ? { kind: following, page: 1 } : null;
     }
     onProgress?.(read);

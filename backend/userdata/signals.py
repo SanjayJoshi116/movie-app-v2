@@ -5,7 +5,7 @@ from django.db import transaction
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
 
-from .models import Profile, WatchedEntry
+from .models import AbandonedEntry, Profile, WatchedEntry
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +42,21 @@ def watched_entry_saved(sender, instance, created, **kwargs):
 @receiver(post_delete, sender=WatchedEntry)
 def watched_entry_deleted(sender, instance, **kwargs):
     # Account deletion cascades through here; nothing left to recommend for.
+    if isinstance(kwargs.get("origin"), User):
+        return
+    schedule_refresh(instance.user_id)
+
+
+# did-not-finish: a shelf title is excluded from recommendations, so adding or
+# removing one refreshes them like a watched change.
+@receiver(post_save, sender=AbandonedEntry)
+def abandoned_entry_saved(sender, instance, created, **kwargs):
+    if created:
+        schedule_refresh(instance.user_id)
+
+
+@receiver(post_delete, sender=AbandonedEntry)
+def abandoned_entry_deleted(sender, instance, **kwargs):
     if isinstance(kwargs.get("origin"), User):
         return
     schedule_refresh(instance.user_id)

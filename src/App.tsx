@@ -29,6 +29,7 @@ const WatchlistPage = lazy(() => import("./pages/WatchlistPage"));
 const RecommendationsPage = lazy(() => import("./pages/RecommendationsPage"));
 const WatchedPage = lazy(() => import("./pages/WatchedPage"));
 const RateQueuePage = lazy(() => import("./pages/RateQueuePage"));
+const DidNotFinishPage = lazy(() => import("./pages/DidNotFinishPage"));
 const WelcomePage = lazy(() => import("./pages/WelcomePage"));
 const AnimePage = lazy(() => import("./pages/AnimePage"));
 const CalendarPage = lazy(() => import("./pages/CalendarPage"));
@@ -225,6 +226,7 @@ function AppInner() {
               <Route path="/watchlist" element={<ErrorBoundary><WatchlistPage /></ErrorBoundary>} />
               <Route path="/watched" element={<ErrorBoundary><WatchedPage /></ErrorBoundary>} />
               <Route path="/watched/rate" element={<ErrorBoundary><RateQueuePage /></ErrorBoundary>} />
+              <Route path="/watched/didnt-finish" element={<ErrorBoundary><DidNotFinishPage /></ErrorBoundary>} />
               <Route path="/recommendations" element={<ErrorBoundary><RecommendationsPage /></ErrorBoundary>} />
               <Route path="/welcome" element={<ErrorBoundary><WelcomePage /></ErrorBoundary>} />
               <Route path="/calendar" element={<ErrorBoundary><CalendarPage /></ErrorBoundary>} />

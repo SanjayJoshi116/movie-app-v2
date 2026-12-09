@@ -18,6 +18,7 @@ def make_watchlist_items(n: int):
             "posterPath": None,
             "voteAverage": 7.0 + i * 0.1,
             "addedAt": f"2024-0{(i % 9) + 1}-15T10:00:00Z",
+            "pinnedAt": None,
         }
         for i in range(n)
     ]

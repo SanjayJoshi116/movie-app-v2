@@ -7,6 +7,7 @@ from rest_framework.response import Response
 
 from . import library_limits
 from .bulk_import import bulk_import, timestamp_or_now
+from .bulk_remove import requested_rows
 from .models import UserList, UserListItem
 from .pagination import DefaultPagination
 from .serializers import BulkWatchlistEntrySerializer, UserListSerializer, UserListItemSerializer
@@ -124,6 +125,14 @@ def list_items_clear(request, list_pk):
     user_list = get_object_or_404(UserList, pk=list_pk, user=request.user)
     user_list.items.all().delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def list_items_bulk_remove(request, list_pk):
+    user_list = get_object_or_404(UserList, pk=list_pk, user=request.user)
+    removed, _ = requested_rows(request, user_list.items.all()).delete()
+    return Response({"removed": removed})
 
 
 @api_view(["DELETE"])
