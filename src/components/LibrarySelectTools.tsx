@@ -29,7 +29,7 @@ interface Props<T extends SelectableTitle> {
 /** The "Select" button that enters a library page's select mode. */
 export function SelectButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
   return (
-    <Button size="small" icon={<CheckOutlined />} onClick={onClick} disabled={disabled}>
+    <Button size="small" icon={<CheckOutlined aria-hidden />} onClick={onClick} disabled={disabled}>
       Select
     </Button>
   );
@@ -68,11 +68,11 @@ export function LibrarySelectTools<T extends SelectableTitle>({
   return (
     <>
       <SelectionBar count={selection.count} pageCount={pageCount} onSelectAll={selection.selectAll} onDone={select.done}>
-        <Button size="small" icon={<PlusOutlined />} disabled={none} onClick={() => setDialog("list")}>
+        <Button size="small" icon={<PlusOutlined aria-hidden />} disabled={none} onClick={() => setDialog("list")}>
           Add to list
         </Button>
         {canMarkWatched && (
-          <Button size="small" icon={<EyeOutlined />} disabled={none} onClick={() => setDialog("watched")}>
+          <Button size="small" icon={<EyeOutlined aria-hidden />} disabled={none} onClick={() => setDialog("watched")}>
             Mark watched
           </Button>
         )}
@@ -84,7 +84,7 @@ export function LibrarySelectTools<T extends SelectableTitle>({
           cancelText="Cancel"
           disabled={none}
         >
-          <Button size="small" danger icon={<DeleteOutlined />} disabled={none} loading={removing}>
+          <Button size="small" danger icon={<DeleteOutlined aria-hidden />} disabled={none} loading={removing}>
             Remove
           </Button>
         </Popconfirm>
