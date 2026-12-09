@@ -321,7 +321,7 @@ function WatchlistPage() {
           My Watchlist ({watchlist.length})
         </Typography.Title>
         {watchlist.length > 0 && (
-          <Space>
+          <Space wrap>
             <Button icon={<DownloadOutlined />} onClick={handleExport} size="small">
               Export CSV
             </Button>

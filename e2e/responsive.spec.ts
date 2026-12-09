@@ -1,4 +1,5 @@
-import { test, expect, mockAuthedBase, movieDetail } from "./fixtures";
+import { test, expect, mockAuthedBase, movieDetail, paginated } from "./fixtures";
+import type { WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
 
 // Unmocked TMDB calls get an empty page from the fixtures' catch-all; any
 // unmocked app API call fails the test (see e2e/fixtures.ts).
@@ -281,4 +282,44 @@ test.describe("Responsive layout", () => {
     const hasPageOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(hasPageOverflow).toBe(false);
   });
+
+  // The header's button row (Export CSV, Save as list, Select, Clear All)
+  // overflowed a phone once it had four buttons: the page grew wider than the
+  // screen and <main> covered the bottom nav. The row must wrap instead.
+  const libraryHeaders = [
+    {
+      path: "/watchlist",
+      api: "watchlist",
+      entry: {
+        id: 1, mediaId: 550, mediaType: "movie", title: "Fight Club", posterPath: null, voteAverage: 8.4,
+        pinnedAt: null, addedAt: "2024-01-15T10:00:00Z",
+      } satisfies WatchlistEntryDTO,
+    },
+    {
+      path: "/watched",
+      api: "watched",
+      entry: {
+        id: 1, mediaId: 550, mediaType: "movie", title: "Fight Club", posterPath: null, voteAverage: 8.4,
+        watchedAt: "2024-01-15T10:00:00Z", originalLanguage: "en", releaseYear: 1999,
+      } satisfies WatchedEntryDTO,
+    },
+  ];
+  for (const c of libraryHeaders) {
+    test(`phone 360: ${c.path} header buttons wrap, page doesn't overflow`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 740 });
+      await mockAuthedBase(page);
+      await page.route(`**/api/${c.api}/**`, (r) => r.fulfill({ json: paginated([c.entry]) }));
+      await page.goto(c.path);
+
+      const clearAll = page.getByRole("button", { name: "Clear All" });
+      await expect(clearAll).toBeVisible();
+      const box = await clearAll.boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(360);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+      // The bottom nav stays clickable: nothing in the page covers it.
+      await page.getByRole("button", { name: "More navigation options" }).click();
+      await expect(page.getByRole("button", { name: "Edit profile" })).toBeVisible();
+    });
+  }
 });

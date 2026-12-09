@@ -144,7 +144,7 @@ function WatchedPage() {
           Watched ({watchedList.length})
         </Typography.Title>
         {watchedList.length > 0 && (
-          <Space>
+          <Space wrap>
             <Button icon={<DownloadOutlined />} onClick={handleExport} size="small">
               Export CSV
             </Button>
