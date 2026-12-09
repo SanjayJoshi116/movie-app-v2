@@ -6,7 +6,7 @@ from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from userdata.logging import redact
-from userdata.models import UserRecommendationCache, WatchedEntry
+from userdata.models import LIKED_ABOVE, RatingEntry, UserRecommendationCache, WatchedEntry
 from userdata.recommendations import (
     KEPT_OUTAGE,
     SAVED,
@@ -25,14 +25,16 @@ WARMUP_CLAIM_TTL = timedelta(seconds=60)
 
 
 def users_to_warm():
-    """Users with watch history whose recommendations are missing or stale:
+    """Users with something to recommend from (a watched title, or a rating
+    above LIKED_ABOVE: taste-seed) whose recommendations are missing or stale:
     no stored result first, then the oldest. The warm-up is cut at 30 s
     (start.py), so this order spends that time where it helps, and the next
     restart continues with the next oldest."""
     fresh_since = stale_before(timezone.now())
-    with_history = WatchedEntry.objects.values_list("user_id", flat=True).distinct()
+    watched = WatchedEntry.objects.filter(user=OuterRef("pk"))
+    liked = RatingEntry.objects.filter(user=OuterRef("pk"), user_rating__gt=LIKED_ABOVE)
     return (
-        User.objects.filter(id__in=with_history)
+        User.objects.filter(Exists(watched) | Exists(liked))
         .filter(Q(rec_cache__isnull=True) | Q(rec_cache__computed_at__lt=fresh_since))
         .annotate(has_cache=Exists(UserRecommendationCache.objects.filter(user=OuterRef("pk"))))
         .order_by(F("rec_cache__computed_at").asc(nulls_first=True), "id")
@@ -40,7 +42,7 @@ def users_to_warm():
 
 
 class Command(BaseCommand):
-    help = "Pre-compute recommendation cache for all users with watch history"
+    help = "Pre-compute the recommendation cache for users with watched or liked titles"
 
     def handle(self, *args, **options):
         users = list(users_to_warm())

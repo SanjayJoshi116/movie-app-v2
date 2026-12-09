@@ -122,6 +122,11 @@ class UserListItem(models.Model):
 # numpy and scikit-learn for one number.
 CACHE_TTL_DAYS = 7
 
+# A rating above this is "liked": it seeds recommendations and counts toward
+# taste (unrated watched titles count as liked too). Here for the same reason:
+# the startup steps read it too.
+LIKED_ABOVE = 4
+
 
 class TMDBMediaCache(models.Model):
     media_id = models.IntegerField()

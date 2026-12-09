@@ -21,6 +21,12 @@ const mockWatchlist = { isIn: jest.fn(() => false), add: jest.fn(), remove: jest
 const mockWatched = { isWatched: jest.fn(() => false), add: jest.fn(), remove: jest.fn(), toggle: jest.fn() };
 jest.mock("../../context/WatchlistContext", () => ({ useWatchlistContext: () => mockWatchlist }));
 jest.mock("../../context/WatchedContext", () => ({ useWatchedContext: () => mockWatched }));
+type MockRatings = {
+  ratings: Record<string, { id: number; type: string; userRating: number }>;
+  hasLoaded: boolean; isLoading: boolean; error: unknown; reload: jest.Mock;
+};
+const mockRatings: MockRatings = { ratings: {}, hasLoaded: true, isLoading: false, error: null, reload: jest.fn() };
+jest.mock("../../context/RatingsContext", () => ({ useRatingsContext: () => mockRatings }));
 // The real dialog fetches TMDB details; this stand-in only confirms.
 jest.mock("../../components/MarkWatchedModal", () => ({
   MarkWatchedModal: ({ open, onConfirm }: { open: boolean; onConfirm: (d: object) => Promise<void> }) =>
@@ -61,6 +67,8 @@ beforeEach(() => {
   mockWatched.isWatched.mockReturnValue(false);
   mockWatchlist.add.mockResolvedValue(undefined);
   mockWatched.add.mockResolvedValue(undefined);
+  Object.assign(mockRatings, { ratings: {}, hasLoaded: true, isLoading: false, error: null });
+  mockRatings.reload.mockResolvedValue(undefined);
 });
 
 const renderPage = () => render(<MemoryRouter><RecommendationsPage /></MemoryRouter>);
@@ -116,9 +124,68 @@ it("shows an error, not the empty state, when the watched history failed to load
   mockApp.mockReturnValue(state);
   renderPage();
   expect(screen.getByText("Couldn't load your watched titles")).toBeInTheDocument();
-  expect(screen.queryByText(/No watched titles yet/)).toBeNull();
+  expect(screen.queryByText(/Nothing to recommend from yet/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
   expect(state.reloadWatched).toHaveBeenCalled();
+});
+
+// taste-seed: titles rated above 4 but not watched count as something to
+// recommend from.
+describe("rated seeds", () => {
+  const ready = () => {
+    mockForYou.mockResolvedValue({ data: { status: "ready", sections: [section("a", "Se7en")] } });
+    mockPersonalized.mockResolvedValue({ data: { status: "ready", sections: [] } });
+    mockFollowed.mockResolvedValue({ data: [] });
+  };
+
+  it("shows recommendations for an account with only ratings", async () => {
+    mockApp.mockReturnValue(appState({ watchedList: [] }));
+    mockRatings.ratings = {
+      "movie-1": { id: 1, type: "movie", userRating: 8 },
+      "movie-2": { id: 2, type: "movie", userRating: 3 },
+    };
+    ready();
+    renderPage();
+    expect(await screen.findByText("Se7en")).toBeInTheDocument();
+    expect(screen.getByText("Recommendations based on 1 title you've watched or rated")).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing to recommend from yet/)).toBeNull();
+  });
+
+  it("counts a watched and rated title once", async () => {
+    mockApp.mockReturnValue(appState());
+    mockRatings.ratings = { "movie-550": { id: 550, type: "movie", userRating: 9 } };
+    ready();
+    renderPage();
+    expect(await screen.findByText("Recommendations based on 1 title you've watched or rated")).toBeInTheDocument();
+  });
+
+  it("shows the empty state with the welcome link when there is nothing", () => {
+    mockApp.mockReturnValue(appState({ watchedList: [] }));
+    mockRatings.ratings = { "movie-2": { id: 2, type: "movie", userRating: 4 } };
+    renderPage();
+    expect(screen.getByText(/Nothing to recommend from yet/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rate a few titles you've seen" })).toBeInTheDocument();
+    expect(mockForYou).not.toHaveBeenCalled();
+  });
+
+  it("waits for the ratings before deciding", () => {
+    // isDataLoading is true while the ratings load (useAppContext combines
+    // the watched, watchlist and ratings loads).
+    mockApp.mockReturnValue(appState({ watchedList: [], isDataLoading: true }));
+    Object.assign(mockRatings, { hasLoaded: false, isLoading: true });
+    renderPage();
+    expect(screen.queryByText(/Nothing to recommend from yet/)).toBeNull();
+    expect(mockForYou).not.toHaveBeenCalled();
+  });
+
+  it("shows the ratings error with nothing watched, and Retry reloads them", () => {
+    mockApp.mockReturnValue(appState({ watchedList: [] }));
+    Object.assign(mockRatings, { hasLoaded: false, isLoading: false, error: new Error("down") });
+    renderPage();
+    expect(screen.getByText("Couldn't load your ratings")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    expect(mockRatings.reload).toHaveBeenCalled();
+  });
 });
 
 // write-feedback: card buttons run the action they show, never a toggle.

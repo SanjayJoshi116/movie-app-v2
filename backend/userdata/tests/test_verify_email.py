@@ -6,12 +6,15 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.contrib.auth.tokens import default_token_generator
 from django.core import mail, signing
 from django.core.cache import cache
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
@@ -339,3 +342,84 @@ class NeverBlocksTests(VerifyEmailTestCase):
         self.assertIs(res.data["email_verified"], False)
         self.assertFalse(self._verified(user))
         self.assertEqual(mail.outbox, [])
+
+
+class ResetVerifiesTests(VerifyEmailTestCase):
+    """invite-by-mail: a completed reset proves the mailbox, like the confirm
+    link (Django's reset token covers the address)."""
+
+    RESET_CONFIRM = "/api/auth/password-reset/confirm/"
+    NEW_PASSWORD = "Qw7!zLp3Rt6v"
+
+    def _reset(self, user, token=None, password=None):
+        return APIClient().post(self.RESET_CONFIRM, {
+            "uid": urlsafe_base64_encode(force_bytes(user.pk)),
+            "token": token or default_token_generator.make_token(user),
+            "new_password": password or self.NEW_PASSWORD,
+        }, format="json")
+
+    def test_reset_marks_the_address_verified(self):
+        user = self._user()
+        res = self._reset(user)
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertTrue(self._verified(user))
+
+    def test_reset_without_an_address_stays_unverified(self):
+        user = self._user(email="")
+        res = self._reset(user)
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertFalse(self._verified(user))
+
+    def test_link_for_the_old_address_is_refused_after_a_change(self):
+        user = self._user()
+        token = default_token_generator.make_token(user)
+        User.objects.filter(pk=user.pk).update(email="new@example.com")
+        res = self._reset(user, token=token)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(self._verified(user))
+
+    def test_change_between_the_checks_is_refused(self):
+        # The address changes after the first token check but before the row
+        # lock: the second check, on the locked row, refuses.
+
+        user = self._user()
+        token = default_token_generator.make_token(user)
+        real_check = default_token_generator.check_token
+        calls = []
+
+        def check(u, t):
+            ok = real_check(u, t)
+            if not calls:
+                User.objects.filter(pk=u.pk).update(email="moved@example.com")
+            calls.append(ok)
+            return ok
+
+        with patch.object(auth_views.default_token_generator, "check_token", side_effect=check):
+            res = self._reset(user, token=token)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(calls, [True, False])
+        self.assertFalse(self._verified(user))
+        self.assertTrue(User.objects.get(pk=user.pk).check_password(PASSWORD))
+
+    def test_account_deleted_between_the_checks_is_refused_not_500(self):
+        user = self._user()
+        token = default_token_generator.make_token(user)
+        real_check = default_token_generator.check_token
+
+        def check(u, t):
+            ok = real_check(u, t)
+            User.objects.filter(pk=u.pk).delete()
+            return ok
+
+        with patch.object(auth_views.default_token_generator, "check_token", side_effect=check):
+            res = self._reset(user, token=token)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_refused_resets_leave_the_flag(self):
+        user = self._user()
+        self.assertEqual(self._reset(user, token="bad-token").status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self._reset(user, password="12345678").status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(self._verified(user))
+        Profile.objects.update_or_create(user=user, defaults={"email_verified": True})
+        self.assertEqual(self._reset(user, token="bad-token").status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(self._verified(user))

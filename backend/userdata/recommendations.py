@@ -3,8 +3,9 @@ import math
 import random
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
-from functools import partial
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from functools import cached_property, partial
 
 import numpy as np
 import requests
@@ -23,7 +24,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 from . import genre_families, tmdb_budget, tmdb_client
 from .metadata_backfill import backfill_entries
 from .social_views import is_talk_or_news
-from .models import CACHE_TTL_DAYS, RatingEntry, TMDBMediaCache, UserRecommendationCache, WatchedEntry
+from .models import CACHE_TTL_DAYS, LIKED_ABOVE, RatingEntry, TMDBMediaCache, UserRecommendationCache, WatchedEntry
 
 logger = logging.getLogger(__name__)
 
@@ -231,11 +232,60 @@ def _cached_rows(entries):
     return rows
 
 
+@dataclass(frozen=True)
+class Seed:
+    """A title recommendations are built from (taste-seed): a watched entry,
+    or a title rated above 4 that was never marked watched."""
+    media_id: int
+    media_type: str
+    title: str
+    user_id: int
+    seen_at: datetime
+    watched: bool
+
+
+def _liked(rating):
+    return rating is None or rating > LIKED_ABOVE
+
+
+class SeedData:
+    """What both computes start from, loaded once per refresh: the seeds and
+    their title-details rows, filled on first use under one cap and budget."""
+
+    def __init__(self, user, health):
+        self.seeds, self.ratings, self.watched = _seeds(user)
+        self._health = health
+
+    @cached_property
+    def rows(self):
+        return _fill_media_cache(self.seeds, self._health) if self.seeds else {}
+
+
+def _seeds(user):
+    """(seeds, ratings, watched) for a compute. One seed per watched entry,
+    plus one per rating above 4 on a title that isn't watched; a title both
+    watched and rated is a watched seed only. Unwatched titles rated 4 or
+    below seed nothing."""
+    watched = list(WatchedEntry.objects.filter(user=user))
+    ratings = list(RatingEntry.objects.filter(user=user))
+    watched_keys = {(w.media_id, w.media_type) for w in watched}
+    seeds = [
+        Seed(w.media_id, w.media_type, w.title, w.user_id, w.watched_at, True)
+        for w in watched
+    ]
+    seeds += [
+        Seed(r.media_id, r.media_type, r.title, r.user_id, r.rated_at, False)
+        for r in ratings
+        if r.user_rating > LIKED_ABOVE and (r.media_id, r.media_type) not in watched_keys
+    ]
+    return seeds, ratings, watched
+
+
 def _fill_media_cache(entries, health=None):
     """{(media_id, media_type): TMDBMediaCache row or None} for entries.
 
     Fetches at most MAX_FILL_PER_RUN titles, within the user's daily title
-    budget (tmdb_budget): never-cached titles first (newest watch first), then
+    budget (tmdb_budget): never-cached titles first (newest first), then
     the oldest cached ones. A stale row that isn't refetched this run is still
     returned and used. Being capped is not a failure: only a failed fetch marks
     `health`.
@@ -253,7 +303,8 @@ def _fill_media_cache(entries, health=None):
             missing.append(e)
         elif not _is_fresh(row):
             stale.append(e)
-    missing.sort(key=lambda e: (e.watched_at, e.pk), reverse=True)
+    # Seeds come from two tables, so ties break on the title, not a pk.
+    missing.sort(key=lambda e: (e.seen_at, e.media_type, e.media_id), reverse=True)
     stale.sort(key=lambda e: rows[(e.media_id, e.media_type)].cached_at)
     todo = (missing + stale)[:MAX_FILL_PER_RUN]
     todo = todo[:tmdb_budget.take(entries[0].user_id, len(todo))]
@@ -292,23 +343,25 @@ def _tmdb_item(r, media_type):
     }
 
 
-def _compute_for_you(user, health=None) -> list:
+def _compute_for_you(user, health=None, data=None) -> list:
     """Compute for-you recommendation sections for a user. Returns list of sections.
 
-    TMDB failures that can drop content are recorded on `health`.
+    TMDB failures that can drop content are recorded on `health`. `data` is
+    a SeedData, shared with _compute_personalized by compute_and_save.
     """
     health = health or FetchHealth()
-    watched = list(WatchedEntry.objects.filter(user=user))
-    if not watched:
+    # Watched titles and titles rated above 4 without being watched (taste-seed).
+    data = data or SeedData(user, health)
+    seeds, ratings = data.seeds, data.ratings
+    if not seeds:
         return []
 
-    ratings = list(RatingEntry.objects.filter(user=user))
     rating_map = {f"{r.media_type}-{r.media_id}": r.user_rating for r in ratings}
 
     # ── Cache: bulk-prefetch existing rows, then parallel fetch/refresh ──────
     cache_by_key = {
         f"{row.media_type}-{row.media_id}": row
-        for row in _fill_media_cache(watched, health).values() if row
+        for row in data.rows.values() if row
     }
 
     # ── Build frequency maps ─────────────────────────────────────────────────
@@ -318,15 +371,15 @@ def _compute_for_you(user, health=None) -> list:
 
     cast_sample_keys = {
         f"{w.media_type}-{w.media_id}"
-        for w in random.sample(watched, min(20, len(watched)))
+        for w in random.sample(seeds, min(20, len(seeds)))
     }
 
-    sorted_watched = sorted(
-        watched,
-        key=lambda w: (-(rating_map.get(f"{w.media_type}-{w.media_id}", 0)), -w.watched_at.timestamp()),
+    sorted_seeds = sorted(
+        seeds,
+        key=lambda w: (-(rating_map.get(f"{w.media_type}-{w.media_id}", 0)), -w.seen_at.timestamp()),
     )
 
-    for w in watched:
+    for w in seeds:
         key = f"{w.media_type}-{w.media_id}"
         row = cache_by_key.get(key)
         if not row:
@@ -349,22 +402,21 @@ def _compute_for_you(user, health=None) -> list:
     top_loved_genres = sorted(loved_genre_count, key=lambda g: -loved_genre_count[g])[:2]
     top_actors = sorted(cast_count.items(), key=lambda x: -x[1]["count"])[:3]
 
-    # Seeds for "Because you watched X". A title the user rated 4 or below
-    # never seeds one; unrated titles stay eligible.
+    # Seeds for "Because you watched/rated X". A title the user rated 4 or
+    # below never seeds one; unrated watched titles stay eligible.
     def liked_enough(w):
-        rating = rating_map.get(f"{w.media_type}-{w.media_id}")
-        return rating is None or rating > 4
+        return _liked(rating_map.get(f"{w.media_type}-{w.media_id}"))
 
-    by_rating = [w for w in sorted_watched if liked_enough(w)][:3]
+    by_rating = [w for w in sorted_seeds if liked_enough(w)][:3]
     by_recency_ids = {f"{w.media_type}-{w.media_id}" for w in by_rating}
     by_recency = [
-        w for w in sorted(watched, key=lambda w: -w.watched_at.timestamp())
+        w for w in sorted(seeds, key=lambda w: -w.seen_at.timestamp())
         if f"{w.media_type}-{w.media_id}" not in by_recency_ids and liked_enough(w)
     ][:2]
     because_source = by_rating + by_recency
 
     # A rated title counts as seen even if it was never marked watched.
-    watched_set = {(w.media_id, w.media_type) for w in watched} | {(r.media_id, r.media_type) for r in ratings}
+    watched_set = {(w.media_id, w.media_type) for w in data.watched} | {(r.media_id, r.media_type) for r in ratings}
     # Titles an earlier section shows. Only shown titles are reserved: one
     # that a section scanned but cut stays available to the next section.
     seen = set()
@@ -457,7 +509,7 @@ def _compute_for_you(user, health=None) -> list:
             sections.append({
                 # Movie and TV ids overlap, so the type is part of the key.
                 "key": f"because-{w.media_type}-{w.media_id}",
-                "label": f"Because you watched {media_label(w.title, w.media_id)}",
+                "label": f"Because you {'watched' if w.watched else 'rated'} {media_label(w.title, w.media_id)}",
                 "items": filtered,
             })
 
@@ -555,24 +607,28 @@ def _genres_for(media_type, families):
     return None
 
 
-def _compute_personalized(user, health=None) -> list:
+def _compute_personalized(user, health=None, data=None) -> list:
     """Compute personalized recommendation sections for a user. Returns list of sections.
 
-    TMDB failures that can drop content are recorded on `health`.
+    TMDB failures that can drop content are recorded on `health`. `data` as
+    in _compute_for_you.
     """
     health = health or FetchHealth()
-    watched = list(WatchedEntry.objects.filter(user=user))
-    if len(watched) < 3:
+    data = data or SeedData(user, health)
+    seeds, ratings, watched = data.seeds, data.ratings, data.watched
+    if len(seeds) < 3:
         return []
 
-    ratings = list(RatingEntry.objects.filter(user=user))
     rating_map = {f"{r.media_type}-{r.media_id}": r.user_rating for r in ratings}
 
     # --- Fill missing genres first (clustering needs them); updates entries in place ---
     # Titles left genre-less by a TMDB failure would skew the clusters, so the
     # result must not replace a good stored one (save_recommendations).
-    if not backfill_entries(watched):
+    if watched and not backfill_entries(watched):
         health.mark_failed()
+    # Rated-but-unwatched seeds (taste-seed) have no genre column: theirs come
+    # from the title-details cache (SeedData.rows).
+    rated_only = [s for s in seeds if not s.watched]
 
     # --- Rows: titles with genres the user didn't dislike ---
     # A genre-less title is a zero vector that drags every centroid toward the
@@ -582,8 +638,13 @@ def _compute_personalized(user, health=None) -> list:
     for entry in watched:
         fams = genre_families.families(entry.genre_ids, entry.media_type)
         rating = rating_map.get(f"{entry.media_type}-{entry.media_id}")
-        if fams and (rating is None or rating > 4):
+        if fams and _liked(rating):
             usable.append((entry, fams, rating))
+    for seed in rated_only:  # liked by construction
+        row = data.rows.get((seed.media_id, seed.media_type))
+        fams = genre_families.families(row.genre_ids, seed.media_type) if row else []
+        if fams:
+            usable.append((seed, fams, rating_map.get(f"{seed.media_type}-{seed.media_id}")))
     if len(usable) < 3:
         return []
 
@@ -795,8 +856,9 @@ def compute_and_save(user):
     can't drift apart."""
     started = timezone.now()
     health = FetchHealth()
-    for_you = _compute_for_you(user, health)
-    personalized = _compute_personalized(user, health)
+    data = SeedData(user, health)
+    for_you = _compute_for_you(user, health, data)
+    personalized = _compute_personalized(user, health, data)
     return save_recommendations(user, for_you, personalized, health, started=started)
 
 

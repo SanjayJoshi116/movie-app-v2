@@ -250,6 +250,23 @@ def _reset_url(user):
     return f"{settings.FRONTEND_URL}/reset-password/{uid}/{default_token_generator.make_token(user)}"
 
 
+INVITE_SUBJECT = "Your CINE DB account is ready"
+
+
+def _invite_message(user):
+    """The body of `create_account --invite`'s mail: the account's reset link
+    as a "set your password" link, and the way in once it has expired."""
+    return (
+        f"Hi {user.username},\n\n"
+        "An account was created for you on CINE DB. Choose your password here:\n"
+        f"{_reset_url(user)}\n\n"
+        f"This link works for {_reset_link_lifetime()}. After that, use "
+        f"\"Forgot password?\" on {settings.FRONTEND_URL}/login with this address "
+        "to get a new one.\n\n"
+        "If you weren't expecting this, you can ignore this email."
+    )
+
+
 def _load_signed(token, salt, max_age, str_keys):
     """The payload of a signed link token whose signature and age hold, with an
     int "u" (account id) and a non-empty string under each of `str_keys`; else
@@ -540,10 +557,21 @@ def password_reset_confirm(request):
     # All or nothing: a failure leaves the old password (so the link still
     # works) rather than a new password with the old sessions on record.
     with transaction.atomic():
+        # Re-read under the row lock and check the token again: an address
+        # change committed since the first check makes it fail here, so the
+        # address marked verified below is the one the link was mailed to
+        # (Django's reset token covers the email address).
+        # An account deleted since the first lookup is no account to reset.
+        user = User.objects.select_for_update().filter(pk=user.pk).first()
+        if user is None or not default_token_generator.check_token(user, token):
+            return Response({"detail": "Reset link is invalid or has expired."}, status=status.HTTP_400_BAD_REQUEST)
         user.set_password(new_password)
-        # Only the password: `user` was read before validation, and a full save
-        # would revert a profile edit committed meanwhile.
+        # Only the password: a full save would revert a profile edit committed
+        # by a writer that doesn't take this lock.
         user.save(update_fields=["password"])
+        # Using the link proves the same mailbox access as the confirm link.
+        if user.email:
+            _mark_email_verified(user)
         # Whoever triggered the reset may be locking out an attacker: end every
         # existing session (at its next refresh) along with the old password.
         _revoke_all_refresh_tokens(user)

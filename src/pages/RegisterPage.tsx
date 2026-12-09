@@ -27,7 +27,9 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await register(values.username, values.email, values.password);
-      navigate("/movies", { replace: true });
+      // A new account starts on the welcome page (taste-seed): rate a few
+      // titles you've seen so For You has something to start from.
+      navigate("/welcome", { replace: true });
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response?.status === 403) setClosedByServer(true);
       message.error(getApiError(err, "Registration failed."));

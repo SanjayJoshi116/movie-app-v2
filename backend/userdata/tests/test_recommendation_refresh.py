@@ -232,7 +232,7 @@ class OutageGuardTests(_RefreshBase):
 
     def _compute_with_failure(self, for_you, personalized):
         def failing(result):
-            def compute(user, health):
+            def compute(user, health, data=None):
                 health.mark_failed()
                 return result
             return compute
@@ -371,7 +371,7 @@ class NotFoundIsSettledTests(_RefreshBase):
         return patch.object(recommendations.tmdb_client, "get_details_with_cast", side_effect=details)
 
     def test_404_title_is_cached_empty_and_not_refetched(self):
-        entries = list(WatchedEntry.objects.filter(user=self.user))
+        entries, _, _ = recommendations._seeds(self.user)
         health = recommendations.FetchHealth()
         with self._details(1, _http_error(404)) as details:
             rows = recommendations._fill_media_cache(entries, health)
@@ -384,7 +384,7 @@ class NotFoundIsSettledTests(_RefreshBase):
         details.assert_not_called()  # all fresh now, the 404 title included
 
     def test_5xx_title_stores_nothing_and_marks_failed(self):
-        entries = list(WatchedEntry.objects.filter(user=self.user))
+        entries, _, _ = recommendations._seeds(self.user)
         health = recommendations.FetchHealth()
         with self._details(1, _http_error(503)):
             rows = recommendations._fill_media_cache(entries, health)

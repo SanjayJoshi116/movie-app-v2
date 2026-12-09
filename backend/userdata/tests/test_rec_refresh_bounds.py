@@ -16,7 +16,7 @@ from userdata import metadata_backfill, recommendations, tmdb_budget
 from django.core.management import call_command
 
 from userdata.management.commands.compute_recommendations import users_to_warm
-from userdata.models import TMDBMediaCache, TmdbTitleBudget, UserRecommendationCache, WatchedEntry
+from userdata.models import RatingEntry, TMDBMediaCache, TmdbTitleBudget, UserRecommendationCache, WatchedEntry
 
 from .test_recommendation_refresh import _section, _tmdb_down, _tmdb_ok
 
@@ -116,7 +116,7 @@ class FillCapTests(_Base):
                          watched_at=now - timedelta(minutes=i), genre_ids=[18])
             for i in range(start, start + n)
         ])
-        return list(WatchedEntry.objects.filter(user=self.user))
+        return recommendations._seeds(self.user)[0]
 
     def test_one_run_fetches_at_most_the_cap_newest_first_and_isnt_a_failure(self):
         entries = self._watch(250)
@@ -240,6 +240,14 @@ class WarmupOrderTests(APITestCase):
         self.assertEqual(order, [missing, stale_oldest, stale_newer])
         self.assertNotIn(fresh, order)
 
+    def test_rated_only_users_are_warmed_if_they_like_something(self):
+        # taste-seed: a rating above 4 seeds recommendations on its own.
+        liked = User.objects.create_user(username="liked", password="Xk9#mQ2vTz8p")
+        RatingEntry.objects.create(user=liked, media_id=1, media_type="movie", title="A", user_rating=8)
+        disliked = User.objects.create_user(username="disliked", password="Xk9#mQ2vTz8p")
+        RatingEntry.objects.create(user=disliked, media_id=1, media_type="movie", title="A", user_rating=4)
+        self.assertEqual(list(users_to_warm()), [liked])
+
 
 class WarmupBackoffTests(APITestCase):
     """fix-config-sweep-b7: the warm-up runs in its own process, so it backs off
@@ -254,7 +262,7 @@ class WarmupBackoffTests(APITestCase):
     def _warm(self, tmdb_fails=False):
         """Run the real command and save; only the computes are stubbed (empty
         result, the shared FetchHealth marked failed when TMDB is down)."""
-        def compute(user, health):
+        def compute(user, health, data=None):
             if tmdb_fails:
                 health.mark_failed()
             return []
@@ -298,7 +306,7 @@ class WarmupBackoffTests(APITestCase):
         on any process reports pending and starts nothing meanwhile."""
         seen = []
 
-        def compute(user, health):
+        def compute(user, health, data=None):
             seen.append(UserRecommendationCache.objects.get(user=user).refreshing_since)
             return []
         with patch.object(recommendations, "_compute_for_you", side_effect=compute), \
@@ -310,13 +318,13 @@ class WarmupBackoffTests(APITestCase):
     def test_failed_compute_clears_only_its_own_stamp(self):
         newer = timezone.now() + timedelta(seconds=5)
 
-        def compute(user, health):
+        def compute(user, health, data=None):
             raise RuntimeError("boom")
         with patch.object(recommendations, "_compute_for_you", side_effect=compute):
             call_command("compute_recommendations", stdout=StringIO(), stderr=StringIO())
         self.assertIsNone(UserRecommendationCache.objects.get(user=self.user).refreshing_since)
 
-        def compute_then_restamp(user, health):
+        def compute_then_restamp(user, health, data=None):
             UserRecommendationCache.objects.filter(user=user).update(refreshing_since=newer)
             raise RuntimeError("boom")
         UserRecommendationCache.objects.filter(user=self.user).update(refreshing_since=None)

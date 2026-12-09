@@ -383,7 +383,8 @@ class TestLiveFrontendShapes:
         assert_paginated("Calendar", "discover/tv", proxy_get("Calendar", "discover/tv", tv), TV_SUMMARY)
 
     def test_hero_banner(self):
-        # HeroBanner.tsx: trending by type, or (Anime) discover by popularity
+        # HeroBanner.tsx: trending by type, or (Anime) discover by popularity.
+        # WelcomePage.tsx (taste-seed) makes the same two trending requests.
         assert_paginated("Hero", "trending/movie/week", proxy_get("Hero", "trending/movie/week"), MOVIE_SUMMARY)
         assert_paginated("Hero", "trending/tv/week", proxy_get("Hero", "trending/tv/week"), TV_SUMMARY)
         anime = proxy_get("Hero", "discover/tv", {"sort_by": "popularity.desc", "with_keywords": ANIME_KEYWORD})

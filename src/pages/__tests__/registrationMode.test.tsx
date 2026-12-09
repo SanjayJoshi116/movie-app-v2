@@ -30,6 +30,7 @@ function at(path: string) {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/welcome" element={<p>Welcome page</p>} />
         </Routes>
       </MemoryRouter>
     </App>,
@@ -96,4 +97,16 @@ it("a submit refused as closed shows that registration is closed", async () => {
   await waitFor(() => expect(mockRegister).toHaveBeenCalled());
   expect((await screen.findAllByText(CLOSED)).length).toBeGreaterThan(0);
   expect(screen.queryByLabelText("Username")).toBeNull();
+});
+
+// taste-seed: a new account lands on the welcome page.
+it("a successful sign-up opens the welcome page", async () => {
+  answer("open");
+  mockRegister.mockResolvedValue(undefined);
+  at("/register");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "newuser" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Xk9#mQ2vTz8p" } });
+  fireEvent.change(screen.getByLabelText("Confirm Password"), { target: { value: "Xk9#mQ2vTz8p" } });
+  fireEvent.click(screen.getByRole("button", { name: "Register" }));
+  expect(await screen.findByText("Welcome page")).toBeInTheDocument();
 });

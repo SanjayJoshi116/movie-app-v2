@@ -5,6 +5,25 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-09
+
+Two ideas from `ideas.md`, built as OpenSpec changes: 42 step 2 (`invite-by-mail`) and 95 with 141 part 1 (`taste-seed`). `/simplify` and a code review ran over both before commit (backlog item 67), findings fixed directly. No migration, no dependency change.
+
+### Added
+- **Invite by mail** (`invite-by-mail`, idea 42 step 2). `manage.py create_account <username> --email <address> --invite` creates the account without asking for a password (it gets a random one nobody sees) and mails the address a link to choose one. The link is the password-reset link, so it works for the reset lifetime (1 hour by default); after that, "Forgot password?" with that address sends a new one, as the mail says. The mail is sent before the command ends; if sending fails the account is kept and the command exits with an error naming the failure type. `--invite` needs `--email` and can't be combined with `--password-stdin`.
+- **Rate a few titles after sign-up** (`taste-seed`, ideas 95 and 141 part 1). A new account now lands on a welcome page with this week's trending movies and shows; tapping one opens the rating dialog. Nothing is marked watched. Continue to For You once a title is rated above 4, or skip to Movies. For You's empty state links to the page.
+
+### Changed
+- Titles rated above 4 but never marked watched now feed recommendations like watched titles: their genres and cast count toward For You, they can seed a "Because you rated …" section, and they join the taste clusters (three usable titles of either kind are enough). This is also what makes a TMDB library import show up in For You. For You counts them before showing its empty state.
+- A completed password reset now marks the account's address verified: the reset link only works at the address it was mailed to, which is what the confirmation link proves. This is also how an invited user's address becomes verified.
+- A recommendations refresh loads the watched and rated titles once and fills title details once for both For You and the taste sections (it did both twice, so one refresh could fetch twice the per-refresh cap and take two daily-budget grants).
+
+### Fixed
+- The startup warm-up now also precomputes recommendations for users who have only rated titles, and the startup cache prune keeps the stale title rows those ratings seed from (it kept only watched titles', so an outage after a restart left rated seeds without genres).
+- The welcome page offers "Show my recommendations" only once a rating above 4 is saved; with only lower ratings it says they don't shape For You, instead of leading to an empty page.
+- A password reset whose account is deleted at the same moment answers "invalid or expired" instead of a server error.
+- For You's empty-state bulb is readable in the light theme.
+
 ## [0.35.0] - 2026-12-08
 
 Three B1 Auth & account ideas from `ideas.md` (94, 88, 78), built as OpenSpec changes. `/simplify` and a code review ran over all three before commit (backlog item 66), findings fixed directly. Two migrations (`0036`, `0037`); no dependency change.

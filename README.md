@@ -113,7 +113,8 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Signed-in devices** — Edit Profile's Devices tab lists where the account is signed in (browser and system, sign-in and last-active dates, this device marked) and signs out one device or all others. A signed-out device stops at its next token refresh, within an hour.
 - **Danger Zone safety net** — Edit Profile's Danger Zone offers "Download a backup first" (the same backup and the same refuse-if-incomplete rule as Export All), then "Clear my library": one password-confirmed step that removes the watched history, watchlist, ratings, lists, followed people and episode progress together (all or nothing) and keeps the account, profile, photo and TMDB connection. Import All from Backup into the emptied library gives an exact restore. Ratings already sent to TMDB stay there.
 - **Stats Dashboard** — Visual overview of your watch history at `/stats`: total counts, movie vs TV split (pie chart), personal rating distribution (bar chart), monthly activity + activity heatmap (side by side), top genres, rating-by-genre, language, and decade breakdowns (bar charts), platform breakdown (bar chart, from what you picked when marking things watched), hours watched, reviews written, lists count, and watchlist backlog size. Genre charts merge TMDB's movie and TV genres into one family (Action and Adventure count with TV's "Action & Adventure"). **Hot takes** compares your ratings with TMDB's score (from 5 watched and rated titles): your average offset ("you rate 1.4 above TMDB"), a contrarian score, and your biggest guilty pleasures and not-for-you titles
-- **Recommendations** — Personalized suggestions based on your watch history, plus "Because you watched X" sections and recommendations from people you follow (`/recommendations`); search and media-type filter narrow the sections, and each card has inline mark-watched / add-to-watchlist icons so you don't have to open the detail page first. Results are pre-computed at backend startup and served instantly from DB cache. On a cold cache (first-ever request, large watch history) the page polls the API every few seconds and shows a "crunching your watch history" state until results land. The "updating" state is right whichever server process answers, and a refresh during a TMDB outage keeps your previous recommendations instead of emptying them. Genres are matched per media type (a movie genre is never sent to TV discover), a rating change refreshes recommendations, titles you rated 4 or below never seed "Because you watched", and a group still computing after polling shows Retry
+- **Welcome page** — A new account lands on `/welcome` after registering: this week's trending movies and shows as a poster grid, where tapping one opens the rating dialog. The ratings give For You something to start from without marking anything watched; continue to For You once a title is rated above 4, or skip to Movies. For You's empty state links back to it
+- **Recommendations** — Personalized suggestions based on your watch history, plus "Because you watched X" sections and recommendations from people you follow (`/recommendations`); search and media-type filter narrow the sections, and each card has inline mark-watched / add-to-watchlist icons so you don't have to open the detail page first. Results are pre-computed at backend startup and served instantly from DB cache. On a cold cache (first-ever request, large watch history) the page polls the API every few seconds and shows a "crunching your watch history" state until results land. The "updating" state is right whichever server process answers, and a refresh during a TMDB outage keeps your previous recommendations instead of emptying them. Genres are matched per media type (a movie genre is never sent to TV discover), a rating change refreshes recommendations, titles you rated 4 or below never seed "Because you watched", titles you rated above 4 without marking them watched count too ("Because you rated X"), and a group still computing after polling shows Retry
 - **Release Calendar** — The most popular releases of the next 7 days (every day of the window, not only the first), grouped by date under sticky headers, title search, "Jump to Today", one-click iCal export of what's shown (`.ics`, standards-compliant: `DTSTAMP`, escaped titles, folded long lines) for Google Calendar / Apple Calendar (`/calendar`); a failed load shows an error with Retry, and changing the filter mid-request never shows the old results
 
 ### Auth
@@ -129,7 +130,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Email Verification** — A new or changed email address is mailed a confirmation link; the link's page confirms it with one button, signed in or not. Edit Profile shows Verified / Unverified and can send the link again. Soft: nothing is blocked for an unverified address
 - **"This Wasn't Me" Link** — The notice mailed when an account's email or username changes carries a link that takes the account back: it restores the notified address, replaces the password, signs every device out and mails a link to set a new password. Works once, for 7 days
 - **Lockout Help** — A sign-in refused for too many attempts shows how long to wait in a notice that counts down, with a password-reset link when the wait is long; the account's address gets one mail when the limit is reached
-- **Registration Modes** — `REGISTRATION=closed` stops new sign-ups on a private instance (the sign-in page hides Register); accounts are then made with `manage.py create_account`
+- **Registration Modes** — `REGISTRATION=closed` stops new sign-ups on a private instance (the sign-in page hides Register); accounts are then made with `manage.py create_account`, or invited by mail with `--invite` so the user picks their own password
 
 ### UI & UX
 - **Skeleton Loaders** — Content placeholders while data loads
@@ -371,6 +372,7 @@ src/
 │   ├── WatchlistPage.tsx        # /watchlist — search, sort, type/watched filters, export CSV (protected)
 │   ├── WatchedPage.tsx          # /watched — search, sort, type filter, export CSV (protected)
 │   ├── RateQueuePage.tsx        # /watched/rate — rate unrated watched titles one tap at a time (protected)
+│   ├── WelcomePage.tsx          # /welcome — after sign-up, rate popular titles you've seen to seed For You (protected)
 │   ├── ListsPage.tsx            # /lists — create/delete lists, search/sort, poster theme image per card (protected)
 │   ├── ListDetailPage.tsx       # /lists/:id — rename, item search/sort/type filter, scoped CSV import,
 │   │                            #   export CSV, clear, delete (protected)
@@ -439,6 +441,7 @@ src/
 │   ├── genres.ts                # Static TMDB genre list for filter UI
 │   ├── limits.ts                # INT32_MAX (the server's integer bound: imported ids, route ids)
 │   ├── providers.ts             # PROVIDER_SEARCH_URLS — TMDB provider_id → deep-link URL builder
+│   ├── taste.ts                 # LIKED_ABOVE / isLiked() — a rating above 4 seeds recommendations (mirrors the backend)
 │   └── media.ts                 # resolveAvatarUrl() — resolves a user's relative avatar_url against
 │                                #   REACT_APP_MEDIA_BASE_URL (empty = same-origin; dev goes through CRA's proxy)
 ├── theme/
@@ -638,6 +641,14 @@ printf '%s\n' "$PASSWORD" | docker compose exec -T backend python manage.py crea
 
 The password is never a command argument, so it stays out of shell history and process lists.
 
+To let someone choose their own password instead, invite them by mail (needs a working mail backend, as password reset does):
+
+```bash
+docker compose exec backend python manage.py create_account alice --email alice@example.com --invite
+```
+
+The account gets a random password nobody sees, and the address is mailed a link to set one (the password-reset link, valid for `PASSWORD_RESET_TIMEOUT`; after that, "Forgot password?" with the same address sends a new one). If the mail can't be sent, the account still exists and the command says so. Setting the password from the link also marks the address verified.
+
 ### Upgrading an existing deployment
 
 **Breaking: `TMDB_SESSION_KEYS` is required (`encrypt-tmdb-session`):** with `DEBUG` off the backend refuses to start without it. Add it to `.env.docker` (generator above) *before* upgrading; the upgrade's migration then encrypts the TMDB sessions already stored, and connected users stay connected. Rolling back: `docker compose exec backend python manage.py migrate userdata 0030` decrypts them again before you start the older image.
@@ -831,6 +842,7 @@ src/pages/__tests__/
 ├── detailTitles.test.tsx         # Movie/TV/person tab titles: not found, failed, empty body, invalid id, nameless record
 ├── ListsPage.test.tsx            # Delete confirm never opens the list; grid kept during a reload
 ├── RecommendationsPage.test.tsx  # Partial group failure → inline Retry; failed watched load → error
+├── WelcomePage.test.tsx          # Interleave + dedupe, rate shows the score, failed save, load error + Retry, onward
 ├── RateQueuePage.test.tsx        # Queue order, tap saves and moves on, failed save back first, skip, undo (tap order, a save
 │                                 #   during an undo kept), keys (held key once, ignored in fields and dialogs), load states
 ├── PersonPage.test.tsx           # Failed credits → error with Retry (credits only), partial tabs kept
@@ -905,6 +917,8 @@ backend/userdata/tests/
 │                                   #   cache DB access off worker threads, outage guard, cross-process status
 ├── test_recommendations_api.py     # for-you/personalized: pending → ready, "unavailable" with no row and nothing computing
 ├── test_rec_sections_b5.py         # Sections reserve only shown titles; malformed TMDB lists skipped; blank seed label
+├── test_rated_seeds.py             # Rated-but-unwatched titles seed For You ("Because you rated") and taste clusters;
+│                                   #   low ratings seed nothing; watched+rated counted once; one fill cap across both
 ├── test_notifications.py           # New-release notifications (every followed person, credits cache),
 │                                   #   40-person/15s poll budget pinned under gunicorn's timeout, 5 fetches
 │                                   #   in flight per poll, late fetches cached by the next poll
@@ -994,6 +1008,7 @@ e2e/
 ├── search-scope.spec.ts   # Searches stay on their page (People's in ?q=, no grid search mode); list page
 │                           #   highlights My Lists
 ├── double-submit.spec.ts  # Register and list create/edit submit once
+├── welcome.spec.ts        # Sign-up lands on /welcome, rate a title, on to For You; failed load Retry + Skip
 ├── search-url.spec.ts     # Search term and tab survive reload and a sign-in round trip
 ├── route-ids.spec.ts      # Invalid/traversal ids show not-found and request nothing
 ├── session-expiry.spec.ts # Rejected refresh → /login, signing in returns to the same page

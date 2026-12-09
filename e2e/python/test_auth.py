@@ -162,7 +162,7 @@ class TestRegisterPage:
         page.get_by_role("button", name="Register").click()
         expect(page.get_by_text("Enter a valid email")).to_be_visible()
 
-    def test_register_success_redirects_to_movies(self, page: Page):
+    def test_register_success_opens_the_welcome_page(self, page: Page):
         page.route("**/api/auth/register/", lambda r: fulfill_json(r, {
             "access": MOCK_TOKENS["access"],
             "refresh": MOCK_TOKENS["refresh"],
@@ -179,7 +179,8 @@ class TestRegisterPage:
         page.get_by_label("Password", exact=True).fill("validpass")
         page.get_by_label("Confirm Password").fill("validpass")
         page.get_by_role("button", name="Register").click()
-        expect(page).to_have_url("/movies", timeout=10_000)
+        # taste-seed: a new account starts on the welcome page.
+        expect(page).to_have_url("/welcome", timeout=10_000)
 
     def test_register_duplicate_username_shows_error(self, page: Page):
         page.route("**/api/auth/register/", lambda r: r.fulfill(

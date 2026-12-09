@@ -12,7 +12,7 @@ from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 
-from userdata.models import CACHE_TTL_DAYS, TMDBMediaCache, WatchedEntry
+from userdata.models import CACHE_TTL_DAYS, RatingEntry, TMDBMediaCache, WatchedEntry
 
 
 class PruneMediaCacheTests(TestCase):
@@ -34,6 +34,21 @@ class PruneMediaCacheTests(TestCase):
 
         kept = set(TMDBMediaCache.objects.values_list("media_id", "media_type"))
         self.assertEqual(kept, {(550, "movie"), (680, "movie")})
+
+    def test_liked_rated_titles_keep_their_stale_rows(self):
+        # taste-seed: a title rated above 4 seeds recommendations without
+        # being watched, so its row is a fallback like a watched title's.
+        user = User.objects.create_user(username="rater", password="Xk9#mQ2vTz8p")
+        RatingEntry.objects.create(user=user, media_id=27205, media_type="movie", title="Inception", user_rating=8)
+        RatingEntry.objects.create(user=user, media_id=1399, media_type="tv", title="GoT", user_rating=3)
+        stale = CACHE_TTL_DAYS + 1
+        self._row(27205, "movie", stale)  # liked: kept
+        self._row(1399, "tv", stale)      # rated 4 or below: seeds nothing, pruned
+
+        call_command("prune_media_cache", stdout=StringIO())
+
+        kept = set(TMDBMediaCache.objects.values_list("media_id", "media_type"))
+        self.assertEqual(kept, {(27205, "movie")})
 
 
 def test_command_does_not_load_the_recommender():

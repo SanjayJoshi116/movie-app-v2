@@ -6,6 +6,8 @@ import { StarFilled, BulbOutlined, SearchOutlined, EyeOutlined, EyeFilled, BookO
 import { useAppContext } from "../context/useAppContext";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
+import { useRatingsContext } from "../context/RatingsContext";
+import { titleKey } from "../utils/titleKey";
 import { useToast } from "../hooks/useToast";
 import { getApiError } from "../utils/apiError";
 import { RateQueuePrompt } from "../components/RateQueuePrompt";
@@ -18,7 +20,8 @@ import {
   type PersonalizedRecItem,
   type RecommendationsResponse,
 } from "../api/userApi";
-import { POSTER_URL, pageVariants, RATING_GOLD, WATCHED_GREEN, IN_WATCHLIST_BLUE } from "../constants/ui";
+import { POSTER_URL, pageVariants, WATCHED_GREEN, IN_WATCHLIST_BLUE } from "../constants/ui";
+import { isLiked } from "../constants/taste";
 import { useActionIconColor } from "../hooks/useActionIconColor";
 import { ratingColor } from "../utils/colors";
 import { InfoTooltip } from "../components/InfoTooltip";
@@ -222,6 +225,20 @@ function RecommendationsPage() {
   const { token } = theme.useToken();
   const navigate = useNavigate();
   const { watchedList, isDataLoading, watchedError, reloadWatched } = useAppContext();
+  const ratingsCtx = useRatingsContext();
+  // Titles rated above 4 but never marked watched seed recommendations too
+  // (taste-seed), so an account with only ratings isn't "empty".
+  const ratedOnlyCount = useMemo(() => {
+    const watchedKeys = new Set(watchedList.map((w) => titleKey(w.id, w.type)));
+    return Object.values(ratingsCtx.ratings)
+      .filter((r) => isLiked(r.userRating) && !watchedKeys.has(titleKey(r.id, r.type))).length;
+  }, [watchedList, ratingsCtx.ratings]);
+  const seedCount = watchedList.length + ratedOnlyCount;
+  // isDataLoading covers the watched list and the ratings (and the
+  // watchlist, which the cards need), so "nothing to recommend from" is never
+  // decided before both seed sources are in.
+  const seedsLoading = isDataLoading;
+  const ratingsFailed = !ratingsCtx.hasLoaded && !ratingsCtx.isLoading && ratingsCtx.error != null;
 
   const [search, setSearch] = useState(() => sessionStorage.getItem(SS_SEARCH) ?? "");
   const [typeFilter, setTypeFilter] = useState<LibraryTypeFilter>(() => (sessionStorage.getItem(SS_TYPE_FILTER) as LibraryTypeFilter) ?? "all");
@@ -256,7 +273,7 @@ function RecommendationsPage() {
     (forYouState === "pending" && !failedGroups.has("forYou")) ||
     (personalizedState === "pending" && !failedGroups.has("personalized"));
   const gaveUp = forYouState === "gaveUp" || personalizedState === "gaveUp";
-  const hasWatched = watchedList.length > 0;
+  const hasSeeds = seedCount > 0;
   // An incomplete snapshot (left mid-computation) is shown but not trusted:
   // the fetch/poll effect still runs and replaces it once the backend is ready.
   const hasFetched = useRef(Boolean(cache?.complete));
@@ -288,10 +305,10 @@ function RecommendationsPage() {
     };
   }, []);
 
-  // Depends on whether there is any watched title, not how many: marking a
-  // card watched here must not refetch and reshuffle every group.
+  // Depends on whether there is any watched or rated title, not how many:
+  // marking a card watched here must not refetch and reshuffle every group.
   useEffect(() => {
-    if (isDataLoading || !hasWatched || hasFetched.current) return;
+    if (seedsLoading || !hasSeeds || hasFetched.current) return;
     hasFetched.current = true;
     setFailedGroups(NO_FAILED_GROUPS);
     let cancelled = false;
@@ -350,7 +367,7 @@ function RecommendationsPage() {
       hasFetched.current = false; // allow retry on StrictMode re-mount
       timeouts.forEach(clearTimeout);
     };
-  }, [isDataLoading, hasWatched, retryToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [seedsLoading, hasSeeds, retryToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const retry = () => {
     hasFetched.current = false;
@@ -395,7 +412,7 @@ function RecommendationsPage() {
         <InfoTooltip title="Built from your own activity: titles like the ones you watched and rated well, picks from the genres you watch most, and new work from people you follow." />
       </Typography.Title>
       <Typography.Text type="secondary" style={{ display: "block", marginBottom: 24 }}>
-        Recommendations based on {watchedList.length} watched title{watchedList.length !== 1 ? "s" : ""}
+        Recommendations based on {seedCount} title{seedCount !== 1 ? "s" : ""} you've watched or rated
       </Typography.Text>
 
       <RateQueuePrompt minCount={3} variant="recommendations" />
@@ -409,21 +426,28 @@ function RecommendationsPage() {
         />
       )}
 
-      {isDataLoading ? (
+      {seedsLoading ? (
         <Spin size="large" style={{ display: "block", margin: "80px auto" }} />
-      ) : watchedError != null && watchedList.length === 0 ? (
+      ) : !hasSeeds && (watchedError != null || ratingsFailed) ? (
         <LoadError
-          title="Couldn't load your watched titles"
-          onRetry={() => { reloadWatched().catch(() => {}); }}
+          title={watchedError != null ? "Couldn't load your watched titles" : "Couldn't load your ratings"}
+          onRetry={() => {
+            if (watchedError != null) reloadWatched().catch(() => {});
+            if (ratingsFailed) ratingsCtx.reload().catch(() => {});
+          }}
         />
-      ) : watchedList.length === 0 ? (
+      ) : !hasSeeds ? (
         <Empty
-          image={<BulbOutlined style={{ fontSize: 48, color: RATING_GOLD }} />}
+          image={<BulbOutlined className="accent-figure" style={{ fontSize: 48 }} />}
           description={
             <span>
-              No watched titles yet.{" "}
+              Nothing to recommend from yet.{" "}
+              <Button type="link" onClick={() => navigate("/welcome")} style={{ padding: 0 }}>
+                Rate a few titles you've seen
+              </Button>
+              , or{" "}
               <Button type="link" onClick={() => navigate("/movies")} style={{ padding: 0 }}>
-                Browse movies
+                browse movies
               </Button>{" "}
               or{" "}
               <Button type="link" onClick={() => navigate("/tv")} style={{ padding: 0 }}>
@@ -488,7 +512,7 @@ function RecommendationsPage() {
           {!loading && totalItems === 0 && !computing && !gaveUp && !fetchError && (
             <Empty
               image={<BulbOutlined style={{ fontSize: 48, color: token.colorTextTertiary }} />}
-              description="No recommendations found for your watched titles."
+              description="No recommendations found for the titles you've watched or rated."
               style={{ padding: "60px 0" }}
             />
           )}

@@ -22,7 +22,7 @@ test("double-clicking Register sends one registration request", async ({ page })
     r.fulfill({ json: { access: "fake-access", refresh: "fake-refresh", user: MOCK_USER } })
   );
   await page.route("**/api/auth/register/", register.handler);
-  await mockAppApi(page); // what /movies loads once signed in
+  await mockAppApi(page); // what the welcome page loads once signed in
 
   await page.goto("/register");
   await page.getByLabel("Username").fill("testuser");
@@ -34,7 +34,7 @@ test("double-clicking Register sends one registration request", async ({ page })
   await expect(submit).toBeDisabled();
 
   register.release();
-  await expect(page).toHaveURL("/movies");
+  await expect(page).toHaveURL("/welcome");
   expect(register.state.count).toBe(1);
   await expect(page.locator(".ant-message-error")).toHaveCount(0);
 });
