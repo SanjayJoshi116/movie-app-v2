@@ -84,6 +84,31 @@ it("keeps loaded groups and shows an inline error when another group fails", asy
   expect(screen.queryByText("Couldn't load recommendations")).toBeNull();
 });
 
+describe("tomorrow's TMDB budget (tmdb-budget-notice)", () => {
+  const note = /2,000 titles still need details, and up to 1,000 are fetched each day/;
+  const answer = (detailsPending: number, tmdbBudgetSpent: boolean) => {
+    mockApp.mockReturnValue(appState());
+    mockForYou.mockResolvedValue({
+      data: { status: "ready", sections: [section("a", "Se7en")], detailsPending, tmdbBudgetSpent },
+    });
+    mockPersonalized.mockResolvedValue({ data: { status: "ready", sections: [] } });
+    mockFollowed.mockResolvedValue({ data: [] });
+  };
+
+  it("says more titles come tomorrow when details wait and the budget is spent", async () => {
+    answer(2000, true);
+    renderPage();
+    expect(await screen.findByText(note)).toBeInTheDocument();
+  });
+
+  it.each([[2000, false], [0, true]])("says nothing for %s pending with spent=%s", async (pending, spent) => {
+    answer(pending, spent);
+    renderPage();
+    expect(await screen.findByText("Se7en")).toBeInTheDocument();
+    expect(screen.queryByText(/built from part of your library/)).toBeNull();
+  });
+});
+
 it("still shows the computing state when a group fails while another is pending", async () => {
   mockApp.mockReturnValue(appState());
   mockForYou.mockResolvedValue({ data: { status: "ready", sections: [] } });

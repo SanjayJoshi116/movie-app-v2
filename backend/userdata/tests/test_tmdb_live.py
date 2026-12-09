@@ -30,7 +30,7 @@ import requests
 from django.conf import settings
 from django.test import Client
 
-from userdata import genre_families, metadata_backfill, social_views, tmdb_client
+from userdata import genre_families, metadata_backfill, social_views, tmdb_client, tmdb_proxy_views
 from userdata.models import WatchedEntry
 
 REPO = Path(__file__).resolve().parents[3]
@@ -242,6 +242,17 @@ def assert_providers(feature, path, part):
                 assert_shape(feature, f"{path} {region}.{kind}[{i}]", p, PROVIDER)
 
 
+def assert_trimmed(feature, path, data, credits):
+    """The proxy's detail trim (trim-detail-answers): what's left is what the
+    detail pages render, and the parts they read are still there."""
+    images = data["images"]
+    assert 0 < len(images["backdrops"]) <= tmdb_proxy_views.DETAIL_BACKDROP_LIMIT, (
+        f"{feature} {path}: {len(images['backdrops'])} backdrops after the trim")
+    assert not images.get("posters") and not images.get("logos"), f"{feature} {path}: posters/logos not trimmed"
+    assert 0 < len(credits["cast"]) <= tmdb_proxy_views.DETAIL_CAST_LIMIT, (
+        f"{feature} {path}: {len(credits['cast'])} cast after the trim")
+
+
 def assert_detail_parts(feature, path, data, parts):
     """Shared appended parts of the movie and TV detail responses."""
     for part in parts:
@@ -250,8 +261,9 @@ def assert_detail_parts(feature, path, data, parts):
     for i, v in enumerate(data["videos"]["results"][:20]):
         assert_shape(feature, f"{path} videos[{i}]", v, VIDEO)
     assert_shape(feature, f"{path} images", data["images"], {"backdrops": (list, REQ), "posters": (list, REQ)})
-    for kind in ("backdrops", "posters"):
-        assert_items(feature, f"{path} images.{kind}", data["images"][kind], IMAGE)
+    # Backdrops only: the proxy trims posters and logos (trim-detail-answers),
+    # which assert_trimmed checks, and no detail page reads them.
+    assert_items(feature, f"{path} images.backdrops", data["images"]["backdrops"], IMAGE)
     for paged in ("reviews", "similar", "recommendations"):
         assert_shape(feature, f"{path} {paged}", data[paged], PAGE)
     for i, r in enumerate(data["reviews"]["results"][:20]):
@@ -405,6 +417,11 @@ class TestLiveFrontendShapes:
         assert_shape("Movie detail", f"{path} credits", data["credits"], {"cast": (list, REQ), "crew": (list, REQ)})
         assert_items("Movie detail", f"{path} credits.cast", data["credits"]["cast"], CAST)
         assert_items("Movie detail", f"{path} credits.crew", data["credits"]["crew"], CREW)
+        # trim-detail-answers: the proxy keeps only what MovieDetails.tsx shows.
+        assert_trimmed("Movie detail", path, data, data["credits"])
+        assert data["credits"]["crew"], f"Movie detail {path}: no Director left in the trimmed crew"
+        assert all(c["job"] == "Director" for c in data["credits"]["crew"]), (
+            f"Movie detail {path}: trimmed crew keeps non-Director jobs")
         # MovieDetails.tsx certifications
         assert_shape("Movie detail", f"{path} release_dates", data["release_dates"], {"results": (list, REQ)})
         for i, country in enumerate(data["release_dates"]["results"][:20]):
@@ -431,6 +448,8 @@ class TestLiveFrontendShapes:
         aggregate = data["aggregate_credits"]
         assert_shape("TV detail", f"{path} aggregate_credits", aggregate, {"cast": (list, REQ), "crew": (list, REQ)})
         assert_items("TV detail", f"{path} aggregate_credits.cast", aggregate["cast"], AGGREGATE_CAST)
+        assert_trimmed("TV detail", path, data, aggregate)
+        assert aggregate["crew"] == [], f"TV detail {path}: trimmed aggregate_credits still has crew"
         # watchRuntime.ts prefillRuntime: episode length, else the last episode's
         if data.get("last_episode_to_air"):
             assert_shape("TV detail", f"{path} last_episode_to_air", data["last_episode_to_air"],

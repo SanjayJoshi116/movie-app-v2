@@ -196,8 +196,10 @@ else:
 # preflight runs there; this keeps the custom header allowed for a frontend
 # whose REACT_APP_* base URL points at another origin.
 CORS_ALLOW_HEADERS = (*default_headers, "x-timezone")
-# The sign-in page reads a 429's wait; cross-origin it is hidden unless exposed.
-CORS_EXPOSE_HEADERS = ("retry-after",)
+# The sign-in page reads a 429's wait, and the TMDB client reads X-Cache (a
+# STALE answer drives the shell's notice); cross-origin both are hidden unless
+# exposed.
+CORS_EXPOSE_HEADERS = ("retry-after", "x-cache")
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
@@ -256,17 +258,18 @@ PRODUCTION_CACHE = {
 }
 # TMDB proxy responses (tmdb_proxy_views) get their own alias, so filling or
 # culling it can never evict throttle counters from `default`. Bounded by entry
-# count; bodies are mostly 10-50 kB, combined detail responses up to ~300 kB.
+# count. Entries are kept 7 days (stale fallback while TMDB is down) and stored
+# zlib-compressed: mostly 2-10 kB, a trimmed detail answer about 20-30 kB.
 # The LocMem LOCATION must differ from default's, or the two share one store.
 TMDB_CACHE_DEV = {
     "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
     "LOCATION": "tmdb-proxy",
-    "OPTIONS": {"MAX_ENTRIES": 1000},
+    "OPTIONS": {"MAX_ENTRIES": 2000},
 }
 TMDB_CACHE_PRODUCTION = {
     "BACKEND": "django.core.cache.backends.db.DatabaseCache",
     "LOCATION": "tmdb_proxy_cache",
-    "OPTIONS": {"MAX_ENTRIES": 2000},
+    "OPTIONS": {"MAX_ENTRIES": 5000},
 }
 # Followed people's TMDB credits (social_views): their own alias too. In
 # `default` they outnumbered the throttle counters, and past MAX_ENTRIES every

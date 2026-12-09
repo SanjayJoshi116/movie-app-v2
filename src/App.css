@@ -34,6 +34,11 @@
   min-height: 100svh;
 }
 
+/* TmdbStatusNotice: its live region stays mounted (empty) between notices. */
+.tmdb-status-notice:not(:empty) {
+  margin-bottom: 16px;
+}
+
 /* Mobile: hide sidebar, show bottom nav */
 @media (max-width: 767px) {
   .app-sidebar {

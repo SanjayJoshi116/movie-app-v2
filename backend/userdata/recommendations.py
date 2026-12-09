@@ -255,10 +255,17 @@ class SeedData:
     def __init__(self, user, health):
         self.seeds, self.ratings, self.watched = _seeds(user)
         self._health = health
+        # Seeds left without title details once the rows are filled (never
+        # cached, not fetched yet: the per-refresh cap, today's budget, or a
+        # failed fetch). Stored with the result for the "more tomorrow" note
+        # (tmdb-budget-notice); stays 0 when no compute read the rows.
+        self.details_pending = 0
 
     @cached_property
     def rows(self):
-        return _fill_media_cache(self.seeds, self._health) if self.seeds else {}
+        rows = _fill_media_cache(self.seeds, self._health) if self.seeds else {}
+        self.details_pending = sum(1 for s in self.seeds if rows.get((s.media_id, s.media_type)) is None)
+        return rows
 
 
 def _seeds(user):
@@ -796,7 +803,7 @@ SAVED, KEPT_OUTAGE, SUPERSEDED = "saved", "kept_outage", "superseded"
 SAVE_LOCK_NAMESPACE = 7311
 
 
-def save_recommendations(user, for_you, personalized, health, started=None):
+def save_recommendations(user, for_you, personalized, health, started=None, details_pending=0):
     """Store a computed result unless a TMDB outage made it lose content, or a
     compute that started later has already stored its own.
 
@@ -805,12 +812,14 @@ def save_recommendations(user, for_you, personalized, health, started=None):
     row, nothing is written) and a later refresh retries: KEPT_OUTAGE, which
     also starts the user's failure backoff, so every compute path (background
     refresh, startup warm-up) backs off alike.
+    `details_pending` (seeds without title details) is written with the
+    sections, so a kept row keeps the count that describes it.
     With `started` (when this compute began), a stored row from a compute that
     began later is kept (SUPERSEDED, not a failure): two processes can each
     refresh one user. A clean, current compute writes: SAVED.
     """
     with transaction.atomic():
-        outcome = _save_locked(user, for_you, personalized, health, started)
+        outcome = _save_locked(user, for_you, personalized, health, started, details_pending)
     if outcome == KEPT_OUTAGE:
         # Only an outage backs off; being superseded isn't a failure. Set
         # after the transaction, so the marker's DB-backed cache write
@@ -819,7 +828,7 @@ def save_recommendations(user, for_you, personalized, health, started=None):
     return outcome
 
 
-def _save_locked(user, for_you, personalized, health, started):
+def _save_locked(user, for_you, personalized, health, started, details_pending=0):
     # Serializes this user's saves even before a row exists to lock (a
     # first compute): row locks alone let two first saves both pass. Both
     # checks below read the row under it, so a save landing in between
@@ -842,7 +851,7 @@ def _save_locked(user, for_you, personalized, health, started):
     ):
         logger.info("Rec cache refresh for user %s superseded by a newer compute", user.id)
         return SUPERSEDED
-    defaults = {"for_you_json": for_you, "personalized_json": personalized}
+    defaults = {"for_you_json": for_you, "personalized_json": personalized, "details_pending": details_pending}
     if started is not None:
         defaults["source_started_at"] = started
     UserRecommendationCache.objects.update_or_create(user=user, defaults=defaults)
@@ -859,7 +868,9 @@ def compute_and_save(user):
     data = SeedData(user, health)
     for_you = _compute_for_you(user, health, data)
     personalized = _compute_personalized(user, health, data)
-    return save_recommendations(user, for_you, personalized, health, started=started)
+    return save_recommendations(
+        user, for_you, personalized, health, started=started, details_pending=data.details_pending,
+    )
 
 
 def claim_stale_refresh(user_id, live_for=REFRESH_STATUS_WINDOW):
@@ -946,7 +957,11 @@ def _recommendations_response(user, sections_of):
         if _is_stale(cache_row) and not in_failure_backoff(user.id) and not computing:
             _start_refresh_if_needed(user)
             computing = user.id in _computing_users  # false if the thread couldn't start
-        return Response({"status": "pending" if computing else "ready", "sections": sections_of(cache_row)})
+        return Response({
+            "status": "pending" if computing else "ready",
+            "sections": sections_of(cache_row),
+            **_budget_note(user, cache_row.details_pending),
+        })
     # No result yet. "pending" only while a refresh is really running; with
     # the failure backoff set, or a thread that couldn't start, nothing will
     # arrive soon, so say so instead of letting the page poll a minute.
@@ -954,8 +969,22 @@ def _recommendations_response(user, sections_of):
         _start_refresh_if_needed(user)
         # A refresh that already finished has saved a row: the next poll reads it.
         if user.id in _computing_users or UserRecommendationCache.objects.filter(user=user).exists():
-            return Response({"status": "pending", "sections": []})
-    return Response({"status": "unavailable", "sections": []})
+            return Response({"status": "pending", "sections": [], **_NO_BUDGET_NOTE})
+    return Response({"status": "unavailable", "sections": [], **_NO_BUDGET_NOTE})
+
+
+_NO_BUDGET_NOTE = {"detailsPending": 0, "tmdbBudgetSpent": False}
+
+
+def _budget_note(user, details_pending):
+    """The "more tomorrow" note's two facts (tmdb-budget-notice); the budget
+    row is read only when something is pending. No TMDB call."""
+    if not details_pending:
+        return _NO_BUDGET_NOTE
+    return {
+        "detailsPending": details_pending,
+        "tmdbBudgetSpent": tmdb_budget.spent_today(user.id),
+    }
 
 
 @api_view(["GET"])

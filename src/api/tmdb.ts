@@ -18,6 +18,7 @@ import {
 } from "../constants/discover";
 import { localISODate } from "../utils/formatDate";
 import { currentAccessToken } from "./userApi";
+import { markTmdbLive, markTmdbSaved, markTmdbUnreachable } from "../utils/tmdbStatus";
 
 // Same-origin by default (see DJANGO_BASE in userApi.ts).
 const api = axios.create({ baseURL: process.env.REACT_APP_TMDB_BASE_URL || "/api/tmdb" });
@@ -45,10 +46,23 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// The proxy answers a saved copy as X-Cache: STALE while TMDB can't be reached,
+// and 503 tmdb_unavailable while its circuit breaker is open with nothing saved
+// (tmdb-outage-fallback). This is the one place that reads either: the shell's
+// TmdbStatusNotice shows one notice from it. Only an answer TMDB itself just
+// gave (MISS, BYPASS) means it's reachable again: a HIT is a copy still
+// fresh, which says nothing about TMDB now. Other failures (a 502, no
+// response at all) leave the status as it was.
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    const xCache = String(res.headers?.["x-cache"] ?? "").toUpperCase();
+    if (xCache === "STALE") markTmdbSaved();
+    else if (xCache === "MISS" || xCache === "BYPASS") markTmdbLive();
+    return res;
+  },
   async (error) => {
     const original = error.config;
+    if (error.response?.status === 503 && error.response.data?.code === "tmdb_unavailable") markTmdbUnreachable();
     // DRF answers an expired/invalid token with 401 even on this AllowAny
     // view. This is public data, so retry once without the token. Never log
     // out or refresh here: token refresh lives only in userApi's interceptor,

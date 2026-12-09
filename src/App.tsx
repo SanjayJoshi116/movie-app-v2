@@ -7,6 +7,7 @@ import BottomNav from "./components/BottomNav";
 import { FilterPanel } from "./components/layout/FilterPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import RouteAnnouncer from "./components/RouteAnnouncer";
+import TmdbStatusNotice from "./components/TmdbStatusNotice";
 import { TmdbImportOffer } from "./components/TmdbImportOffer";
 import { useUIContext } from "./context/UIContext";
 import { useAuth } from "./context/AuthContext";
@@ -168,6 +169,8 @@ function AppInner() {
               onReset={handleResetFilters}
             />
           )}
+
+          <TmdbStatusNotice />
 
           <Suspense fallback={<div />}>
           <AnimatePresence mode="wait">

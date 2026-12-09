@@ -5,6 +5,29 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-09
+
+The B2 TMDB access ideas from `ideas.md` (111, 43 with 106, 112), built as three OpenSpec changes: `trim-detail-answers`, `tmdb-outage-fallback` and `tmdb-budget-notice`. `/simplify` and a code review ran over all three before commit (backlog item 68), findings fixed directly. One migration (`0038`); no dependency change.
+
+### Added
+- **Saved data during a TMDB outage** (`tmdb-outage-fallback`, idea 43). When TMDB can't be reached (connection error, timeout, `5xx`, rate limit, refused key), the server answers with the last copy it fetched instead of an error: a title's or person's details and genre lists up to 7 days old, browse lists (trending, discover, popular…) up to a day. Searches are kept only while fresh, so one-off queries don't push saved details out. A `404` still passes through.
+- **One notice for saved data** (`tmdb-outage-fallback`). While pages show saved data, one notice above the page says "TMDB can't be reached right now. Showing saved data, which may be out of date." When TMDB is unreachable and nothing was saved, it says some pages can't load until TMDB is back. It's announced politely to screen readers, disappears once TMDB answers again, and a closed notice stays closed until the next outage.
+- **Pause calls to an unreachable TMDB** (`tmdb-outage-fallback`, idea 106). After 5 failures with no success between them, across at least 3 different requests, the server stops calling TMDB for 30 seconds: it answers saved copies, or `503` with `Retry-After` when it has none, then lets one call through to test. One title TMDB keeps failing on, retried, can't trigger it, and neither can the server's own queue being full.
+- **Budget notice** (`tmdb-budget-notice`, idea 112). After a big import, when title details still wait for TMDB and today's 1,000-title fetch budget is spent, Stats says "Details for N titles are still being fetched; more tomorrow." and For You says it's built from part of the library for now, never promising more than a day's fetches.
+
+### Changed
+- **Smaller detail answers** (`trim-detail-answers`, idea 111). The server keeps only what the movie and TV pages show (10 backdrops, no posters or logos, 15 cast, a movie's directors only, no TV crew) before caching and answering, so a popular title's page downloads a fraction of what it did.
+- The TMDB cache keeps each answer compressed with its fetch time, and holds up to 5,000 entries in production (was 2,000). Existing cached entries aren't read after the upgrade (new key prefix), so the first visits refetch.
+
+### API
+- TMDB proxy answers carry `X-Cache: STALE` for a saved copy served after a failed refetch (besides `HIT`, `MISS` and `BYPASS`); `X-Cache` is exposed to cross-origin clients.
+- TMDB proxy: `503` `{error, code: "tmdb_unavailable"}` with `Retry-After` while calls are paused and nothing is saved.
+- `GET /api/stats/` adds `metadataPending` and `tmdbBudgetSpent` (additive).
+- The recommendation endpoints add `detailsPending` and `tmdbBudgetSpent` to every answer (additive).
+
+### Migration
+- `0038_rec_details_pending`: `UserRecommendationCache.details_pending` (default 0). Filled on the next refresh.
+
 ## [0.36.0] - 2026-12-09
 
 Two ideas from `ideas.md`, built as OpenSpec changes: 42 step 2 (`invite-by-mail`) and 95 with 141 part 1 (`taste-seed`). `/simplify` and a code review ran over both before commit (backlog item 67), findings fixed directly. No migration, no dependency change.

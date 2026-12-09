@@ -20,6 +20,9 @@ from userdata.models import RatingEntry, TMDBMediaCache, TmdbTitleBudget, UserRe
 
 from .test_recommendation_refresh import _section, _tmdb_down, _tmdb_ok
 
+# No "more tomorrow" note (tmdb-budget-notice).
+NO_NOTE = {"detailsPending": 0, "tmdbBudgetSpent": False}
+
 FOR_YOU = "/api/recommendations/for-you/"
 PERSONALIZED = "/api/recommendations/personalized/"
 
@@ -78,7 +81,7 @@ class FailureBackoffTests(_Base):
         self.assertFalse(UserRecommendationCache.objects.filter(user=self.user).exists())
         for _ in range(3):
             for url in (FOR_YOU, PERSONALIZED):
-                self.assertEqual(self.client.get(url).data, {"status": "unavailable", "sections": []})
+                self.assertEqual(self.client.get(url).data, {"status": "unavailable", "sections": [], **NO_NOTE})
         self.assertEqual(self.spawned, [])
 
     def test_no_row_is_pending_again_once_the_backoff_ends(self):

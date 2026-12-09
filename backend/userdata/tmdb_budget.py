@@ -42,3 +42,11 @@ def take(user_id, n):
             row.used += granted
             row.save(update_fields=["day", "used"])
     return granted
+
+
+def spent_today(user_id):
+    """Whether user_id has used up today's grant. Read-only, no lock: it only
+    decides whether to show the "more tomorrow" notes (tmdb-budget-notice),
+    where a stale read delays a note by one visit."""
+    row = TmdbTitleBudget.objects.filter(user_id=user_id).only("day", "used").first()
+    return bool(row and row.day == timezone.now().date() and row.used >= DAILY_TITLE_FETCHES)

@@ -343,6 +343,10 @@ export type RecommendationsResponse = {
   /** "unavailable": no stored result and nothing computing (backing off after a TMDB failure). */
   status: "ready" | "pending" | "unavailable";
   sections: PersonalizedRecSection[];
+  /** Titles this result was built without, for lack of TMDB details not yet fetched (tmdb-budget-notice). */
+  detailsPending: number;
+  /** Today's background TMDB fetch budget is used up: more details come tomorrow. */
+  tmdbBudgetSpent: boolean;
 };
 
 export const fetchPersonalizedRecommendations = () =>
@@ -648,6 +652,10 @@ export interface StatsData {
   watchlistTotal: number;
   watchlistUnwatched: number;
   ratingHabits: RatingHabits;
+  /** Watched titles still waiting for TMDB details (genres, language, year). */
+  metadataPending: number;
+  /** Today's background TMDB fetch budget is used up: more details come tomorrow. */
+  tmdbBudgetSpent: boolean;
 }
 
 /** One title in Hot takes: the user's rating against TMDB's stored score. */

@@ -155,6 +155,10 @@ class UserRecommendationCache(models.Model):
     # When the compute that produced this row started: an older compute
     # finishing later must not replace it (save_recommendations).
     source_started_at = models.DateTimeField(null=True, blank=True)
+    # Seeds this result was built without, for lack of title details not yet
+    # fetched (tmdb-budget-notice): with today's budget spent, For You says
+    # more titles are added tomorrow.
+    details_pending = models.PositiveIntegerField(default=0)
 
     def __str__(self):
         return f"{self.user.username} — rec cache ({self.computed_at:%Y-%m-%d %H:%M})"

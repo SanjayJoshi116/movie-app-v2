@@ -105,6 +105,7 @@ const STATS: StatsData = {
     count: 6, minCount: 5, unratedCount: 0, avgOffset: 0.6, contrarianScore: 1.2, notForYou: [],
     guiltyPleasures: [{ mediaId: 1, mediaType: "movie", title: "Dune", posterPath: null, userRating: 9, tmdbRating: 7.2, gap: 1.8 }],
   },
+  metadataPending: 0, tmdbBudgetSpent: false,
 };
 
 async function openStats(page: Page, theme: Theme) {

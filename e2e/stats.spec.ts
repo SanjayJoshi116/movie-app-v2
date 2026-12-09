@@ -22,6 +22,7 @@ function stats(overrides: Partial<StatsData> = {}): StatsData {
     ratingByGenre: [{ genre: "Drama", avgRating: 7.3 }],
     reviewsWritten: 0, listsCount: 0, listsItemsCount: 0, watchlistTotal: 0, watchlistUnwatched: 0,
     ratingHabits: { count: 3, minCount: 5, unratedCount: 2, avgOffset: null, contrarianScore: null, guiltyPleasures: [], notForYou: [] },
+    metadataPending: 0, tmdbBudgetSpent: false,
     ...overrides,
   };
 }

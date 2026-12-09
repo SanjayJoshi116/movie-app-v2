@@ -36,6 +36,7 @@ import { fetchStats, type StatsData } from "../api/userApi";
 import { POSTER_URL, pageVariants, RATING_GOLD, WATCHED_GREEN, ON_GOLD_TEXT } from "../constants/ui";
 import { PosterPlaceholder } from "../components/PosterPlaceholder";
 import { LoadError } from "../components/LoadError";
+import { TmdbBudgetNote, statsBudgetText } from "../components/TmdbBudgetNote";
 import { formatDateDMY } from "../utils/formatDate";
 import { pickKey } from "../utils/queryParams";
 import { ratingColor } from "../utils/colors";
@@ -423,6 +424,8 @@ function StatsPage() {
       transition={{ duration: 0.2 }}
     >
       <Title level={2} style={{ marginBottom: 24 }}>Your Stats</Title>
+
+      <TmdbBudgetNote pending={data.metadataPending} spent={data.tmdbBudgetSpent} text={statsBudgetText} />
 
       {/* Summary cards */}
       <Row gutter={[16, 16]} style={{ marginBottom: 32 }}>

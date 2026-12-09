@@ -33,6 +33,7 @@ import type { LibraryTypeFilter } from "../hooks/useLibraryFilters";
 import { FONT_SIZE } from "../constants/typography";
 import CardLink from "../components/CardLink";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { TmdbBudgetNote, forYouBudgetText } from "../components/TmdbBudgetNote";
 
 const SS_SEARCH = "foryou_search";
 const SS_TYPE_FILTER = "foryou_type_filter";
@@ -198,7 +199,11 @@ interface RecCache {
   ts: number;
   /** False if any group was still loading/computing when saved (missing on old caches). */
   complete?: boolean;
+  /** The "more tomorrow" note's facts from the last For You answer (tmdb-budget-notice). */
+  budget?: BudgetNote;
 }
+
+type BudgetNote = { pending?: number; spent?: boolean };
 
 function hasAnyItems(c: RecCache): boolean {
   return [c.sections, c.personalizedSections, c.followedSections].some(
@@ -262,6 +267,7 @@ function RecommendationsPage() {
   // snapshot starts "ready"; anything else must be answered again first.
   const initialGroup: GroupState = cache?.complete ? "ready" : "pending";
   const [forYouState, setForYouState] = useState<GroupState>(initialGroup);
+  const [budget, setBudget] = useState<BudgetNote>(cache?.budget ?? {});
   const [personalizedState, setPersonalizedState] = useState<GroupState>(initialGroup);
   const [followedAnswered, setFollowedAnswered] = useState(Boolean(cache?.complete));
   // Groups whose request failed in this visit. A failed group stays "pending",
@@ -289,15 +295,15 @@ function RecommendationsPage() {
   // Complete only once every group answered "ready" in this visit: leaving
   // before that (or after polling gave up) must not cache partial groups as final.
   const complete = forYouState === "ready" && personalizedState === "ready" && followedAnswered && !fetchError;
-  const latestData = useRef({ sections, personalizedSections, followedSections, complete });
-  useEffect(() => { latestData.current = { sections, personalizedSections, followedSections, complete }; });
+  const latestData = useRef({ sections, personalizedSections, followedSections, complete, budget });
+  useEffect(() => { latestData.current = { sections, personalizedSections, followedSections, complete, budget }; });
 
   // Save to sessionStorage on unmount
   useEffect(() => {
     return () => {
-      const { sections: s, personalizedSections: ps, followedSections: fs, complete: c } = latestData.current;
+      const { sections: s, personalizedSections: ps, followedSections: fs, complete: c, budget: b } = latestData.current;
       saveSessionCache(REC_CACHE_KEY, JSON.stringify({
-        sections: s, personalizedSections: ps, followedSections: fs,
+        sections: s, personalizedSections: ps, followedSections: fs, budget: b,
         scrollY: window.scrollY,
         ts: Date.now(),
         complete: c,
@@ -324,7 +330,7 @@ function RecommendationsPage() {
     // first request — poll until the backend flips status from "pending" to "ready".
     function pollRecommendation(
       fetchFn: () => Promise<{ data: RecommendationsResponse }>,
-      setter: (s: PersonalizedRecSection[]) => void,
+      onAnswer: (data: RecommendationsResponse) => void,
       setGroupState: (v: GroupState) => void,
       group: RecGroup,
       attempt: number,
@@ -332,7 +338,7 @@ function RecommendationsPage() {
       fetchFn()
         .then(res => {
           if (cancelled) return;
-          setter(res.data.sections);
+          onAnswer(res.data);
           if (res.data.status === "unavailable") {
             // No result and nothing computing (the backend is backing off
             // after a TMDB failure): a failed group, not "still computing".
@@ -342,7 +348,7 @@ function RecommendationsPage() {
           } else if (attempt < MAX_POLLS) {
             setGroupState("pending");
             timeouts.push(setTimeout(
-              () => pollRecommendation(fetchFn, setter, setGroupState, group, attempt + 1),
+              () => pollRecommendation(fetchFn, onAnswer, setGroupState, group, attempt + 1),
               POLL_INTERVAL_MS,
             ));
           } else {
@@ -354,8 +360,15 @@ function RecommendationsPage() {
         .finally(() => { if (attempt === 0) done(); });
     }
 
-    pollRecommendation(fetchForYouRecommendations, setSections, setForYouState, "forYou", 0);
-    pollRecommendation(fetchPersonalizedRecommendations, setPersonalizedSections, setPersonalizedState, "personalized", 0);
+    // Both answers carry the same note facts (one stored result); For You's sets them.
+    pollRecommendation(fetchForYouRecommendations, (data) => {
+      setSections(data.sections);
+      setBudget({ pending: data.detailsPending, spent: data.tmdbBudgetSpent });
+    }, setForYouState, "forYou", 0);
+    pollRecommendation(
+      fetchPersonalizedRecommendations, (data) => setPersonalizedSections(data.sections),
+      setPersonalizedState, "personalized", 0,
+    );
 
     fetchFollowedPeopleRecommendations()
       .then(res => { if (!cancelled) { setFollowedSections(res.data); setFollowedAnswered(true); } })
@@ -416,6 +429,8 @@ function RecommendationsPage() {
       </Typography.Text>
 
       <RateQueuePrompt minCount={3} variant="recommendations" />
+
+      <TmdbBudgetNote pending={budget.pending} spent={budget.spent} text={forYouBudgetText} />
 
       {totalItems > 0 && (
         <FilterBar

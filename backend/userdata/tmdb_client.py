@@ -80,7 +80,11 @@ _DEADLINE_POOL = ThreadPoolExecutor(max_workers=DEADLINE_POOL_SIZE, thread_name_
 
 class TMDBDeadlineExceeded(requests.Timeout):
     """A TMDB call ran past its wall-clock deadline. A requests.Timeout, so any
-    `except requests.RequestException` already treats it as a failed call."""
+    `except requests.RequestException` already treats it as a failed call.
+    `never_started`: it was still queued behind a full pool, so the wait was
+    this server's, not TMDB's (the proxy's circuit breaker doesn't count it)."""
+
+    never_started = False
 
 
 def call_with_deadline(fn, deadline, *args, executor=None, **kwargs):
@@ -92,8 +96,9 @@ def call_with_deadline(fn, deadline, *args, executor=None, **kwargs):
     try:
         return future.result(timeout=deadline)
     except FutureTimeout:
-        future.cancel()  # still queued: it never runs
-        raise TMDBDeadlineExceeded(f"TMDB call exceeded its {deadline}s deadline") from None
+        exc = TMDBDeadlineExceeded(f"TMDB call exceeded its {deadline}s deadline")
+        exc.never_started = future.cancel()  # still queued: it never runs
+        raise exc from None
 
 
 def is_not_found(exc):

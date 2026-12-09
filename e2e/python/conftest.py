@@ -199,6 +199,8 @@ MOCK_STATS = {
         ],
         "notForYou": [],
     },
+    "metadataPending": 0,
+    "tmdbBudgetSpent": False,
 }
 
 MOCK_MOVIE_DETAIL = {

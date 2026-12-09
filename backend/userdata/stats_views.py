@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from .metadata_backfill import entry_needs_metadata, request_backfill
 from .models import WatchedEntry, RatingEntry, UserList, UserListItem, WatchlistEntry
 from .serializers import EARLIEST_TIMESTAMP
-from . import genre_families, tmdb_client
+from . import genre_families, tmdb_budget, tmdb_client
 from .timezones import entry_day, entry_local, local_today
 
 logger = logging.getLogger(__name__)
@@ -179,8 +179,12 @@ def stats(request):
 
     # Genres, language and year are filled in the background (single-flight
     # per user); this response uses what's stored now, later ones pick it up.
-    if any(entry_needs_metadata(w) for w in watched_list):
+    metadata_pending = sum(1 for w in watched_list if entry_needs_metadata(w))
+    if metadata_pending:
         request_backfill(request.user.id)
+    # With titles waiting and today's fetch budget spent, the page says more
+    # come tomorrow (tmdb-budget-notice). One read, only when something waits.
+    tmdb_budget_spent = bool(metadata_pending) and tmdb_budget.spent_today(request.user.id)
 
     lang_counter = Counter(
         e.original_language for e in watched_list
@@ -296,4 +300,6 @@ def stats(request):
         "watchlistTotal": watchlist_total,
         "watchlistUnwatched": watchlist_unwatched,
         "ratingHabits": rating_habits(watched_list, rating_map),
+        "metadataPending": metadata_pending,
+        "tmdbBudgetSpent": tmdb_budget_spent,
     })
