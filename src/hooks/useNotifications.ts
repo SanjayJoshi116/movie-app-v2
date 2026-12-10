@@ -8,6 +8,7 @@ import {
 import type { NewReleaseNotification } from "../api/userApi";
 import { useAuth } from "../context/AuthContext";
 import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
+import { isPageVisible } from "../utils/pageVisibility";
 
 const POLL_INTERVAL_MS = 3 * 60 * 1000;
 /** Follow changes this close together cause one refresh (People: follow ten in a row). */
@@ -24,8 +25,15 @@ function useNotificationsState() {
   // Only the latest refresh may apply: an earlier one that answers last (a
   // poll, or the refresh for a previous follow) would replace newer results.
   const requestIdRef = useRef(0);
+  // When the last refresh started (0: none this session), and whether a
+  // follow-change refresh fell due while the tab was hidden. A hidden tab sends
+  // nothing; on return it polls once if either says it missed something.
+  const lastPollAtRef = useRef(0);
+  const pendingFollowRefreshRef = useRef(false);
 
   const refresh = useCallback(async () => {
+    lastPollAtRef.current = Date.now();
+    pendingFollowRefreshRef.current = false;
     // A poll still in flight at sign-out answers for the previous account:
     // its items reveal whom that account follows.
     const gen = currentSessionGeneration();
@@ -54,11 +62,50 @@ function useNotificationsState() {
       setItems([]);
       setUnreadCount(0);
       setHasError(false);
+      pendingFollowRefreshRef.current = false;
       return;
     }
-    refresh();
-    const interval = setInterval(refresh, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
+    lastPollAtRef.current = 0;
+    // Only while visible: hidden tabs spend the per-user notifications rate on
+    // a bell nobody sees. A self-rescheduling timeout, so the next poll counts
+    // from the last real one after a return.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    };
+    const schedule = (delay: number) => {
+      stop();
+      timer = setTimeout(() => {
+        timer = null;
+        if (!isPageVisible()) return;
+        refresh();
+        schedule(POLL_INTERVAL_MS);
+      }, delay);
+    };
+    const onVisibilityChange = () => {
+      if (!isPageVisible()) {
+        stop();
+        return;
+      }
+      const elapsed = Date.now() - lastPollAtRef.current;
+      if (pendingFollowRefreshRef.current || elapsed >= POLL_INTERVAL_MS) {
+        refresh();
+        schedule(POLL_INTERVAL_MS);
+      } else if (timer === null) {
+        // A quick switch: keep the existing schedule.
+        schedule(POLL_INTERVAL_MS - elapsed);
+      }
+    };
+    if (isPageVisible()) {
+      refresh();
+      schedule(POLL_INTERVAL_MS);
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [isAuthenticated, refresh]);
 
   // A follow or unfollow (or a restore) changes what's news: refresh soon,
@@ -71,7 +118,11 @@ function useNotificationsState() {
     if (followChanges === seenFollowChanges.current) return;
     seenFollowChanges.current = followChanges;
     if (!isAuthenticated) return;
-    const timer = setTimeout(refresh, FOLLOW_REFRESH_DEBOUNCE_MS);
+    const timer = setTimeout(() => {
+      // Hidden: the return to the tab sends it, as one request.
+      if (isPageVisible()) refresh();
+      else pendingFollowRefreshRef.current = true;
+    }, FOLLOW_REFRESH_DEBOUNCE_MS);
     // A newer change restarts the wait; sign-out or unmount drops it.
     return () => clearTimeout(timer);
   }, [followChanges, isAuthenticated, refresh]);
@@ -91,12 +142,20 @@ function useNotificationsState() {
     }
   }, []);
 
-  return useMemo(() => ({ items, unreadCount, hasError, markSeen }), [items, unreadCount, hasError, markSeen]);
+  // Polls now (a mute or unmute changed what's news); only the latest answer applies.
+  const refreshNow = useCallback(() => {
+    if (isAuthenticated) void refresh();
+  }, [isAuthenticated, refresh]);
+
+  return useMemo(
+    () => ({ items, unreadCount, hasError, markSeen, refresh: refreshNow }),
+    [items, unreadCount, hasError, markSeen, refreshNow],
+  );
 }
 
 type NotificationsContextType = ReturnType<typeof useNotificationsState>;
 
-const NotificationsContext = createContext<NotificationsContextType | null>(null);
+export const NotificationsContext = createContext<NotificationsContextType | null>(null);
 
 /**
  * Single poller for the whole app. The bell is mounted in both Sidebar and

@@ -13,11 +13,12 @@ jest.mock("../../hooks/useFollowedPeople", () => ({ useFollowedPeople: jest.fn()
 // Only the effect is under test; the cards themselves need app-wide providers.
 jest.mock("../../components/PersonCard", () => () => null);
 jest.mock("../RecommendationsPage", () => ({ SectionRow: () => null }));
+jest.mock("../../components/MutedTitlesSection", () => ({ MutedTitlesSection: () => null }));
 
 const mockRecs = fetchFollowedPeopleRecommendations as jest.Mock;
 const mockFollowed = useFollowedPeople as jest.Mock;
 
-const person = (personId: number): FollowedPersonEntry => ({ id: personId, personId, name: `P${personId}`, profilePath: null, followedAt: "2026-10-01T10:00:00Z" });
+const person = (personId: number): FollowedPersonEntry => ({ id: personId, personId, name: `P${personId}`, profilePath: null, followedAt: "2026-10-01T10:00:00Z", scope: "all" });
 const followedState = (followed: FollowedPersonEntry[]) => ({ followed, loading: false, error: false, retry: jest.fn() });
 
 beforeAll(() => {

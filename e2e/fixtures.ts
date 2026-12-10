@@ -75,6 +75,8 @@ export async function mockAppApi(page: Page) {
     route.fulfill({ json: { items: [], unreadCount: 0 } })
   );
   await page.route("**/api/notifications/mark-seen/**", (route) => route.fulfill({ status: 204, body: "" }));
+  // Read only where shown (the Following page's hidden titles); empty by default.
+  await page.route("**/api/notifications/muted/**", (route) => route.fulfill({ json: paginated([]) }));
 }
 
 /** The stored-copy refresh a detail page sends when it opens a library title

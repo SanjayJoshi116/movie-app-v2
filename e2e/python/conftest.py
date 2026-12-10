@@ -337,6 +337,8 @@ def mock_base_django_routes(page: Page) -> None:
     # render it globally); the bell marks items seen when it closes.
     page.route("**/api/notifications/new-releases/**", lambda r: fulfill_json(r, {"items": [], "unreadCount": 0}))
     page.route("**/api/notifications/mark-seen/**", lambda r: r.fulfill(status=204, body=""))
+    # Read only where shown (the Following page's hidden titles); empty by default.
+    page.route("**/api/notifications/muted/**", lambda r: fulfill_json(r, paginated([])))
 
 
 def mock_tmdb_movies(page: Page, response=None) -> None:

@@ -12,7 +12,7 @@ jest.mock("../../api/tmdb", () => ({
   fetchPersonImages: jest.fn(),
 }));
 jest.mock("../../hooks/useFollowedPeople", () => ({
-  useFollowedPeople: () => ({ isFollowing: () => false, follow: jest.fn(), unfollow: jest.fn(), error: null, loading: false }),
+  useFollowedPeople: () => ({ followed: [], isFollowing: () => false, follow: jest.fn(), unfollow: jest.fn(), error: null, loading: false }),
 }));
 jest.mock("../../hooks/useToast", () => {
   const toast = { showSuccess: jest.fn(), showError: jest.fn() };

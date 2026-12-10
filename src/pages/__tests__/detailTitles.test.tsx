@@ -21,7 +21,7 @@ jest.mock("../../api/tmdb", () => ({
 jest.mock("../../components/MovieDetails", () => ({ __esModule: true, default: () => <div>movie body</div> }));
 jest.mock("../../components/TVShowDetails", () => ({ __esModule: true, default: () => <div>tv body</div> }));
 jest.mock("../../hooks/useFollowedPeople", () => ({
-  useFollowedPeople: () => ({ isFollowing: () => false, follow: jest.fn(), unfollow: jest.fn(), error: null, loading: false }),
+  useFollowedPeople: () => ({ followed: [], isFollowing: () => false, follow: jest.fn(), unfollow: jest.fn(), error: null, loading: false }),
 }));
 jest.mock("../../hooks/useToast", () => {
   const toast = { showSuccess: jest.fn(), showError: jest.fn() };

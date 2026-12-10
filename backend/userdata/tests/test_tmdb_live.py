@@ -30,7 +30,7 @@ import requests
 from django.conf import settings
 from django.test import Client
 
-from userdata import genre_families, metadata_backfill, social_views, tmdb_client, tmdb_proxy_views
+from userdata import genre_families, metadata_backfill, show_news, social_views, tmdb_client, tmdb_proxy_views
 from userdata.models import WatchedEntry
 
 REPO = Path(__file__).resolve().parents[3]
@@ -63,6 +63,7 @@ TV_ID = 1396  # Breaking Bad: has season 0 (specials)
 COLLECTION_MOVIE_ID = 155  # The Dark Knight: in a collection
 ACTOR_ID = 287  # Brad Pitt: acting credits
 DIRECTOR_ID = 525  # Christopher Nolan: crew-heavy (backlog 36 adds a crew check)
+CREATOR_ID = 66633  # Vince Gilligan: created TV_ID (follow-role-scopes)
 QUERY = "batman"
 
 
@@ -468,10 +469,13 @@ class TestLiveFrontendShapes:
         assert_items("TV detail", f"{path} aggregate_credits.cast", aggregate["cast"], AGGREGATE_CAST)
         assert_trimmed("TV detail", path, data, aggregate)
         assert aggregate["crew"] == [], f"TV detail {path}: trimmed aggregate_credits still has crew"
-        # watchRuntime.ts prefillRuntime: episode length, else the last episode's
+        # watchRuntime.ts prefillRuntime: episode length, else the last episode's;
+        # finishShow.ts isFinalEpisode: its season/episode numbers and the status
         if data.get("last_episode_to_air"):
             assert_shape("TV detail", f"{path} last_episode_to_air", data["last_episode_to_air"],
-                         {"runtime": (int, OPT)})
+                         {"runtime": (int, OPT), "season_number": (int, REQ), "episode_number": (int, REQ)})
+        known = {"Returning Series", "Planned", "In Production", "Ended", "Canceled", "Pilot"}
+        assert data["status"] in known, f"TV detail {path}: unknown status {data['status']!r}"
 
     def test_episode_guide(self):
         # EpisodeGuide.tsx fetchTVSeason: a regular season and the specials
@@ -666,6 +670,42 @@ class TestLiveQuerySanity:
         assert not leaked, f"{feature}: talk/news appearances kept: {leaked}"
         recent = social_views.new_work(credits, date.today())
         assert recent, f"{feature}: no title in the last {social_views.NEW_WORK_DAYS} days or ahead"
+
+    def test_show_news_facts(self):
+        # show-news-bell: show_news._fetch_show reads last/next episode (season,
+        # episode, air date) from /tv/{id}; the Episode Guide's season pick reads
+        # seasons[].episode_count.
+        feature = "Show news"
+        ended = backend_call(feature, show_news._fetch_show, TV_ID)
+        assert ended["name"] and ended["last"] is not None, f"{feature}: tv/{TV_ID} lost its last episode"
+        raw = backend_call(feature, tmdb_client._get, f"/tv/{TV_ID}")
+        assert_items(feature, f"tv/{TV_ID} seasons", raw.get("seasons"), {
+            "season_number": (int, REQ), "episode_count": (int, REQ),
+        })
+        on_air = backend_call(feature, tmdb_client._get, "/tv/on_the_air", {"page": 1})
+        ids = [r["id"] for r in tmdb_client.result_list(on_air, "results")[:8]]
+        upcoming = [backend_call(feature, show_news._fetch_show, sid)["next"] for sid in ids]
+        assert any(upcoming), f"{feature}: no on-the-air show had a usable next_episode_to_air"
+
+    def test_person_credit_roles(self):
+        # follow-role-scopes: cast entries carry `character`, crew entries
+        # `department` and `job`, and a show's creator counts as directing_writing.
+        feature = "Follows roles"
+        raw = backend_call(feature, tmdb_client._get, f"/person/{ACTOR_ID}/combined_credits")
+        assert any(isinstance(c.get("character"), str) and c["character"] for c in raw.get("cast", [])), \
+            f"{feature}: no cast entry has a character"
+        crew_raw = backend_call(feature, tmdb_client._get, f"/person/{DIRECTOR_ID}/combined_credits").get("crew", [])
+        assert any(isinstance(c.get("job"), str) and isinstance(c.get("department"), str) for c in crew_raw), \
+            f"{feature}: no crew entry has a job and department"
+        actor = backend_call(feature, social_views._fetch_person_credits, ACTOR_ID)
+        assert any(c["acting"] and c["character"] for c in actor), f"{feature}: no cleaned credit kept a character"
+        director = backend_call(feature, social_views._fetch_person_credits, DIRECTOR_ID)
+        assert social_views.credits_in_scope(director, "directing_writing"), f"{feature}: no directing credit"
+        creator = backend_call(feature, social_views._fetch_person_credits, CREATOR_ID)
+        show = next((c for c in creator if (c["id"], c["media_type"]) == (TV_ID, "tv")), None)
+        assert show is not None, f"{feature}: creator's show {TV_ID} missing"
+        assert social_views.credits_in_scope([show], "directing_writing"), \
+            f"{feature}: creator's show not counted as directing_writing, jobs {show['jobs']}"
 
 
 def _tmdb_error(fn, *args):

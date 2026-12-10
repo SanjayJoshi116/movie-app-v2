@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from userdata.models import (
-    AbandonedEntry, EpisodeProgress, FollowedPerson, RatingEntry, UserList, WatchedEntry, WatchlistEntry,
+    AbandonedEntry, EpisodeProgress, FollowedPerson, MutedTitle, RatingEntry, UserList, WatchedEntry, WatchlistEntry,
 )
 
 USERDATA = Path(__file__).resolve().parents[1]
@@ -21,6 +21,7 @@ LIST_QUERIES = [
     (EpisodeProgress, "social_views.py", ["-updated_at", "-id"]),
     (UserList, "lists_views.py", ["-created_at", "-id"]),
     (AbandonedEntry, "abandoned_views.py", ["-abandoned_at", "-id"]),
+    (MutedTitle, "notifications_views.py", ["-muted_at", "-id"]),
 ]
 
 

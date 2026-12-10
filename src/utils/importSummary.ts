@@ -10,6 +10,7 @@ const FULL = {
   followed: "follow limit reached",
   episode_progress: "episode progress is full",
   abandoned: "Didn't finish shelf is full",
+  muted: "hidden-titles limit reached",
 } as const;
 
 /** A collection with a library limit (`library_limits.LIMITS` on the server). */

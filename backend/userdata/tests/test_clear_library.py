@@ -13,6 +13,7 @@ from userdata.models import (
     EpisodeProgress,
     FollowedPerson,
     LoginFailure,
+    MutedTitle,
     RatingEntry,
     TMDBProfile,
     UserList,
@@ -25,6 +26,7 @@ PASSWORD = "Xk9#mQ2vTz8p"
 URL = "/api/auth/clear-library/"
 CLEARED = (
     WatchedEntry, WatchlistEntry, RatingEntry, UserListItem, UserList, FollowedPerson, EpisodeProgress, AbandonedEntry,
+    MutedTitle,
 )
 
 
@@ -50,6 +52,9 @@ def _fill(user, n=2):
     AbandonedEntry.objects.bulk_create(
         [AbandonedEntry(user=user, media_id=100 + i, media_type="movie", title="a") for i in range(1, n + 1)]
     )
+    MutedTitle.objects.bulk_create(
+        [MutedTitle(user=user, media_id=200 + i, media_type="movie", title="m") for i in range(1, n + 1)]
+    )
 
 
 def _owned(user):
@@ -62,11 +67,12 @@ def _owned(user):
         "followed": FollowedPerson.objects.filter(user=user).count(),
         "episodeProgress": EpisodeProgress.objects.filter(user=user).count(),
         "didntFinish": AbandonedEntry.objects.filter(user=user).count(),
+        "muted": MutedTitle.objects.filter(user=user).count(),
     }
 
 
 ZERO = dict.fromkeys(
-    ("watched", "watchlist", "ratings", "lists", "listItems", "followed", "episodeProgress", "didntFinish"), 0,
+    ("watched", "watchlist", "ratings", "lists", "listItems", "followed", "episodeProgress", "didntFinish", "muted"), 0,
 )
 
 
@@ -91,7 +97,7 @@ class ClearLibraryTests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data, {
             "watched": 2, "watchlist": 2, "ratings": 2, "lists": 2,
-            "listItems": 6, "followed": 2, "episodeProgress": 2, "didntFinish": 2,
+            "listItems": 6, "followed": 2, "episodeProgress": 2, "didntFinish": 2, "muted": 2,
         })
         self.assertEqual(_owned(self.user), ZERO)
         refresh.assert_called_once_with(self.user.id)

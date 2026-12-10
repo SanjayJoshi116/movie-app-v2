@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { App } from "antd";
+import { createElement, useMemo } from "react";
+import { App, Button } from "antd";
 
 export function useToast() {
   const { message } = App.useApp();
@@ -11,5 +11,14 @@ export function useToast() {
     showSuccess: (msg: string) => message.success({ content: msg, key: msg, duration: 2 }),
     showError: (msg: string) => message.error({ content: msg, key: msg, duration: 3 }),
     showInfo: (msg: string) => message.info({ content: msg, key: msg, duration: 2 }),
+    /** A success message with an Undo button, shown long enough to reach it. */
+    showUndo: (msg: string, onUndo: () => void) => message.success({
+      key: msg,
+      duration: 6,
+      content: createElement("span", null, msg, " ", createElement(Button, {
+        type: "link", size: "small", style: { padding: 0 },
+        onClick: () => { message.destroy(msg); onUndo(); },
+      }, "Undo")),
+    }),
   }), [message]);
 }

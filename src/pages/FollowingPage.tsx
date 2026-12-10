@@ -9,6 +9,7 @@ import PersonCard from "../components/PersonCard";
 import FilterBar from "../components/FilterBar";
 import { useLibraryFilters } from "../hooks/useLibraryFilters";
 import { SectionRow } from "./RecommendationsPage";
+import { MutedTitlesSection } from "../components/MutedTitlesSection";
 import { pageVariants, RATING_GOLD } from "../constants/ui";
 import { LoadError } from "../components/LoadError";
 import { personLabel } from "../utils/personLabel";
@@ -117,6 +118,7 @@ function FollowingPage() {
                   <PersonCard
                     person={{ id: person.personId, name: person.name, profile_path: person.profilePath }}
                     onClick={() => navigate(`/person/${person.personId}`)}
+                    showScope
                   />
                 </Col>
               ))}
@@ -129,7 +131,7 @@ function FollowingPage() {
                 Recommended From People You Follow
               </Title>
               {recSections.map((section) => (
-                <SectionRow key={section.key} section={section} navigate={navigate} from="/following" />
+                <SectionRow key={section.key} section={section} navigate={navigate} from="/following" mutable />
               ))}
             </>
           )}
@@ -143,6 +145,8 @@ function FollowingPage() {
           )}
         </>
       )}
+      {/* Shown with no follows too: mutes outlive the follows they came from. */}
+      <MutedTitlesSection />
     </motion.div>
   );
 }

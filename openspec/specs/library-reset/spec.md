@@ -84,3 +84,10 @@ Clearing the whole library SHALL remove every shelf title in the same transactio
 #### Scenario: Clear with a shelf
 - **WHEN** the user clears the library while 3 titles are on the shelf
 - **THEN** the shelf is empty and its page shows the empty state without a reload
+
+### Requirement: Clearing the library clears muted titles
+Clearing the whole library SHALL remove every muted title in the same transaction as the other collections and report how many were removed. The Danger Zone's description SHALL name muted titles, and the app SHALL show the emptied muted list at once.
+
+#### Scenario: Clear with mutes
+- **WHEN** the user clears the library while 4 titles are muted
+- **THEN** no titles are muted afterwards and the summary counts 4 muted titles removed

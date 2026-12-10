@@ -5,9 +5,9 @@ from django.core.cache import caches
 
 
 def _clear():
-    from userdata import social_views, tmdb_client, tmdb_proxy_views
+    from userdata import show_news, social_views, tmdb_client, tmdb_proxy_views
 
-    for alias in ("tmdb", "person_credits"):
+    for alias in ("tmdb", "person_credits", "show_status"):
         caches[alias].clear()
     # Genre names cached in process memory (Stats and recommendations).
     tmdb_client.clear_genre_cache()
@@ -16,10 +16,11 @@ def _clear():
     # Followed-people fetches still running from a test that gave up on them:
     # waited out, so none lands in the next test's late results.
     deadline = time.monotonic() + 10
-    while social_views._late_pending and time.monotonic() < deadline:
+    while (social_views._late_pending or show_news._late_pending) and time.monotonic() < deadline:
         time.sleep(0.01)
-    # Followed-people credits that arrived after their test's request gave up.
+    # Followed-people credits and show facts that arrived after their test's request gave up.
     social_views._take_late_results()
+    show_news._take_late_results()
 
 
 @pytest.fixture(autouse=True)

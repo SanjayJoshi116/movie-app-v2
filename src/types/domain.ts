@@ -205,3 +205,30 @@ export interface SessionDTO {
   lastActiveAt: string | null;
   current: boolean;
 }
+
+/** One title from followed people in the calendar's window (GET /api/followed-people/upcoming/). */
+export interface FollowedUpcomingItemDTO {
+  id: number;
+  type: MediaType;
+  title: string;
+  posterPath: string | null;
+  voteAverage: number;
+  releaseDate: string;
+  /** Display names of the followed people it comes from. */
+  people: string[];
+}
+
+export interface FollowedUpcomingDTO {
+  items: FollowedUpcomingItemDTO[];
+  /** Followed people with no saved credits yet (the notifications poll fills them). */
+  uncachedPeople: number;
+}
+
+/** A title kept out of the bell and "New from" sections (GET /api/notifications/muted/). */
+export interface MutedTitleDTO {
+  id: number;
+  mediaId: number;
+  mediaType: MediaType;
+  title: string;
+  mutedAt: string;
+}

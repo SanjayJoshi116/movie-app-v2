@@ -2,13 +2,24 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Dropdown, Typography, Empty, Tooltip } from "antd";
 import type { DropdownProps } from "antd";
-import { BellOutlined } from "@ant-design/icons";
+import { BellOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { useNotifications } from "../hooks/useNotifications";
+import { useMuteActions } from "../context/MutedTitlesContext";
+import { useMuteTitle } from "../hooks/useMuteTitle";
+import { mediaLabel } from "../utils/mediaLabel";
+import type { NewReleaseNotification } from "../api/userApi";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import CardLink from "./CardLink";
 import { POSTER_THUMB_URL } from "../constants/ui";
 import { formatDateDMY } from "../utils/formatDate";
 import { FONT_SIZE } from "../constants/typography";
+
+/** The item's second line. Show news names episodes by number only, never by title. */
+function itemLine(item: NewReleaseNotification): string {
+  if (item.kind === "episode") return `S${item.season}E${item.episode} is out · ${formatDateDMY(item.releaseDate)}`;
+  if (item.kind === "season") return `Season ${item.season} starts ${formatDateDMY(item.releaseDate)}`;
+  return `New from ${item.personName}${item.role ? ` · ${item.role}` : ""} · ${formatDateDMY(item.releaseDate)}`;
+}
 
 const THUMB_STYLE = { width: 32, height: 48, aspectRatio: "2 / 3", borderRadius: 4, flexShrink: 0, objectFit: "cover" as const };
 
@@ -25,14 +36,22 @@ interface Props {
 
 function NotificationBell({ buttonClassName, placement = "topLeft", autoAdjustOverflow = true }: Props) {
   const navigate = useNavigate();
-  const { items, unreadCount, hasError, markSeen } = useNotifications();
+  const { items: polled, unreadCount, hasError, markSeen } = useNotifications();
+  const { isMuted } = useMuteActions();
+  const { muteTitle } = useMuteTitle();
+  // A title muted since the last poll leaves at once (its news too); the
+  // refresh the mute starts then drops it on the server's side.
+  const items = polled.filter((i) => !isMuted(i.id, i.type));
   const [open, setOpen] = useState(false);
   // Keys of items that were unread when the dropdown opened. Rendering bold
   // from this snapshot (and marking seen only on close) means the user actually
   // sees which items are new before the server forgets.
   const [unreadSnapshot, setUnreadSnapshot] = useState<Set<string>>(new Set());
 
-  const itemKey = (item: (typeof items)[number]) => `${item.type}-${item.id}`;
+  // A show can have a release item and news items at once: the kind and
+  // numbers keep their keys apart, as the server's seen keys do.
+  const itemKey = (item: (typeof items)[number]) =>
+    `${item.kind}-${item.type}-${item.id}-${item.season ?? ""}-${item.episode ?? ""}`;
 
   const setOpenState = (visible: boolean) => {
     setOpen(visible);
@@ -44,7 +63,10 @@ function NotificationBell({ buttonClassName, placement = "topLeft", autoAdjustOv
     }
   };
 
-  const itemPath = (item: (typeof items)[number]) => (item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`);
+  const itemPath = (item: (typeof items)[number]) =>
+    item.type === "movie" ? `/movie/${item.id}`
+      // Show news opens the show on that season (the Episode Guide reads ?season).
+      : item.kind !== "release" ? `/tv/${item.id}?season=${item.season}` : `/tv/${item.id}`;
 
   const openItem = (item: (typeof items)[number]) => {
     setOpenState(false);
@@ -65,7 +87,7 @@ function NotificationBell({ buttonClassName, placement = "topLeft", autoAdjustOv
           style={{ width: "min(320px, calc(100vw - 32px))", maxHeight: 420, overflowY: "auto", padding: 8, borderRadius: 8 }}
         >
           <Typography.Text strong style={{ display: "block", padding: "4px 8px 8px" }}>
-            New releases from people you follow
+            New releases and show news
           </Typography.Text>
           {items.length === 0 ? (
             <Empty
@@ -82,8 +104,10 @@ function NotificationBell({ buttonClassName, placement = "topLeft", autoAdjustOv
             />
           ) : (
             items.map((item) => (
-              // A real link: Ctrl/middle-click opens the title in a new tab.
-              <CardLink key={itemKey(item)} to={itemPath(item)} onNavigate={() => openItem(item)}>
+              // A real link: Ctrl/middle-click opens the title in a new tab. The
+              // mute button sits beside it, since a button can't nest in a link.
+              <div key={itemKey(item)} style={{ display: "flex", alignItems: "center" }}>
+              <CardLink to={itemPath(item)} onNavigate={() => openItem(item)} style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", gap: 10, padding: 8, borderRadius: 6, alignItems: "center" }}>
                   {item.posterPath ? (
                     <img src={`${POSTER_THUMB_URL}${item.posterPath}`} alt="" style={THUMB_STYLE} />
@@ -95,11 +119,21 @@ function NotificationBell({ buttonClassName, placement = "topLeft", autoAdjustOv
                       {item.title}
                     </Typography.Text>
                     <Typography.Text type="secondary" style={{ fontSize: FONT_SIZE.caption, display: "block" }}>
-                      New from {item.personName} · {formatDateDMY(item.releaseDate)}
+                      {itemLine(item)}
                     </Typography.Text>
                   </div>
                 </div>
               </CardLink>
+              <Tooltip title="Not interested">
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<EyeInvisibleOutlined />}
+                  aria-label={`Not interested: ${mediaLabel(item.title, item.id)}`}
+                  onClick={() => { void muteTitle(item.id, item.type, item.title); }}
+                />
+              </Tooltip>
+              </div>
             ))
           )}
         </div>

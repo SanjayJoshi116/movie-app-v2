@@ -13,6 +13,8 @@ import {
   fetchPersonImages,
 } from "../api/tmdb";
 import { useFollowedPeople } from "../hooks/useFollowedPeople";
+import { FollowScopeSelect } from "../components/FollowScopeSelect";
+import { personLabel } from "../utils/personLabel";
 import { useToast } from "../hooks/useToast";
 import { MediaCardGrid } from "../components/MediaCardGrid";
 import { PosterPlaceholder } from "../components/PosterPlaceholder";
@@ -299,6 +301,7 @@ function PersonPage() {
               >
                 {followStatusLoading ? "" : isFollowing(person.id) ? "Unfollow" : "Follow"}
               </Button>
+              <FollowScopeSelect personId={person.id} label={personLabel(person.name, person.id)} />
             </div>
 
             <Descriptions column={{ xs: 1, sm: 2 }} size="small" bordered style={{ marginBottom: 16 }}>

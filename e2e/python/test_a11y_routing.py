@@ -58,7 +58,7 @@ class TestKeyboardCardLinks:
             if route.request.method == "POST":
                 posted.append(route.request.post_data_json)
                 fulfill_json(route, {"personId": 287, "name": "Brad Pitt", "profilePath": None,
-                                     "followedAt": "2026-01-01T00:00:00Z"}, status=201)
+                                     "followedAt": "2026-01-01T00:00:00Z", "scope": "all"}, status=201)
             else:
                 fulfill_json(route, paginated([]))
 

@@ -8,7 +8,9 @@ from rest_framework_simplejwt.views import TokenBlacklistView
 from .auth_views import SafeTokenRefreshView, TokenSessionThrottle
 from .recommendations import personalized_recommendations, recommendations_for_you
 from .tmdb_proxy_views import tmdb_proxy
-from .notifications_views import new_release_notifications, mark_notifications_seen
+from .notifications_views import (
+    mark_notifications_seen, muted_bulk, muted_detail, muted_list, new_release_notifications,
+)
 from .health_views import health
 
 urlpatterns = [
@@ -90,12 +92,16 @@ urlpatterns = [
     # Followed People
     path("followed-people/", social_views.followed_people_list),
     path("followed-people/bulk/", social_views.followed_people_bulk),
+    path("followed-people/upcoming/", social_views.followed_people_upcoming),
     path("followed-people/<int:person_id>/", social_views.followed_people_detail),
     path("recommendations/followed-people/", social_views.followed_people_recommendations),
 
     # Notifications
     path("notifications/new-releases/", new_release_notifications),
     path("notifications/mark-seen/", mark_notifications_seen),
+    path("notifications/muted/", muted_list),
+    path("notifications/muted/bulk/", muted_bulk),
+    path("notifications/muted/<str:media_type>/<int:media_id>/", muted_detail),
 
     # TMDB OAuth
     path("tmdb-auth/request-token/", tmdb_views.tmdb_request_token),

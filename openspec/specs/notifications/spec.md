@@ -153,10 +153,10 @@ A notifications poll SHALL read, for each followed person, only the credits that
 - **THEN** the title appears as a new release
 
 ### Requirement: A person's work behind the camera counts
-A followed person's new releases SHALL include titles they worked on in any crew job (directing, writing, producing, composing and every other job), not only titles they acted in. A title SHALL appear once however many jobs the person had on it. Appearances as themselves on talk shows and news programmes SHALL NOT count as releases.
+For a follow whose scope is `all`, a followed person's new releases SHALL include titles they worked on in any crew job (directing, writing, producing, composing and every other job), not only titles they acted in. For other scopes, the follow's scope decides which credits count. A title SHALL appear once however many jobs the person had on it. Appearances as themselves on talk shows and news programmes SHALL NOT count as releases.
 
 #### Scenario: Follow a director
-- **WHEN** a user follows a director who directed a film released in the last 30 days and has no acting credit on it
+- **WHEN** a user follows a director with scope `all` who directed a film released in the last 30 days and has no acting credit on it
 - **THEN** that film appears in the user's notifications
 
 #### Scenario: Several jobs on one title
@@ -222,3 +222,89 @@ When the credit cache reaches its size limit, a person's new-work list and recen
 #### Scenario: Credit cache over its limit
 - **WHEN** the credit cache passes its size limit and culls entries
 - **THEN** every person left in the cache has both entries, and every person removed has neither
+
+### Requirement: Hidden tabs don't poll for notifications
+An authenticated tab SHALL poll for notifications on its interval only while the page is visible. While the page is hidden, no interval poll and no follow-change refresh SHALL be sent. When the page becomes visible again after missing at least one poll or refresh, it SHALL poll once immediately and then resume the interval from that poll. A tab that is visible when it signs in SHALL poll at once as before. Signing out while hidden SHALL clear the bell as before.
+
+#### Scenario: Tab in the background
+- **WHEN** a signed-in tab stays hidden for 10 minutes
+- **THEN** it sends no notifications request during that time
+
+#### Scenario: Back to the tab
+- **WHEN** a tab that was hidden past its poll time becomes visible
+- **THEN** it sends one notifications request right away and the next one 3 minutes later
+
+#### Scenario: Quick tab switch
+- **WHEN** a tab is hidden and shown again before its next poll falls due and no follow changed meanwhile
+- **THEN** it sends no extra request and keeps its existing schedule
+
+#### Scenario: Follow changed while hidden
+- **WHEN** the user follows someone in a tab that then becomes hidden before the follow-change refresh runs
+- **THEN** the refresh is sent when the tab becomes visible again, as one request
+
+### Requirement: Notification items say the person's role
+Each notification item and each "New from" item SHALL carry the person's role on that title, limited to the roles the follow's scope counts: "as <character>" for acting (or "Acting" when the character is unknown), the crew job name for crew work, several roles joined with commas, at most two named and the rest left out. The bell SHALL show it next to the person's name. A role text SHALL be stored and shown as plain text.
+
+#### Scenario: Director
+- **WHEN** a followed person directed a film in the notification window
+- **THEN** its item reads "New from <name> · Director"
+
+#### Scenario: Actor with a character
+- **WHEN** a followed actor plays "Tyler Durden" in a new film
+- **THEN** the item's role reads "as Tyler Durden"
+
+#### Scenario: Several jobs
+- **WHEN** the person wrote, directed and produced the title under scope `all`
+- **THEN** the role names two of those jobs, not all three
+
+### Requirement: The bell tells about new episodes of tracked shows
+For each show the user has episode progress on and has not marked watched, the notifications SHALL include a new-episode item when the show's latest aired episode comes after the user's progress (by season, then episode) and aired within the last 30 days of the device's today. The item SHALL name the show and the episode by season and episode number only, never the episode's title or overview, SHALL be dated the episode's air date, and SHALL link to the show's page opened on that episode's season. Only the latest aired episode SHALL be reported per show. A show the user is level with or ahead of SHALL produce no item.
+
+#### Scenario: New episode out
+- **WHEN** a user at S03E03 of a show whose latest aired episode is S03E04, aired 2 days ago
+- **THEN** the bell shows "<Show>: S3E4 is out", linking to the show page on season 3
+
+#### Scenario: Caught up
+- **WHEN** the user's progress is S03E04 and that is the latest aired episode
+- **THEN** no new-episode item is shown for that show
+
+#### Scenario: Long behind, nothing recent
+- **WHEN** the user is at S01E05 and the show's latest episode aired 200 days ago
+- **THEN** no new-episode item is shown
+
+#### Scenario: Watched show
+- **WHEN** the show is in the Watched history
+- **THEN** no show item is shown for it
+
+### Requirement: The bell tells when a tracked show's next season is dated
+For each tracked, unwatched show whose next scheduled episode is the first episode of a season and is dated on or after the device's today, the notifications SHALL include a season item naming the show, the season number and the start date. It SHALL link to the show's page opened on that season. It SHALL disappear once that date has passed.
+
+#### Scenario: Season announced
+- **WHEN** TMDB lists S04E01 of a tracked show for a date next month
+- **THEN** the bell shows "<Show>: Season 4 starts <date>"
+
+#### Scenario: Mid-season next episode
+- **WHEN** the next scheduled episode is S03E05
+- **THEN** no season item is shown
+
+### Requirement: Show news has its own unread state
+Each show item SHALL be unread until the next mark-seen after it first appears, like a release item. A newer episode of the same show SHALL be a new unread item. Marking seen SHALL record show items from saved show facts only, without calling TMDB.
+
+#### Scenario: Next week's episode
+- **WHEN** the user marked "S3E4 is out" seen and S3E5 airs
+- **THEN** "S3E5 is out" appears as unread
+
+### Requirement: Show facts are fetched within the poll's existing budget
+Show facts SHALL be fetched during the notifications poll, at most 20 uncached shows per poll, among the 500 most recently updated tracked shows, and SHALL share the poll's single time budget with person credit fetches, so the poll's total time bound does not grow. Fetched facts SHALL be saved for every user for a fixed time; a failed fetch SHALL NOT be saved (the next poll retries) and a show TMDB doesn't know SHALL be saved as having no news. A poll cut short by its budget SHALL keep what it fetched.
+
+#### Scenario: Many tracked shows, cold cache
+- **WHEN** a user tracks 60 shows with nothing saved
+- **THEN** one poll fetches at most 20 of them and still responds within the notifications budget
+
+#### Scenario: Shared facts
+- **WHEN** two users track the same show and one user's poll saved its facts
+- **THEN** the other user's poll uses them without calling TMDB
+
+#### Scenario: TMDB fails
+- **WHEN** the show-details call fails
+- **THEN** nothing is saved for that show and the next poll tries again

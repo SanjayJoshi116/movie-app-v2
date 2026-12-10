@@ -1,6 +1,8 @@
+import time
 from datetime import timedelta
 
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
@@ -8,9 +10,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
-from .models import FollowedPerson, NotificationCheckpoint
+from . import library_limits
+from .bulk_import import bulk_import, timestamp_or_now
+from .models import MEDIA_TYPES, EpisodeProgress, FollowedPerson, MutedTitle, NotificationCheckpoint, WatchedEntry
+from .pagination import DefaultPagination
+from .serializers import BulkMutedTitleSerializer, MutedTitleSerializer
+from .show_news import SHOW_NEWS_MAX_SHOWS, cached_shows, fetch_shows
 from .social_views import (
-    _fetch_followed_people_credits, cached_recent_credits, credit_date, credit_item, watched_keys,
+    _fetch_followed_people_credits, cached_recent_credits, credit_date, credit_ids, credit_item, credits_in_scope,
+    muted_keys, parse_day, person_name, watched_keys,
 )
 from .timezones import local_today, request_tz
 
@@ -19,8 +27,9 @@ MAX_ITEMS = 30
 # One poll fetches at most this many uncached people, so a huge cold follow
 # list is covered over ceil(n / 40) polls instead of in one request.
 NOTIFICATIONS_MAX_FETCH = 40
-# Wall-clock cap on one poll's TMDB fetches. Must stay well under gunicorn's
-# --timeout (docker-entrypoint.sh); test_notifications pins the margin.
+# Wall-clock cap on one poll's TMDB fetches, person credits then show news
+# sharing one deadline. Must stay well under gunicorn's --timeout
+# (docker-entrypoint.sh); test_notifications pins the margin.
 NOTIFICATIONS_BUDGET_SECONDS = 15
 # Notifications remembered by mark-seen (a 30-day window holds far fewer).
 MAX_SEEN_ITEMS = 500
@@ -38,13 +47,14 @@ def _seen_keys(seen_items):
 def _window_items(results, today, watched, limit=MAX_ITEMS):
     """[(item, key)] for the credits dated in the notification window, newest
     first, one per (id, media_type), watched titles left out, at most `limit`
-    (None: all). Shared by the poll and mark-seen, so what mark-seen records is
-    what a poll shows."""
+    (None: all). Each follow counts only the credits its scope covers; a title
+    out of one follow's scope can still come from another's. Shared by the poll
+    and mark-seen, so what mark-seen records is what a poll shows."""
     cutoff = today - timedelta(days=NEW_RELEASE_WINDOW_DAYS)
     items = []
     seen_ids = set()
     for fp, cast in results:
-        for c in cast:
+        for c in credits_in_scope(cast, fp.scope):
             release_date = credit_date(c)
             if release_date is None or release_date > today or release_date < cutoff:
                 continue
@@ -53,11 +63,66 @@ def _window_items(results, today, watched, limit=MAX_ITEMS):
                 continue
             seen_ids.add(key)
             items.append(({
-                **credit_item(c),
+                "kind": "release",
+                **credit_item(c, fp.scope),
                 "releaseDate": release_date.isoformat(),
                 # No person id in the item for the client to fall back on.
-                "personName": fp.name.strip() or f"Person {fp.person_id}",
+                "personName": person_name(fp),
             }, key))
+    items.sort(key=lambda pair: pair[0]["releaseDate"], reverse=True)
+    return items if limit is None else items[:limit]
+
+
+def _tracked_shows(user):
+    """The user's EpisodeProgress rows for show news: the SHOW_NEWS_MAX_SHOWS
+    most recently updated, watched shows left out (one query on those ids)."""
+    rows = list(EpisodeProgress.objects.filter(user=user).order_by("-updated_at", "-id")[:SHOW_NEWS_MAX_SHOWS])
+    if not rows:
+        return []
+    watched = set(WatchedEntry.objects.filter(
+        user=user, media_type="tv", media_id__in=[r.show_id for r in rows],
+    ).values_list("media_id", flat=True))
+    return [r for r in rows if r.show_id not in watched]
+
+
+def _show_items(rows, facts, today):
+    """[(item, key)] of show news: a new-episode item when the latest aired
+    episode is past the user's progress and aired in the window, a season item
+    when the next episode is a season's first, dated today or later. Episodes
+    are named by number only (spoilers). Keys carry a string second slot, so
+    they never collide with a release's (id, "tv")."""
+    cutoff = today - timedelta(days=NEW_RELEASE_WINDOW_DAYS)
+    items = []
+    for row in rows:
+        f = facts.get(row.show_id)
+        if not f:
+            continue
+        base = {"id": row.show_id, "type": "tv", "title": f["name"], "posterPath": f["poster_path"],
+                "personName": "", "role": ""}
+        last, upcoming = f.get("last"), f.get("next")
+        if last and (last[0], last[1]) > (row.season_number, row.episode_number):
+            aired = parse_day(last[2])
+            if aired is not None and cutoff <= aired <= today:
+                item = {**base, "kind": "episode", "releaseDate": last[2], "season": last[0], "episode": last[1]}
+                items.append((item, (row.show_id, f"tv:ep:{last[0]}:{last[1]}")))
+        if upcoming and upcoming[1] == 1:
+            starts = parse_day(upcoming[2])
+            if starts is not None and starts >= today:
+                items.append(({**base, "kind": "season", "releaseDate": upcoming[2], "season": upcoming[0]},
+                              (row.show_id, f"tv:season:{upcoming[0]}")))
+    return items
+
+
+def _muted(user, results, show_rows):
+    """The user's muted keys among the poll's credits and tracked shows."""
+    return muted_keys(user, credit_ids(results) | {r.show_id for r in show_rows})
+
+
+def _all_items(results, today, hidden, show_rows, facts, limit=MAX_ITEMS):
+    """Release items and show news together, newest first, at most `limit`.
+    `hidden`: watched and muted keys; a muted show has no show news either."""
+    show_rows = [r for r in show_rows if (r.show_id, "tv") not in hidden]
+    items = _window_items(results, today, hidden, limit=None) + _show_items(show_rows, facts, today)
     items.sort(key=lambda pair: pair[0]["releaseDate"], reverse=True)
     return items if limit is None else items[:limit]
 
@@ -71,13 +136,20 @@ def new_release_notifications(request):
         user=request.user, defaults={"last_seen_at": timezone.now(), "seen_items": []}
     )
 
+    # One deadline for the whole poll: people first, show news in what's left,
+    # so the poll's time bound doesn't grow with tracked shows.
+    deadline = time.monotonic() + NOTIFICATIONS_BUDGET_SECONDS
     # Each person's recent summary, not their full credit list: a poll's load
     # grows with recent releases, not with how many credits people have.
     results = _fetch_followed_people_credits(
         request.user, max_fetch=NOTIFICATIONS_MAX_FETCH, budget_seconds=NOTIFICATIONS_BUDGET_SECONDS,
-        summary_only=True,
+        summary_only=True, deadline=deadline,
     )
-    watched = watched_keys(request.user, results)
+    show_rows = _tracked_shows(request.user)
+    hidden = watched_keys(request.user, results) | _muted(request.user, results, show_rows)
+    # No TMDB fetches for muted shows' news.
+    show_rows = [r for r in show_rows if (r.show_id, "tv") not in hidden]
+    facts = fetch_shows([r.show_id for r in show_rows], deadline) if show_rows else {}
     # "Today" and the last-check day are the requesting device's, not the server's.
     today = local_today(request)
 
@@ -95,7 +167,7 @@ def new_release_notifications(request):
             return key not in seen
 
     items = [{**item, "isUnread": is_unread(item, key)}
-             for item, key in _window_items(results, today, watched)]
+             for item, key in _all_items(results, today, hidden, show_rows, facts)]
     unread_count = sum(1 for i in items if i["isUnread"])
 
     return Response({"items": items, "unreadCount": unread_count})
@@ -110,13 +182,19 @@ def mark_notifications_seen(request):
     # One not among them later, a title TMDB adds late included, is unread
     # whatever its date. Titles in the window hidden only because they're
     # watched are recorded too (after the shown ones), so unmarking one later
-    # doesn't bring it back as unread.
+    # doesn't bring it back as unread. Show news is recorded from saved show
+    # facts only, never TMDB.
     today = local_today(request)
     followed = list(FollowedPerson.objects.filter(user=request.user))
     summaries = cached_recent_credits([fp.person_id for fp in followed])
     results = [(fp, summaries.get(fp.person_id, [])) for fp in followed]
     watched = watched_keys(request.user, results)
-    shown = [key for _item, key in _window_items(results, today, watched)]
+    show_rows = _tracked_shows(request.user)
+    facts = cached_shows([r.show_id for r in show_rows]) if show_rows else {}
+    # Muted titles are never shown, so never recorded.
+    shown = [key for _item, key in _all_items(
+        results, today, watched | _muted(request.user, results, show_rows), show_rows, facts,
+    )]
     hidden = [key for _item, key in _window_items(results, today, set(), limit=None) if key in watched]
     recorded = shown + hidden
     recorded_set = set(recorded)
@@ -129,3 +207,51 @@ def mark_notifications_seen(request):
         checkpoint.seen_items = [list(k) for k in seen[:MAX_SEEN_ITEMS]]
         checkpoint.save(update_fields=["last_seen_at", "seen_items"])
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ── Muted titles (mute-notification-items) ────────────────────────────────────
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def muted_list(request):
+    if request.method == "GET":
+        rows = MutedTitle.objects.filter(user=request.user).order_by("-muted_at", "-id")
+        paginator = DefaultPagination()
+        page = paginator.paginate_queryset(rows, request)
+        return paginator.get_paginated_response(MutedTitleSerializer(page, many=True).data)
+
+    body = MutedTitleSerializer(data=request.data)
+    body.is_valid(raise_exception=True)
+    entry, created = library_limits.get_or_create(
+        "muted", request.user.id, request.user.muted_titles,  # related manager: sets user
+        identity={"media_id": body.validated_data["media_id"], "media_type": body.validated_data["media_type"]},
+        defaults={"title": body.validated_data.get("title", "")},
+    )
+    return Response(MutedTitleSerializer(entry).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def muted_detail(request, media_type: str, media_id: int):
+    if media_type not in dict(MEDIA_TYPES):
+        return Response({"detail": "Unknown media type."}, status=status.HTTP_400_BAD_REQUEST)
+    entry = get_object_or_404(MutedTitle, user=request.user, media_type=media_type, media_id=media_id)
+    entry.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def muted_bulk(request):
+    """Create-only restore that keeps each mute's original time."""
+
+    def build(user, media_type, item):
+        return MutedTitle(
+            user=user, media_id=item["mediaId"], media_type=media_type, title=item["title"],
+            muted_at=timestamp_or_now(item.get("mutedAt")),
+        )
+
+    return bulk_import(
+        request, model=MutedTitle, entry_serializer=BulkMutedTitleSerializer, build=build, limit="muted",
+    )
+

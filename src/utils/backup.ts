@@ -1,9 +1,12 @@
 import JSZip from "jszip";
-import type { AbandonedEntry, RatingEntry, UserList, WatchedEntry, WatchlistEntry } from "../types";
+import type { AbandonedEntry, MediaType, RatingEntry, UserList, WatchedEntry, WatchlistEntry } from "../types";
 import { CSV_BOM, buildCSVString } from "./export";
 import {
-  normalizeWatchedAt, parseBackupCSV, parseCSVRecords, parseId, parsePosterPath, parseTitle, type BackupRow,
+  normalizeWatchedAt, parseBackupCSV, parseCSVRecords, parseFollowScope, parseId, parseMediaType, parsePosterPath,
+  parseTitle,
+  type BackupRow,
 } from "./csvParse";
+import type { FollowScope } from "../constants/followScopes";
 
 export const BACKUP_FORMAT = "cinedb-backup";
 // v3 added followed.csv and episode_progress.csv; older backups just lack them.
@@ -15,6 +18,16 @@ export interface BackupFollow {
   name: string;
   profilePath: string | null;
   followedAt?: string;
+  /** Missing in backups from before follow-role-scopes: restored as "all". */
+  scope?: FollowScope;
+}
+
+/** A title hidden from notifications (mute-notification-items): muted.csv. */
+export interface BackupMuted {
+  mediaId: number;
+  mediaType: MediaType;
+  title: string;
+  mutedAt?: string;
 }
 
 /** One show's episode progress as stored in a backup. */
@@ -30,6 +43,8 @@ export interface BackupSocial {
   episodeProgress: BackupProgress[];
   /** The "Didn't finish" shelf (did-not-finish): didnt_finish.csv. */
   abandoned?: AbandonedEntry[];
+  /** Titles hidden from notifications: muted.csv. */
+  muted?: BackupMuted[];
 }
 
 export interface BackupManifest {
@@ -53,6 +68,8 @@ export interface BackupContents {
   /** Empty for v1/v2 backups. */
   followed: BackupFollow[];
   episodeProgress: BackupProgress[];
+  /** Empty for backups without muted.csv. */
+  muted: BackupMuted[];
 }
 
 const LIST_COLUMNS = ["tmdb_id", "title", "type", "vote_average", "added_at", "poster_path"];
@@ -135,8 +152,19 @@ export function buildBackupZip(
     csvOrHeader(
       social.followed.map((p) => ({
         person_id: p.personId, name: p.name, profile_path: p.profilePath ?? "", followed_at: p.followedAt ?? "",
+        scope: p.scope ?? "all",
       })),
-      ["person_id", "name", "profile_path", "followed_at"],
+      ["person_id", "name", "profile_path", "followed_at", "scope"],
+    ),
+  );
+
+  zip.file(
+    "muted.csv",
+    csvOrHeader(
+      (social.muted ?? []).map((m) => ({
+        media_id: m.mediaId, media_type: m.mediaType, title: m.title, muted_at: m.mutedAt ?? "",
+      })),
+      ["media_id", "media_type", "title", "muted_at"],
     ),
   );
 
@@ -232,7 +260,20 @@ async function readFollowed(zip: JSZip): Promise<BackupFollow[]> {
       name: parseTitle(r.name),
       profilePath: parsePosterPath(r.profile_path) ?? null,
       ...(followedAt ? { followedAt } : {}),
+      scope: parseFollowScope(r.scope),
     });
+  }
+  return out;
+}
+
+async function readMuted(zip: JSZip): Promise<BackupMuted[]> {
+  const out: BackupMuted[] = [];
+  for (const r of await readRecords(zip, "muted.csv")) {
+    const mediaId = parseId(r.media_id);
+    const mediaType = parseMediaType(r.media_type);
+    if (mediaId === null || mediaType === undefined) continue; // that row only
+    const mutedAt = normalizeWatchedAt(r.muted_at ?? "");
+    out.push({ mediaId, mediaType, title: parseTitle(r.title), ...(mutedAt ? { mutedAt } : {}) });
   }
   return out;
 }
@@ -268,7 +309,7 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
 
   const csvFiles = listCSVFiles(zip);
   const hasData =
-    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "episode_progress.csv"].some((f) => zip.file(f)) ||
+    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "episode_progress.csv", "muted.csv"].some((f) => zip.file(f)) ||
     csvFiles.length > 0;
   if (!hasData && !manifest) {
     throw new Error("No recognizable CSV files found. Expected watchlist.csv, watched.csv, or lists/*.csv.");
@@ -303,5 +344,6 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
     lists,
     followed: await readFollowed(zip),
     episodeProgress: await readEpisodeProgress(zip),
+    muted: await readMuted(zip),
   };
 }

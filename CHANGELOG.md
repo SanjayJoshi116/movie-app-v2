@@ -5,6 +5,41 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-10
+
+The B4 social and notifications ideas from `ideas.md` (128, 129, 130, 131, 132, 133, 136), built as seven OpenSpec changes: `notifications-visible-poll`, `finish-show-prompt`, `follow-role-scopes`, `follow-nudge`, `calendar-followed-people`, `show-news-bell` and `mute-notification-items`. A code review and a security review ran over all seven before commit (backlog item 70), findings fixed directly. Two migrations (`0041`, `0042`) and one new cache table.
+
+### Added
+- **Follow scopes and roles** (`follow-role-scopes`, idea 128). Each follow has a scope: everything (the default, as before), acting only, or directing & writing (directing, writing and creator credits). Change it on the person's Following card or on their page. The bell, mark-seen and "New from" count only titles in scope, and each item says the person's role ("as Tyler Durden", "Director", at most two roles).
+- **Follow nudge** (`follow-nudge`, idea 132). Rating a title 9 or more on its movie or TV page offers to follow its director (or the show's creators, at most two) with the directing & writing scope and its lead with the acting scope, only people you don't follow yet. "Not now" hides it for the visit. No extra request: the people come from the page's loaded credits.
+- **Finish a show** (`finish-show-prompt`, idea 131). On a TV page, progress at the last aired episode of a show that has ended or been canceled offers "Mark as watched", through the usual Mark as Watched dialog (series runtime prefilled). Shows still airing never get it.
+- **Show news in the bell** (`show-news-bell`, idea 136). For shows you track and haven't marked watched: "S3E4 is out" when an episode past your progress aired in the last 30 days, and "Season 4 starts <date>" when a new season is dated. Episodes are named by number only. Items open the show on that season (`/tv/:id?season=n`, which the Episode Guide now honours).
+- **Not interested** (`mute-notification-items`, idea 129). Hide a title from the bell and every "New from" section for good, with Undo in the toast; a muted show loses its show news too. The Following page lists hidden titles with Unmute. Up to 1,000; they join the backup (`muted.csv`) and Clear my library.
+- **Followed people on the Release Calendar** (`calendar-followed-people`, idea 133). A "From people you follow" switch adds the window's dated releases from people you follow (each follow's scope applies), marked with who they're from and included in the `.ics` export. It reads only what the bell already saved, says when some people aren't loaded yet, and a failure there keeps the popular releases.
+
+### Changed
+- **Background tabs don't poll** (`notifications-visible-poll`, idea 130). The notifications poll runs only while the tab is visible; coming back polls once only if a poll or a follow-change refresh fell due meanwhile.
+- **Backups** carry each follow's scope (`followed.csv` `scope` column; blank or unknown restores as everything) and the muted titles (`muted.csv`). Older backups import as before.
+
+### Fixed
+- Select-mode buttons were announced with their icon's name ("check Select"); they're named by their text alone.
+- The Watchlist and Watched header buttons overflowed a phone screen since 0.38.0 (Clear All went partly off-screen); the row now wraps.
+
+### API
+- `PATCH /api/followed-people/<person_id>/` `{scope}`; follow answers carry `scope`, and follow `POST` and the bulk restore accept it (additive).
+- `GET /api/followed-people/upcoming/?from&to`: followed people's dated releases in a range of at most 31 days, from the cache only, with `uncachedPeople`.
+- `GET/POST /api/notifications/muted/`, `POST /api/notifications/muted/bulk/`, `DELETE /api/notifications/muted/<media_type>/<media_id>/`.
+- Notification items carry `kind` (`release`, `episode`, `season`) and `role` (additive).
+
+### Migration
+- `0041_followed_person_scope`: `FollowedPerson.scope` (default `all`).
+- `0042_muted_title`: the `MutedTitle` table.
+- Cache: a new `show_status` alias (table `show_status_cache` in production, made by the existing `createcachetable` startup step). Person credits move to `person:v4` keys, so they're fetched again over the first polls after the upgrade.
+
+### Docs
+- `ideas.md` B4 ideas (128–133, 136) marked built in 0.39.0 and moved under Done; 49 (follow a studio) stays open.
+- New specs `follow-scopes`, `follow-nudge`, `finish-show` and `notification-mutes`; `notifications`, `release-calendar`, `spoiler-shield`, `data-backup` and `library-reset` updated.
+
 ## [0.38.0] - 2026-12-09
 
 The B3 library ideas from `ideas.md` (47, 118, 119, 120, 122 step 1, 123 with 48), built as six OpenSpec changes: `did-not-finish`, `library-multi-select`, `list-tools`, `library-snapshot-refresh`, `watchlist-pins` and `push-ratings-to-tmdb`. A code review ran over all six before commit (backlog item 69), findings fixed directly.

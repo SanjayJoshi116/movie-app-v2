@@ -168,7 +168,7 @@ test.describe("Browse cards are links", () => {
 
 test.describe("Back from a recommendation card", () => {
   test("Following → detail → Back returns to Following", async ({ page }) => {
-    const followed = [{ id: 1, personId: 7, name: "Greta Gerwig", profilePath: null, followedAt: "2026-10-01T10:00:00Z" }] satisfies FollowedPersonEntry[];
+    const followed = [{ id: 1, personId: 7, name: "Greta Gerwig", profilePath: null, followedAt: "2026-10-01T10:00:00Z", scope: "all" }] satisfies FollowedPersonEntry[];
     const recs = [{
       key: "person-7", label: "Because you follow Greta Gerwig",
       items: [{ id: 100, type: "movie", title: "Movie 1", posterPath: null, voteAverage: 7.5 }],

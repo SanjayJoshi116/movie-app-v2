@@ -4,7 +4,7 @@ import EpisodeGuide from "./EpisodeGuide";
 import { motion } from "framer-motion";
 import {
   Row, Col, Button, Tag, Typography, Descriptions,
-  Statistic, Card, Space, Divider, Image, Spin, Collapse, Popconfirm,
+  Statistic, Card, Space, Divider, Image, Spin, Collapse, Popconfirm, Alert,
 } from "antd";
 import {
   BookOutlined, BookFilled, StarOutlined, StarFilled, LeftOutlined, EyeOutlined, EyeFilled, PlusOutlined,
@@ -16,11 +16,15 @@ import { useWatchlistContext } from "../context/WatchlistContext";
 import { useToast } from "../hooks/useToast";
 import { useEpisodeProgress } from "../hooks/useEpisodeProgress";
 import { RatingModal } from "./watchlist/RatingModal";
+import { FollowNudge } from "./FollowNudge";
+import { NUDGE_MIN_RATING, nudgeCandidates } from "../utils/followNudge";
 import { AddToListModal } from "./AddToListModal";
 import { MarkWatchedModal } from "./MarkWatchedModal";
 import { DidNotFinishButton } from "./DidNotFinishButton";
 import { getApiError } from "../utils/apiError";
 import { formatDateDMY } from "../utils/formatDate";
+import { isFinalEpisode } from "../utils/finishShow";
+import { parseIntParam } from "../utils/queryParams";
 import { InfoTooltip } from "./InfoTooltip";
 import { SectionHeader } from "./SectionHeader";
 import { WatchProviders } from "./WatchProviders";
@@ -55,6 +59,9 @@ const TVShowDetails = ({ tvShow }: Props) => {
   const location = useLocation();
   const locationState = location.state as { from?: string; [key: string]: unknown } | null;
   const from = locationState?.from;
+  // `?season=n` from a show-news notification; EpisodeGuide checks the show has it.
+  const seasonParam = parseIntParam(new URLSearchParams(location.search).get("season"), { fallback: -1, min: 0 });
+  const namedSeason = seasonParam >= 0 ? seasonParam : undefined;
   const { isInWatchlist, getRating, setRating, removeRating } = useAppContext();
   const { add: addToWatchlist, remove: removeFromWatchlist } = useWatchlistContext();
   // Explicit add/remove, never toggle: a stale render can't run the opposite
@@ -72,12 +79,23 @@ const TVShowDetails = ({ tvShow }: Props) => {
   const [epSeason, setEpSeason] = useState<number>(1);
   const [epEpisode, setEpEpisode] = useState<number>(1);
   const [epEditing, setEpEditing] = useState(false);
+  // "Not now" on the finish offer lasts for this visit: routes are keyed on
+  // the pathname, so the next visit mounts fresh and asks again.
+  const [finishDismissed, setFinishDismissed] = useState(false);
+  // follow-nudge: open after a saved rating of 9 or more; "Not now" lasts
+  // for this visit (routes are keyed on the pathname).
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  const [nudgeDismissed, setNudgeDismissed] = useState(false);
 
   if (!tvShow) return <Spin size="large" style={{ display: "block", margin: "80px auto" }} />;
 
   const inWatchlist = isInWatchlist(tvShow.id, "tv");
   const watched = isWatched(tvShow.id, "tv");
   const myRating = getRating(tvShow.id, "tv");
+  // Derived, so it covers both a save that just reached the end and a page
+  // opened on an older finish.
+  const offerFinish =
+    !watched && !finishDismissed && !epLoading && !epError && !epEditing && isFinalEpisode(epProgress, tvShow);
 
   const {
     id, name, overview, first_air_date, poster_path, backdrop_path, genres, vote_average,
@@ -203,6 +221,10 @@ const TVShowDetails = ({ tvShow }: Props) => {
                   voteAverage={vote_average ?? 0} watched={watched}
                 />
               </div>
+
+              {nudgeOpen && !nudgeDismissed && (
+                <FollowNudge candidates={nudgeCandidates("tv", tvShow)} onDismiss={() => setNudgeDismissed(true)} />
+              )}
 
               <Typography.Paragraph style={{ fontSize: FONT_SIZE.body, lineHeight: 1.7 }}>{overview}</Typography.Paragraph>
 
@@ -374,6 +396,23 @@ const TVShowDetails = ({ tvShow }: Props) => {
                   </Button>
                 )}
               </div>
+              {offerFinish && (
+                <Alert
+                  type="info"
+                  showIcon
+                  message={`You've reached the final episode. Mark ${name} as watched?`}
+                  action={
+                    <Space wrap>
+                      <Button size="small" type="primary" onClick={() => setShowMarkWatchedModal(true)}>
+                        Mark as watched
+                      </Button>
+                      <Button size="small" onClick={() => setFinishDismissed(true)}>
+                        Not now
+                      </Button>
+                    </Space>
+                  }
+                />
+              )}
             </Space>
           </Col>
         </Row>
@@ -387,6 +426,7 @@ const TVShowDetails = ({ tvShow }: Props) => {
             try {
               await setRating(id, "tv", name, r, rev);
               showSuccess(`Rated ${name} ${r}/10`);
+              if (r >= NUDGE_MIN_RATING) setNudgeOpen(true);
             } catch (err) {
               showError(getApiError(err, "Failed to save rating."));
               throw err;
@@ -498,6 +538,7 @@ const TVShowDetails = ({ tvShow }: Props) => {
                     progressLoading={epLoading}
                     progressError={epError}
                     watched={watched}
+                    initialSeason={namedSeason}
                   />
                 ),
               }]}

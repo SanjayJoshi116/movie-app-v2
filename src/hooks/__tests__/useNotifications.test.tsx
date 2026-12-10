@@ -148,3 +148,112 @@ describe("refresh after a follow change", () => {
     expect(result.current.items).toHaveLength(1);
   });
 });
+
+describe("polling only while the tab is visible", () => {
+  const POLL_MS = 3 * 60 * 1000;
+  let visibility: DocumentVisibilityState;
+  let visibilitySpy: jest.SpyInstance;
+
+  const setVisibility = (next: DocumentVisibilityState) => {
+    visibility = next;
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    visibility = "visible";
+    visibilitySpy = jest.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+    mockPoll.mockReset().mockResolvedValue({ data: { items: [], unreadCount: 0 } });
+  });
+  afterEach(() => {
+    visibilitySpy.mockRestore();
+    jest.useRealTimers();
+  });
+
+  /** Auth and follow-change counter the test moves. */
+  function renderControlled() {
+    const state = { changes: 0, isAuthenticated: true };
+    const controlled = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(
+        AuthContext.Provider, { value: { ...auth, isAuthenticated: state.isAuthenticated } },
+        React.createElement(
+          FollowedPeopleContext.Provider, { value: { changes: state.changes } as unknown as FollowedPeopleContextType },
+          React.createElement(NotificationsProvider, null, children),
+        ),
+      );
+    const view = renderHook(() => useNotifications(), { wrapper: controlled });
+    const change = () => { state.changes += 1; view.rerender(); };
+    const signOut = () => { state.isAuthenticated = false; view.rerender(); };
+    return { ...view, change, signOut };
+  }
+
+  it("sends nothing while hidden", async () => {
+    renderControlled();
+    await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
+
+    setVisibility("hidden");
+    act(() => { jest.advanceTimersByTime(10 * 60 * 1000); });
+    expect(mockPoll).toHaveBeenCalledTimes(1);
+  });
+
+  it("polls once on return past due, then resumes the interval from that poll", async () => {
+    renderControlled();
+    await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
+
+    setVisibility("hidden");
+    act(() => { jest.advanceTimersByTime(POLL_MS + 1000); });
+    setVisibility("visible");
+    expect(mockPoll).toHaveBeenCalledTimes(2);
+
+    act(() => { jest.advanceTimersByTime(POLL_MS - 1); });
+    expect(mockPoll).toHaveBeenCalledTimes(2);
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(mockPoll).toHaveBeenCalledTimes(3);
+  });
+
+  it("a quick switch sends nothing extra and keeps the schedule", async () => {
+    renderControlled();
+    await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
+
+    act(() => { jest.advanceTimersByTime(60 * 1000); });
+    setVisibility("hidden");
+    act(() => { jest.advanceTimersByTime(10 * 1000); });
+    setVisibility("visible");
+    expect(mockPoll).toHaveBeenCalledTimes(1);
+
+    act(() => { jest.advanceTimersByTime(POLL_MS - 70 * 1000 - 1); });
+    expect(mockPoll).toHaveBeenCalledTimes(1);
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(mockPoll).toHaveBeenCalledTimes(2);
+  });
+
+  it("a follow change that falls due while hidden is sent once on return", async () => {
+    const { change } = renderControlled();
+    await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
+
+    change();
+    setVisibility("hidden");
+    act(() => { jest.advanceTimersByTime(FOLLOW_REFRESH_DEBOUNCE_MS * 2); });
+    expect(mockPoll).toHaveBeenCalledTimes(1);
+
+    setVisibility("visible");
+    expect(mockPoll).toHaveBeenCalledTimes(2);
+    setVisibility("hidden");
+    setVisibility("visible");
+    expect(mockPoll).toHaveBeenCalledTimes(2);
+  });
+
+  it("signing out while hidden clears the bell", async () => {
+    mockPoll.mockResolvedValue({ data: unread });
+    const { result, signOut } = renderControlled();
+    await waitFor(() => expect(result.current.unreadCount).toBe(1));
+
+    setVisibility("hidden");
+    signOut();
+    expect(result.current.unreadCount).toBe(0);
+    expect(result.current.items).toEqual([]);
+    setVisibility("visible");
+    act(() => { jest.advanceTimersByTime(POLL_MS * 2); });
+    expect(mockPoll).toHaveBeenCalledTimes(1);
+  });
+});

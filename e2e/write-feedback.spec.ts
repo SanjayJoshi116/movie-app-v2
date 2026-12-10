@@ -82,7 +82,7 @@ test("rating save fails: dialog stays open with the stars and review", async ({ 
 });
 
 test("unfollow from a Following card removes the person from the list", async ({ page }) => {
-  const entry = { id: 1, personId: 7, name: "Greta Gerwig", profilePath: null, followedAt: "2026-10-01T10:00:00Z" } satisfies FollowedPersonEntry;
+  const entry = { id: 1, personId: 7, name: "Greta Gerwig", profilePath: null, followedAt: "2026-10-01T10:00:00Z", scope: "all" } satisfies FollowedPersonEntry;
   await page.route("**/api/followed-people/**", (route) =>
     route.request().method() === "DELETE"
       ? route.fulfill({ status: 204, body: "" })

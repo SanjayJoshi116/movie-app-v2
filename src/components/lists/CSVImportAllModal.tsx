@@ -6,12 +6,14 @@ import { getApiError, IMPORT_REFRESH_ERROR } from "../../utils/apiError";
 import { useAppContext } from "../../context/useAppContext";
 import { useListsContext } from "../../context/useListsContext";
 import userApi, {
-  addBulkResult, bulkAddListItems, bulkImport, bulkImportEpisodeProgress, bulkImportFollowed, emptyBulkResult,
+  addBulkResult, bulkAddListItems, bulkImport, bulkImportEpisodeProgress, bulkImportFollowed, bulkImportMuted,
+  emptyBulkResult,
   sessionGuard, SessionEndedError,
   type BulkImportResult, type SessionGuard,
 } from "../../api/userApi";
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
 import { AbandonedContext } from "../../context/AbandonedContext";
+import { MutedTitlesContext } from "../../context/MutedTitlesContext";
 import { lookupImportPosters } from "../../utils/importPosters";
 import { notAddedParts, type LimitedCollection } from "../../utils/importSummary";
 import { ImportProgress } from "../ImportProgress";
@@ -104,6 +106,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
   // lazy fetch, so every Profile open (this dialog is always rendered there)
   // fetched /followed-people/.
   const reloadFollowed = useContext(FollowedPeopleContext)?.reload;
+  const reloadMuted = useContext(MutedTitlesContext)?.reload;
   // Read directly: the dialog's tests render without the shelf's provider.
   const reloadAbandoned = useContext(AbandonedContext)?.reload;
   const [contents, setContents] = useState<BackupContents | null>(null);
@@ -311,6 +314,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
             contents.followed.map((p) => ({
               personId: p.personId, name: p.name, profilePath: p.profilePath,
               ...(p.followedAt ? { followedAt: p.followedAt } : {}),
+              scope: p.scope ?? "all",
             })),
             { guard },
           ),
@@ -322,6 +326,12 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
           collection: "episode_progress",
         });
       }
+      // After followed.csv: mutes only matter for follows' news.
+      if (contents.muted.length > 0) {
+        await run("Hidden from notifications", () => bulkImportMuted(contents.muted, { guard }), {
+          collection: "muted",
+        });
+      }
 
       guard.check();
       const reloads = await Promise.allSettled([
@@ -331,6 +341,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       // Refetches only if something on screen already uses follows; either
       // way it counts as a follow change, so the notifications refresh.
       if (contents.followed.length > 0) reloadFollowed?.();
+      if (contents.muted.length > 0) reloadMuted?.();
 
       setResults(sections);
       const anyFailed = sections.some(sectionFailed);
@@ -442,6 +453,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
               {contents.episodeProgress.length > 0 && (
                 <Tag color="geekblue">{contents.episodeProgress.length} shows in progress</Tag>
               )}
+              {contents.muted.length > 0 && <Tag>{contents.muted.length} hidden from notifications</Tag>}
               {contents.lists.map((l, i) => (
                 // Index key: two lists in one backup can share a name.
                 <Tag key={i} color="purple">

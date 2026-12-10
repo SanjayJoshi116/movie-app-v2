@@ -264,16 +264,18 @@ export interface TMDBTVDetail extends Omit<TMDBTVSummary, "genre_ids"> {
   number_of_seasons: number;
   number_of_episodes: number;
   seasons: TMDBTVSeason[];
+  /** "Returning Series", "Planned", "In Production", "Ended", "Canceled" or "Pilot". */
   status: string;
   tagline: string | null;
   episode_run_time: number[];
-  /** Newer shows often list no `episode_run_time`; this episode's runtime stands in. */
-  last_episode_to_air?: { runtime?: number | null } | null;
+  /** Newer shows often list no `episode_run_time`; this episode's runtime stands in.
+   *  Its season/episode numbers mark the final episode of an ended show. */
+  last_episode_to_air?: { runtime?: number | null; season_number?: number | null; episode_number?: number | null } | null;
   networks: TMDBNetwork[];
   production_companies: TMDBProductionCompany[];
   spoken_languages: TMDBSpokenLanguage[];
   homepage: string | null;
-  created_by?: { id: number; name: string }[];
+  created_by?: { id: number; name: string; profile_path?: string | null }[];
   // Joined by the app during fetch
   videos: TMDBVideoResults;
   images: TMDBImages;

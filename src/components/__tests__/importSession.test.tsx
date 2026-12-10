@@ -52,6 +52,7 @@ const mockBackup: BackupContents = {
   lists: [{ name: "Faves", entries: [{ mediaId: 3, type: "movie", title: "C", posterPath: null, voteAverage: 7 }] }],
   followed: [{ personId: 287, name: "Brad Pitt", profilePath: null }],
   episodeProgress: [],
+  muted: [],
   didntFinish: [],
 } as unknown as BackupContents;
 // Plain functions, not jest.fn(impl): CRA's resetMocks clears those before each test.
@@ -360,7 +361,7 @@ describe("backup restore", () => {
   /** Restore `sections` through the real lookup over a mocked TMDB. */
   async function restoreWithRealLookup(sections: Partial<BackupContents>) {
     const saved = { ...mockBackup };
-    Object.assign(mockBackup, { watchlist: [], watched: [], ratings: [], lists: [], followed: [], episodeProgress: [] }, sections);
+    Object.assign(mockBackup, { watchlist: [], watched: [], ratings: [], lists: [], followed: [], episodeProgress: [], muted: [] }, sections);
     resetPacer();
     lookup.mockImplementation(realLookup);
     const get = jest.spyOn(userApi, "get").mockResolvedValue({ data: { results: [], next: null } } as never);

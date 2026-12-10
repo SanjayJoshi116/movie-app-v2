@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
-import { test, expect, mockAuthedBase } from "./fixtures";
+import { test, expect, mockAuthedBase, tvDetail } from "./fixtures";
 import type { NewReleaseNotification } from "../src/api/userApi";
 
 const item = (id: number, title: string, isUnread: boolean) =>
   ({
-    id, type: "movie", title, posterPath: null, releaseDate: "2026-10-01",
-    personName: "Greta Gerwig", isUnread,
+    kind: "release", id, type: "movie", title, posterPath: null, releaseDate: "2026-10-01",
+    personName: "Greta Gerwig", role: "Director", isUnread,
   }) satisfies NewReleaseNotification;
 
 const ITEMS = [item(1, "Unread One", true), item(2, "Unread Two", true), item(3, "Already Seen", false)];
@@ -83,4 +83,77 @@ test("each notification item is a link to its title", async ({ page }) => {
   await link.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/movie/1");
+});
+
+test("a season item opens the show on that season", async ({ page }) => {
+  const season = {
+    kind: "season", id: 200, type: "tv", title: "Show 1", posterPath: null, releaseDate: "2027-01-15",
+    personName: "", role: "", season: 4, isUnread: true,
+  } satisfies NewReleaseNotification;
+  await page.route("**/api/notifications/new-releases/**", (route) =>
+    route.fulfill({ json: { items: [season], unreadCount: 1 } }));
+  await page.route("**/api/notifications/mark-seen/**", (route) => route.fulfill({ status: 204, body: "" }));
+  await page.route("**/api/episode-progress/**", (route) => route.fulfill({ json: null }));
+  await page.route("**/api/tmdb/tv/200**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const n = path.match(/\/season\/(\d+)/)?.[1];
+    if (n) {
+      return route.fulfill({ json: {
+        id: Number(n), name: `Season ${n}`, season_number: Number(n), poster_path: null, air_date: null,
+        episodes: [{ id: 1, episode_number: 1, name: `S${n} premiere`, overview: "", air_date: null, runtime: null, still_path: null, vote_average: 0 }],
+      } });
+    }
+    return route.fulfill({ json: tvDetail({
+      number_of_seasons: 4,
+      seasons: [1, 2, 3, 4].map((s) => ({ id: s, name: `Season ${s}`, season_number: s, episode_count: 1, poster_path: null, air_date: null })),
+    }) });
+  });
+
+  await page.goto("/watchlist");
+  await bell(page).click();
+  const link = popup(page).getByRole("link", { name: /Show 1/ });
+  await expect(link).toHaveAttribute("href", "/tv/200?season=4");
+  await expect(link).toContainText("Season 4 starts 15-01-2027");
+  await link.click();
+  await expect(page).toHaveURL("/tv/200?season=4");
+  await expect(page.getByText("Season 4 (1 eps)")).toBeVisible();
+});
+
+test("Not interested hides an item once the server accepts, and Undo unmutes it", async ({ page }) => {
+  let polls = 0;
+  let muted = false;
+  const sent: { method: string; url: string; body: unknown }[] = [];
+  await page.route("**/api/notifications/new-releases/**", (route) => {
+    polls += 1;
+    const items = muted ? ITEMS.filter((i) => i.id !== 1) : ITEMS;
+    return route.fulfill({ json: { items, unreadCount: items.filter((i) => i.isUnread).length } });
+  });
+  await page.route("**/api/notifications/mark-seen/**", (route) => route.fulfill({ status: 204, body: "" }));
+  await page.route("**/api/notifications/muted/**", (route) => {
+    const req = route.request();
+    sent.push({ method: req.method(), url: req.url(), body: req.postDataJSON?.() ?? null });
+    if (req.method() === "POST") {
+      muted = true;
+      return route.fulfill({ status: 201, json: { id: 1, mediaId: 1, mediaType: "movie", title: "Unread One", mutedAt: "2026-12-10T10:00:00Z" } });
+    }
+    if (req.method() === "DELETE") {
+      muted = false;
+      return route.fulfill({ status: 204, body: "" });
+    }
+    return route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } });
+  });
+
+  await page.goto("/watchlist");
+  await bell(page).click();
+  await popup(page).getByRole("button", { name: "Not interested: Unread One" }).click();
+  await expect(popup(page).getByText("Unread One", { exact: true })).toHaveCount(0);
+  expect(sent[0]).toMatchObject({ method: "POST", body: { mediaId: 1, mediaType: "movie", title: "Unread One" } });
+  await expect.poll(() => polls).toBeGreaterThan(1); // the mute refreshed the bell
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => sent.some((s) => s.method === "DELETE" && s.url.includes("/notifications/muted/movie/1/"))).toBe(true);
+  // The toast sits outside the popup, so clicking it closed the popup.
+  await expect(popup(page)).toHaveCount(0);
+  await bell(page).click();
+  await expect(popup(page).getByText("Unread One", { exact: true })).toBeVisible();
 });

@@ -540,3 +540,29 @@ The Watchlist CSV export and the backup's `watchlist.csv` SHALL carry each entry
 #### Scenario: Pin limit during restore
 - **WHEN** the account has 48 pins and a restore brings 5 new pinned titles
 - **THEN** 2 arrive pinned, 3 arrive unpinned, and the summary says 3 pins weren't restored
+
+### Requirement: Backup follows keep their scope
+The backup's `followed.csv` SHALL carry each follow's scope in a `scope` column. Restoring SHALL give each newly added follow that scope; a blank or unknown value SHALL restore as `all` for that row only. Backups without the column SHALL import as before, every follow at `all`. A restore SHALL NOT change the scope of a follow that already exists.
+
+#### Scenario: Round trip
+- **WHEN** a backup with one follow at `acting` is restored into an empty account
+- **THEN** that follow's scope is `acting`
+
+#### Scenario: Older backup
+- **WHEN** a backup without a `scope` column is restored
+- **THEN** every restored follow's scope is `all`
+
+#### Scenario: Unknown value
+- **WHEN** a row's scope reads "producing"
+- **THEN** that follow is restored at `all` and the other rows keep theirs
+
+### Requirement: The backup carries muted titles
+"Export All" SHALL include the user's muted titles (id, type, title, muted time) in a `muted.csv` file. Restoring SHALL add the muted titles the account doesn't have yet and keep existing ones, within the 1,000-title limit, reporting what was skipped or over the limit like other collections. A row with a bad id or type SHALL be dropped for that row only. Backups without the file SHALL import as before.
+
+#### Scenario: Round trip
+- **WHEN** a user with 3 muted titles exports a backup and a new account imports it
+- **THEN** the new account has the same 3 titles muted
+
+#### Scenario: Older backup
+- **WHEN** a backup without `muted.csv` is restored
+- **THEN** the import succeeds and no titles are muted

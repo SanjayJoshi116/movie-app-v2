@@ -14,6 +14,8 @@ import { useWatchedContext } from "../context/WatchedContext";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useToast } from "../hooks/useToast";
 import { RatingModal } from "./watchlist/RatingModal";
+import { FollowNudge } from "./FollowNudge";
+import { NUDGE_MIN_RATING, nudgeCandidates } from "../utils/followNudge";
 import { AddToListModal } from "./AddToListModal";
 import { MarkWatchedModal } from "./MarkWatchedModal";
 import { DidNotFinishButton } from "./DidNotFinishButton";
@@ -91,6 +93,10 @@ const MovieDetails = ({ movie }: Props) => {
   const [showRatingModal, setShowRatingModal] = useState(false);
   const [showListModal, setShowListModal] = useState(false);
   const [showMarkWatchedModal, setShowMarkWatchedModal] = useState(false);
+  // follow-nudge: open after a saved rating of 9 or more; "Not now" lasts
+  // for this visit (routes are keyed on the pathname).
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  const [nudgeDismissed, setNudgeDismissed] = useState(false);
   // "Save collection as list" (list-tools): loaded on click, saved through the dialog.
   const [collection, setCollection] = useState<{ name: string; titles: ListToolTitle[] } | null>(null);
   const [loadingCollection, setLoadingCollection] = useState(false);
@@ -242,6 +248,10 @@ const MovieDetails = ({ movie }: Props) => {
                 )}
               </div>
 
+              {nudgeOpen && !nudgeDismissed && (
+                <FollowNudge candidates={nudgeCandidates("movie", movie)} onDismiss={() => setNudgeDismissed(true)} />
+              )}
+
               <Typography.Paragraph style={{ fontSize: FONT_SIZE.body, lineHeight: 1.7 }}>{overview}</Typography.Paragraph>
 
               <Row gutter={[16, 8]}>
@@ -293,6 +303,7 @@ const MovieDetails = ({ movie }: Props) => {
             try {
               await setRating(id, "movie", title, r, rev);
               showSuccess(`Rated ${title} ${r}/10`);
+              if (r >= NUDGE_MIN_RATING) setNudgeOpen(true);
             } catch (err) {
               showError(getApiError(err, "Failed to save rating."));
               throw err;

@@ -78,7 +78,8 @@ class RecentSummaryTests(APITestCase):
     @patch("userdata.tmdb_client._get")
     def test_entries_cached_under_the_old_keys_are_not_read(self, mock_get):
         today = timezone.now().date()
-        for old_key in ("person_recent:1", "person_recent:v2:1"):  # cast-only, then uncleaned
+        # cast-only, uncleaned, then without roles
+        for old_key in ("person_recent:1", "person_recent:v2:1", "person:v3:1:recent"):
             credits_cache().set(old_key, [_credit(9, today, "Stale")], 600)
         mock_get.return_value = {"cast": [_credit(1, today - timedelta(days=1), "Fresh")]}
         res = self.client.get(NEW_RELEASES)

@@ -3,7 +3,7 @@ import { render, screen, waitFor, act } from "@testing-library/react";
 import { FollowedPeopleContext, FollowedPeopleProvider, type FollowedPeopleContextType } from "../FollowedPeopleContext";
 import { useFollowedPeople } from "../../hooks/useFollowedPeople";
 import { AuthContext } from "../AuthContext";
-import { getFollowedPeople, followPerson, unfollowPerson } from "../../api/userApi";
+import { getFollowedPeople, followPerson, unfollowPerson, setFollowScope } from "../../api/userApi";
 
 jest.mock("../../api/userApi", () => ({
   // One session throughout: the stale-session guard is covered in sessionGeneration.test.tsx.
@@ -13,11 +13,13 @@ jest.mock("../../api/userApi", () => ({
   getFollowedPeople: jest.fn(),
   followPerson: jest.fn(),
   unfollowPerson: jest.fn(),
+  setFollowScope: jest.fn(),
 }));
 
 const mockGet = getFollowedPeople as jest.Mock;
 const mockFollow = followPerson as jest.Mock;
 const mockUnfollow = unfollowPerson as jest.Mock;
+const mockSetScope = setFollowScope as jest.Mock;
 
 const auth = {
   user: { id: 1, username: "u", email: "", first_name: "", last_name: "", is_staff: false, avatar_url: null, email_verified: false },
@@ -30,7 +32,7 @@ const auth = {
   setUserData: jest.fn(),
 };
 
-const BRAD = { id: 10, personId: 287, name: "Brad Pitt", profilePath: null, followedAt: "2026-10-01T10:00:00Z" };
+const BRAD = { id: 10, personId: 287, name: "Brad Pitt", profilePath: null, followedAt: "2026-10-01T10:00:00Z", scope: "all" };
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -248,5 +250,30 @@ describe("a reload racing a follow (fix-session-sweep-f1)", () => {
 
     await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("Kim"));
     expect(mockGet).toHaveBeenCalledTimes(3);
+  });
+
+  it("setScope shows the new scope once saved and counts as a follow change", async () => {
+    let a!: FollowedPeopleContextType;
+    mockSetScope.mockResolvedValue({ data: { ...BRAD, scope: "acting" } });
+    render(<Shell><Consumer name="a" onValue={(v) => { a = v; }} /></Shell>);
+    await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("Brad Pitt"));
+    const before = a.changes;
+
+    await act(async () => { await a.setScope(287, "acting"); });
+    expect(mockSetScope).toHaveBeenCalledWith(287, "acting");
+    expect(a.followed[0]!.scope).toBe("acting");
+    expect(a.changes).toBe(before + 1);
+  });
+
+  it("a failed setScope rejects and keeps the previous scope", async () => {
+    let a!: FollowedPeopleContextType;
+    mockSetScope.mockRejectedValue(new Error("down"));
+    render(<Shell><Consumer name="a" onValue={(v) => { a = v; }} /></Shell>);
+    await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("Brad Pitt"));
+    const before = a.changes;
+
+    await act(async () => { await expect(a.setScope(287, "acting")).rejects.toThrow("down"); });
+    expect(a.followed[0]!.scope).toBe("all");
+    expect(a.changes).toBe(before);
   });
 });

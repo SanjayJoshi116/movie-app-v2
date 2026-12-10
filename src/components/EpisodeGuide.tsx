@@ -20,17 +20,23 @@ interface Props {
   progressLoading?: boolean;
   progressError?: boolean;
   watched?: boolean;
+  /** A season named in the address (`?season=n`, show news): opened first when the show has it. */
+  initialSeason?: number;
 }
 
 const STILL_SIZE = { width: 140, height: 79, borderRadius: 6, flexShrink: 0 } as const;
 
 const EpisodeGuide = ({
-  tvId, seasons, progress = null, progressLoading = false, progressError = false, watched = false,
+  tvId, seasons, progress = null, progressLoading = false, progressError = false, watched = false, initialSeason,
 }: Props) => {
   const regularSeasons = seasons.filter((s) => s.season_number > 0);
   const specials = seasons.find((s) => s.season_number === 0);
   const orderedSeasons = specials ? [...regularSeasons, specials] : regularSeasons;
   const firstSeason = regularSeasons[0]?.season_number ?? 0;
+  // Ignored unless the show has it: `?season=99` opens as if none were named.
+  const namedSeason = initialSeason !== undefined && seasons.some((s) => s.season_number === initialSeason)
+    ? initialSeason
+    : undefined;
 
   const [selectedSeason, setSelectedSeason] = useState<number>(firstSeason);
   const [loading, setLoading] = useState(false);
@@ -83,16 +89,19 @@ const EpisodeGuide = ({
   React.useEffect(() => {
     if (initialChosen.current) return;
     if (progressLoading) {
-      fetchTVSeason(tvId, firstSeason)
-        .then((res) => { cache.current[firstSeason] = res.data; })
+      const likely = namedSeason ?? firstSeason;
+      fetchTVSeason(tvId, likely)
+        .then((res) => { cache.current[likely] = res.data; })
         .catch(() => {});
       return;
     }
     initialChosen.current = true;
     setReady(true);
-    const tracked = progress && seasons.some((s) => s.season_number === progress.season)
+    // A named season first, then the tracked one. The shield still applies to
+    // whichever opens.
+    const tracked = namedSeason ?? (progress && seasons.some((s) => s.season_number === progress.season)
       ? progress.season
-      : firstSeason;
+      : firstSeason);
     setSelectedSeason(tracked);
     loadSeason(tracked);
     // eslint-disable-next-line react-hooks/exhaustive-deps

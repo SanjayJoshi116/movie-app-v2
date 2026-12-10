@@ -7,6 +7,7 @@ import { AppProvider } from "./context/AppContext";
 import { ListsProvider } from "./context/ListsContext";
 import { FollowedPeopleProvider } from "./context/FollowedPeopleContext";
 import { NotificationsProvider } from "./hooks/useNotifications";
+import { MutedTitlesProvider } from "./context/MutedTitlesContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import "./index.css";
 import App from "./App";
@@ -35,7 +36,9 @@ root.render(
             <ListsProvider>
               <FollowedPeopleProvider>
                 <NotificationsProvider>
-                  <App />
+                  <MutedTitlesProvider>
+                    <App />
+                  </MutedTitlesProvider>
                 </NotificationsProvider>
               </FollowedPeopleProvider>
             </ListsProvider>

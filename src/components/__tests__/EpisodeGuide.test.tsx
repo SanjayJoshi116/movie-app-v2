@@ -164,3 +164,26 @@ it("a progress change re-applies the shield without switching the viewed season"
   expect(mockFetch).toHaveBeenCalledTimes(1);
   expect(within(document.body).getByText("Season 1 (3 eps)")).toBeInTheDocument();
 });
+
+describe("a season named in the address (show-news-bell)", () => {
+  it("opens on it ahead of the tracked season, with the shield on", async () => {
+    render(<EpisodeGuide tvId={1} seasons={seasons} progress={at(2, 2)} initialSeason={3} />);
+    await expandAll();
+    expect(mockFetch).toHaveBeenLastCalledWith(1, 3);
+    // Past the progress: hidden.
+    expect(screen.queryByText("S3 title 1")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Hidden to avoid spoilers").length).toBeGreaterThan(0);
+  });
+
+  it("ignores a season the show doesn't have", async () => {
+    render(<EpisodeGuide tvId={1} seasons={seasons} progress={at(2, 2)} initialSeason={99} />);
+    await screen.findByText("3 episodes");
+    expect(mockFetch).toHaveBeenLastCalledWith(1, 2);
+  });
+
+  it("opens on it without progress too", async () => {
+    render(<EpisodeGuide tvId={1} seasons={seasons} initialSeason={2} />);
+    await screen.findByText("3 episodes");
+    expect(mockFetch).toHaveBeenLastCalledWith(1, 2);
+  });
+});

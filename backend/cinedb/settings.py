@@ -287,17 +287,32 @@ PERSON_CREDITS_CACHE_PRODUCTION = {
     "LOCATION": "person_credits_cache",
     "OPTIONS": {"MAX_ENTRIES": 10_000},
 }
+# Tracked shows' TMDB facts for the bell's show news (show_news.py): one small
+# row per show, shared by every user tracking it. Its own alias, since it grows
+# with how many shows users track.
+SHOW_STATUS_CACHE_DEV = {
+    "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    "LOCATION": "show-status",
+    "OPTIONS": {"MAX_ENTRIES": 5000},
+}
+SHOW_STATUS_CACHE_PRODUCTION = {
+    "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+    "LOCATION": "show_status_cache",
+    "OPTIONS": {"MAX_ENTRIES": 20_000},
+}
 if DEBUG:
     CACHES = {
         "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
         "tmdb": TMDB_CACHE_DEV,
         "person_credits": PERSON_CREDITS_CACHE_DEV,
+        "show_status": SHOW_STATUS_CACHE_DEV,
     }
 else:
     CACHES = {
         "default": PRODUCTION_CACHE,
         "tmdb": TMDB_CACHE_PRODUCTION,
         "person_credits": PERSON_CREDITS_CACHE_PRODUCTION,
+        "show_status": SHOW_STATUS_CACHE_PRODUCTION,
     }
 
 SIMPLE_JWT = {

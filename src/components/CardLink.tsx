@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 interface CardLinkProps {
@@ -15,6 +15,7 @@ interface CardLinkProps {
   stopPropagation?: boolean;
   label?: string;
   className?: string;
+  style?: CSSProperties;
   children: ReactNode;
 }
 
@@ -23,7 +24,7 @@ export const isPlainClick = (e: MouseEvent) =>
   e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 /** A card or thumbnail that opens a page: a real, keyboard-reachable link. */
-export default function CardLink({ to, state, onNavigate, stopPropagation, label, className, children }: CardLinkProps) {
+export default function CardLink({ to, state, onNavigate, stopPropagation, label, className, style, children }: CardLinkProps) {
   const handleClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (stopPropagation) e.stopPropagation();
     if (onNavigate && isPlainClick(e)) {
@@ -38,6 +39,7 @@ export default function CardLink({ to, state, onNavigate, stopPropagation, label
       state={state}
       aria-label={label}
       className={className ? `card-link ${className}` : "card-link"}
+      style={style}
       onClick={handleClick}
     >
       {children}

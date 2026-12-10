@@ -93,8 +93,8 @@ describe("backup round trip", () => {
   it("v3 keeps follows (order, profile, followed time) and episode progress", async () => {
     const social = {
       followed: [
-        { personId: 287, name: "Brad Pitt", profilePath: "/bp.jpg", followedAt: "2024-05-01T10:00:00Z" },
-        { personId: 7, name: "Greta, \"the\" Gerwig", profilePath: null, followedAt: "2024-01-02T10:00:00Z" },
+        { personId: 287, name: "Brad Pitt", profilePath: "/bp.jpg", followedAt: "2024-05-01T10:00:00Z", scope: "acting" as const },
+        { personId: 7, name: "Greta, \"the\" Gerwig", profilePath: null, followedAt: "2024-01-02T10:00:00Z", scope: "all" as const },
       ],
       episodeProgress: [{ showId: 1396, season: 2, episode: 5 }],
     };
@@ -106,7 +106,7 @@ describe("backup round trip", () => {
   it("writes header-only follow and progress files when there are none", async () => {
     const zip = buildBackupZip(watchlist, watched, ratings, lists);
     // CSV_BOM first, so spreadsheets read the file as UTF-8.
-    expect(await zip.file("followed.csv")!.async("string")).toMatch(/^﻿?person_id,name,profile_path,followed_at$/);
+    expect(await zip.file("followed.csv")!.async("string")).toMatch(/^﻿?person_id,name,profile_path,followed_at,scope$/);
     expect(await zip.file("episode_progress.csv")!.async("string")).toMatch(/^﻿?show_id,season,episode$/);
   });
 
@@ -127,7 +127,23 @@ describe("backup round trip", () => {
     const zip = new JSZip();
     zip.file("followed.csv", "person_id,name,profile_path,followed_at\n7,Greta Gerwig,,");
     const data = await roundTrip(zip);
-    expect(data.followed).toEqual([{ personId: 7, name: "Greta Gerwig", profilePath: null }]);
+    // A backup from before follow-role-scopes: no scope column, so "all".
+    expect(data.followed).toEqual([{ personId: 7, name: "Greta Gerwig", profilePath: null, scope: "all" }]);
+  });
+
+  it("restores each follow's scope, an unknown or blank one as all for that row only", async () => {
+    const zip = new JSZip();
+    zip.file("followed.csv", [
+      "person_id,name,profile_path,followed_at,scope",
+      "1,Actor,,,acting",
+      "2,Producer,,,producing",
+      "3,Director,,,directing_writing",
+      "4,Blank,,,",
+    ].join("\n"));
+    const data = await roundTrip(zip);
+    expect(data.followed.map((f) => [f.personId, f.scope])).toEqual([
+      [1, "acting"], [2, "all"], [3, "directing_writing"], [4, "all"],
+    ]);
   });
 
   it("restores follows and progress through the per-row rules (fix-hooks-sweep-f2)", async () => {
@@ -145,10 +161,10 @@ describe("backup round trip", () => {
     zip.file("watchlist.csv", "tmdb_id,title,type,vote_average,added_at,poster_path\n13,Gump,movie,8,2023-02-29,/g.jpg");
     const data = await roundTrip(zip);
     expect(data.followed).toEqual([
-      { personId: 1, name: "Future", profilePath: "/f.jpg" },
-      { personId: 2, name: "n".repeat(500), profilePath: "/l.jpg", followedAt: "2024-01-01T00:00:00Z" },
-      { personId: 3, name: "Bad Path", profilePath: null },
-      { personId: 5, name: "Kept", profilePath: "/k.jpg", followedAt: "2024-02-29T10:00:00Z" },
+      { personId: 1, name: "Future", profilePath: "/f.jpg", scope: "all" },
+      { personId: 2, name: "n".repeat(500), profilePath: "/l.jpg", followedAt: "2024-01-01T00:00:00Z", scope: "all" },
+      { personId: 3, name: "Bad Path", profilePath: null, scope: "all" },
+      { personId: 5, name: "Kept", profilePath: "/k.jpg", followedAt: "2024-02-29T10:00:00Z", scope: "all" },
     ]);
     expect(data.episodeProgress).toEqual([{ showId: 60059, season: 2, episode: 3 }]);
     expect(data.watchlist).toHaveLength(1);

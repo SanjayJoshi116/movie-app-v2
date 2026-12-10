@@ -2,13 +2,16 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Alert, Row, Col, Card, Tag, Button, Typography, Empty, Spin, Divider, Tooltip, theme } from "antd";
-import { StarFilled, BulbOutlined, SearchOutlined, EyeOutlined, EyeFilled, BookOutlined, BookFilled } from "@ant-design/icons";
+import { StarFilled, BulbOutlined, SearchOutlined, EyeOutlined, EyeFilled, EyeInvisibleOutlined, BookOutlined, BookFilled } from "@ant-design/icons";
 import { useAppContext } from "../context/useAppContext";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
 import { useRatingsContext } from "../context/RatingsContext";
 import { titleKey } from "../utils/titleKey";
 import { useToast } from "../hooks/useToast";
+import { useMuteTitle } from "../hooks/useMuteTitle";
+import { useMuteActions } from "../context/MutedTitlesContext";
+import type { MediaType } from "../types";
 import { getApiError } from "../utils/apiError";
 import { RateQueuePrompt } from "../components/RateQueuePrompt";
 import {
@@ -41,7 +44,11 @@ const SS_TYPE_FILTER = "foryou_type_filter";
 type NavigateFn = (path: string, opts?: object) => void;
 
 /** `from` is the page hosting the card: the detail page's Back returns there. */
-const RecCard = memo(function RecCard({ item, navigate, from }: { item: PersonalizedRecSection["items"][number]; navigate: NavigateFn; from: string }) {
+const RecCard = memo(function RecCard({ item, navigate, from, onMute }: {
+  item: PersonalizedRecSection["items"][number]; navigate: NavigateFn; from: string;
+  /** "New from {name}" cards offer Not interested (mute-notification-items). */
+  onMute?: (mediaId: number, mediaType: MediaType, title: string) => Promise<void>;
+}) {
   const path = `/${item.type === "movie" ? "movie" : "tv"}/${item.id}`;
   const idleIconColor = useActionIconColor();
   // Explicit add/remove, never toggle (like MediaCard): the action is the one
@@ -82,6 +89,13 @@ const RecCard = memo(function RecCard({ item, navigate, from }: { item: Personal
         <Card.Meta
           title={<span style={{ fontSize: FONT_SIZE.emphasis, lineHeight: "1.3", display: "block" }}>{item.title}</span>}
           description={
+            <>
+            {/* "New from {name}" items: the person's role on the title (plain text). */}
+            {item.role && (
+              <Typography.Text type="secondary" ellipsis style={{ fontSize: FONT_SIZE.caption, display: "block" }}>
+                {item.role}
+              </Typography.Text>
+            )}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
               <Tag color={ratingColor(item.voteAverage)} style={{ margin: 0 }}>
                 <StarFilled style={{ marginRight: 2 }} />
@@ -130,6 +144,18 @@ const RecCard = memo(function RecCard({ item, navigate, from }: { item: Personal
                     aria-label={`${isInWatchlist(item.id, item.type) ? "Remove from watchlist" : "Add to watchlist"}: ${item.title}`}
                   />
                 </Tooltip>
+                {onMute && (
+                  <Tooltip title="Not interested">
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<EyeInvisibleOutlined />}
+                      style={{ color: idleIconColor }}
+                      onClick={(e) => { e.stopPropagation(); void onMute(item.id, item.type, item.title); }}
+                      aria-label={`Not interested: ${item.title}`}
+                    />
+                  </Tooltip>
+                )}
                 <Button
                   size="small"
                   type="primary"
@@ -141,6 +167,7 @@ const RecCard = memo(function RecCard({ item, navigate, from }: { item: Personal
                 </Button>
               </div>
             </div>
+            </>
           }
         />
       </Card>
@@ -166,16 +193,24 @@ const RecCard = memo(function RecCard({ item, navigate, from }: { item: Personal
   );
 });
 
-export function SectionRow({ section, navigate, from = "/recommendations" }: { section: PersonalizedRecSection; navigate: NavigateFn; from?: string }) {
+export function SectionRow({ section, navigate, from = "/recommendations", mutable = false }: {
+  section: PersonalizedRecSection; navigate: NavigateFn; from?: string;
+  /** A "New from {name}" section: its cards can be muted, and muted ones leave at once. */
+  mutable?: boolean;
+}) {
+  const { isMuted } = useMuteActions();
+  const { muteTitle } = useMuteTitle();
+  const items = mutable ? section.items.filter((i) => !isMuted(i.id, i.type)) : section.items;
+  if (items.length === 0) return null;
   return (
     <div key={section.key}>
       <Divider orientation="left">
         <Typography.Text strong style={{ fontSize: FONT_SIZE.emphasis }}>{section.label}</Typography.Text>
       </Divider>
       <Row gutter={[16, 20]} style={{ marginBottom: 8 }}>
-        {section.items.map((item) => (
+        {items.map((item) => (
           <Col key={`${item.type}-${item.id}`} xs={12} sm={8} md={6} lg={4} xl={4}>
-            <RecCard item={item} navigate={navigate} from={from} />
+            <RecCard item={item} navigate={navigate} from={from} onMute={mutable ? muteTitle : undefined} />
           </Col>
         ))}
       </Row>
@@ -498,7 +533,7 @@ function RecommendationsPage() {
             />
           )}
           {filteredFollowed.map((section) => (
-            <SectionRow key={section.key} section={section} navigate={navigate} />
+            <SectionRow key={section.key} section={section} navigate={navigate} mutable />
           ))}
           {filteredPersonalized.map((section) => (
             <SectionRow key={section.key} section={section} navigate={navigate} />

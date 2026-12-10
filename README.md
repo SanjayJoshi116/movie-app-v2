@@ -28,7 +28,7 @@ CINE DB is a full-stack movie and TV tracking app: a React + TypeScript frontend
 
 ## Highlights
 
-- **53 REST API endpoints** across health check, TMDB proxy, auth, watchlist/watched, ratings, lists, stats, episode progress, follows, recommendations, notifications, and TMDB OAuth (`## API Overview` below)
+- **57 REST API endpoints** across health check, TMDB proxy, auth, watchlist/watched, ratings, lists, stats, episode progress, follows, recommendations, notifications, and TMDB OAuth (`## API Overview` below)
 - **JWT auth** with silent refresh + rotation/blacklisting (coordinated across browser tabs), server-side logout, all other sessions revoked on password change/reset, email-based password reset
 - **Personalized recommendations** — K-means clustering (scikit-learn) over rating-weighted genre vectors, pre-computed and cached per user
 - **Dockerized, 3-service production stack** — nginx + React build, Django/Gunicorn, PostgreSQL (`## Docker Setup`)
@@ -76,7 +76,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 | Discovery | Browse/search movies, TV, anime, and people; advanced filters, genre tags, infinite scroll |
 | Detail Pages | Cast, videos, reviews, recommendations, watch providers, episode guide + progress tracker |
 | Library | Watchlist, Watched, ratings/reviews, custom lists, CSV import/export, Stats dashboard, Release Calendar |
-| Social | Follow people, personalized/followed-people recommendations, in-app notification bell for new releases from people you follow |
+| Social | Follow people (everything, acting only, or directing & writing), personalized/followed-people recommendations, in-app notification bell for new releases from people you follow and new episodes of shows you track, "Not interested" per title |
 | Auth | JWT login/register, email password reset, profile photo upload |
 | UI/UX | Dark/light themes, toasts, skeleton loaders, responsive 3-tier layout, Framer Motion transitions |
 
@@ -96,10 +96,11 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Reviews** — TMDB reviews on both Movie and TV detail pages, rendered as a 2-column card grid
 - **Add to List** — Shared modal (`AddToListModal.tsx`) with search-existing-lists and inline create-new-list, opened from the detail page or any browse/search/recommendation card — never a dead end even with zero lists yet
 - **Mark as Watched** — Opens a confirm modal (`MarkWatchedModal.tsx`) instead of an instant toggle; it stays put while saving and keeps what you entered if the save fails; auto-fetches the title's runtime and streaming platforms from TMDB so you just pick (or type "Other") rather than typing anything — feeds the Stats page's Hours Watched and Platform Breakdown. Un-marking stays a one-click toggle.
-- **Episode Guide** — Season/episode breakdown on TV detail pages, with the episode list for the selected season behind its own toggle. For a show you track (and haven't marked watched) it opens on your current season and hides the title, still and overview of every episode after your progress; air date, runtime and score stay visible, "Show details for episode N" reveals one episode, and a "Hide spoilers" switch turns the shield off on this device
-- **Episode Progress Tracker** — Track your current season and episode per show, with +/- controls bounded by the show's actual season and episode counts; edit or delete progress at any time. A failed load shows Retry instead of "not tracked" (so a save can't overwrite real progress), and a double click on Next or Save sends one write
+- **Episode Guide** — Season/episode breakdown on TV detail pages, with the episode list for the selected season behind its own toggle. A link to `/tv/:id?season=n` (the bell's show news) opens that season; otherwise, for a show you track (and haven't marked watched), it opens on your current season. It hides the title, still and overview of every episode after your progress; air date, runtime and score stay visible, "Show details for episode N" reveals one episode, and a "Hide spoilers" switch turns the shield off on this device
+- **Episode Progress Tracker** — Track your current season and episode per show, with +/- controls bounded by the show's actual season and episode counts; edit or delete progress at any time. Reaching the final episode of a show that has ended (or been canceled) offers to mark it watched, through the usual Mark as Watched dialog; "Not now" hides the offer for that visit. A failed load shows Retry instead of "not tracked" (so a save can't overwrite real progress), and a double click on Next or Save sends one write
 - **Person Pages** — Actor/crew bios with Movies/TV/Photos tabs (full, uncapped filmography with role/character per credit); info panel includes Known For, Birthday/Deathday, Place of Birth, IMDb, and Website links (a homepage becomes a link only for an `http`/`https` address, since TMDB data is community-edited); a malformed id such as `/person/abc` shows the not-found page without fetching anything; failed credit requests show an error with Retry (credits only), never "No credits"
-- **Follow Actors & Directors** — Follow any person from their detail page or browse/search card; their acting and crew work both count (talk-show and news appearances don't). Manage followed people at `/following`, including a search/sort bar and a "Recommended From People You Follow" section ("New from {name}": their last two years and upcoming work, newest first); a failed load shows an error with Retry instead of "not following anyone". A new follow shows first, and notifications refresh right after a follow or unfollow. Up to 1,000 followed people
+- **Follow Actors & Directors** — Follow any person from their detail page or browse/search card; their acting and crew work both count (talk-show and news appearances don't). Manage followed people at `/following`, including a search/sort bar and a "Recommended From People You Follow" section ("New from {name}": their last two years and upcoming work, newest first); a failed load shows an error with Retry instead of "not following anyone". A new follow shows first, and notifications refresh right after a follow or unfollow. Each follow has a scope, set on its Following card or the person page: everything, acting only, or directing & writing (directing, writing and creator credits); items say the person's role ("as Tyler Durden", "Director"). Rating a title 9 or more on its detail page offers to follow its director or creators (directing & writing) and its lead (acting), only people not followed yet. Up to 1,000 followed people
+- **Notification Bell** — New releases from people you follow (last 30 days and the next few), and for shows you track and haven't marked watched, "S3E4 is out" when an episode past your progress aired in the last 30 days and "Season 4 starts <date>" when a new season is dated; episodes are named by number only, never by title. Unread until you next open the bell. "Not interested" on any item, or on a "New from" card, hides that title from the bell and "New from" for good (with Undo); the Following page lists hidden titles to unmute, up to 1,000. A tab in the background doesn't poll; it checks once when you come back if a poll fell due
 
 ### Library
 - **Watchlist & Watched** — Save and track movies/TV shows; tied to your account. Both paginate (12–96 per page, page and size in the URL), and removing the last items on the last page moves back a page instead of leaving it blank
@@ -111,15 +112,15 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Search, Sort & Export** — Both Watchlist and Watched pages support title search, multiple sort options (newest, title, rating), and one-click CSV export. Every exported CSV is spreadsheet-safe: a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'` so Excel/Sheets show it as text, and the app's own importers remove it again, so backups round-trip exactly
 - **Ratings & Reviews** — Rate anything 1–10 and write personal notes; remove a rating from the same dialog. A failed save keeps the dialog open with what you typed, and the dialog can't be closed while a save is in flight. Editing only the review doesn't re-send the score to TMDB. **Rate your watched titles** (`/watched/rate`, linked from Watched and Recommendations when titles are unrated) goes through every watched title without a rating, newest first, one tap (or key) per score; skip, undo, and a failed save puts the title back
 - **User Lists** — Create, rename, and delete named lists; add or remove any movie or show; create and edit dialogs submit once even on a double-click; list cards open from the keyboard; each list has its own page (`/lists/:id`) with a search/sort/type-filter bar for its items, scoped CSV import, and export as CSV. The lists grid itself has a search/sort bar and each card shows a poster "theme image" (its first item's poster). A list can be duplicated or merged into another list; Watched and Watchlist save what the current search, filter and sort show as a new list; a movie in a TMDB collection saves the whole collection as a list, in release order
-- **Library Limits** — Up to 20,000 watched titles, 20,000 watchlist titles, 20,000 ratings, 200 lists, 2,000 titles per list, 1,000 followed people, 20,000 shows with episode progress, 20,000 titles on the Didn't finish shelf and 50 pinned watchlist titles. Adding past a limit says so; an import fills up to it and reports the rest; anything stored before the limits stays. A title imported without a name shows as "Untitled (#id)"
+- **Library Limits** — Up to 20,000 watched titles, 20,000 watchlist titles, 20,000 ratings, 200 lists, 2,000 titles per list, 1,000 followed people, 20,000 shows with episode progress, 20,000 titles on the Didn't finish shelf, 50 pinned watchlist titles and 1,000 titles hidden from notifications. Adding past a limit says so; an import fills up to it and reports the rest; anything stored before the limits stays. A title imported without a name shows as "Untitled (#id)"
 - **CSV Import** — Bulk-import a watched history from any CSV with a TMDB ID column (optional `type`/`media_type` column); the Watched page's own export (watched time and zone, runtime, platform, poster) imports back without losing any of them, and makes no TMDB lookups for rows that already carry a poster and a score; an oversized poster value is dropped for that row only; a title over 500 characters is shortened without splitting an emoji, and length limits count characters as the server does; a file that can't be read says so; watched list refreshes immediately after import
-- **Full Backup & Restore** — "Export All Data (ZIP)" in the profile modal writes watchlist, watched (with runtime/platform), ratings with reviews, every list (names, descriptions, empty lists), followed people, episode progress, the Didn't finish shelf and watchlist pins, plus a `manifest.json` (format v3). Importing it restores original timestamps, skips anything you already have, and reports added/skipped/failed per section, plus rows without a TMDB id and rows not added because a collection is full (a list it couldn't create counts as failed, even an empty one). Lists that share a name stay separate. Older v1/v2 backups still import. A bad value in one backup row (poster, runtime, platform, zone, rating, time, oversized review) is dropped for that row only instead of failing its batch. Poster lookups during any import are paced under the TMDB proxy's rate limit, made once per title, skipped for rows the file already covers, and shown with progress; the result says how many titles ended up without a poster
+- **Full Backup & Restore** — "Export All Data (ZIP)" in the profile modal writes watchlist, watched (with runtime/platform), ratings with reviews, every list (names, descriptions, empty lists), followed people (with their scope), episode progress, the Didn't finish shelf, watchlist pins and titles hidden from notifications, plus a `manifest.json` (format v3). Importing it restores original timestamps, skips anything you already have, and reports added/skipped/failed per section, plus rows without a TMDB id and rows not added because a collection is full (a list it couldn't create counts as failed, even an empty one). Lists that share a name stay separate. Older v1/v2 backups still import. A bad value in one backup row (poster, runtime, platform, zone, rating, time, oversized review) is dropped for that row only instead of failing its batch. Poster lookups during any import are paced under the TMDB proxy's rate limit, made once per title, skipped for rows the file already covers, and shown with progress; the result says how many titles ended up without a poster
 - **Signed-in devices** — Edit Profile's Devices tab lists where the account is signed in (browser and system, sign-in and last-active dates, this device marked) and signs out one device or all others. A signed-out device stops at its next token refresh, within an hour.
-- **Danger Zone safety net** — Edit Profile's Danger Zone offers "Download a backup first" (the same backup and the same refuse-if-incomplete rule as Export All), then "Clear my library": one password-confirmed step that removes the watched history, watchlist, ratings, lists, followed people, episode progress and the Didn't finish shelf together (all or nothing) and keeps the account, profile, photo and TMDB connection. Import All from Backup into the emptied library gives an exact restore. Ratings already sent to TMDB stay there.
+- **Danger Zone safety net** — Edit Profile's Danger Zone offers "Download a backup first" (the same backup and the same refuse-if-incomplete rule as Export All), then "Clear my library": one password-confirmed step that removes the watched history, watchlist, ratings, lists, followed people, episode progress, the Didn't finish shelf and titles hidden from notifications together (all or nothing) and keeps the account, profile, photo and TMDB connection. Import All from Backup into the emptied library gives an exact restore. Ratings already sent to TMDB stay there.
 - **Stats Dashboard** — Visual overview of your watch history at `/stats`: total counts, movie vs TV split (pie chart), personal rating distribution (bar chart), monthly activity + activity heatmap (side by side), top genres, rating-by-genre, language, and decade breakdowns (bar charts), platform breakdown (bar chart, from what you picked when marking things watched), hours watched, reviews written, lists count, and watchlist backlog size. Genre charts merge TMDB's movie and TV genres into one family (Action and Adventure count with TV's "Action & Adventure"). **Hot takes** compares your ratings with TMDB's score (from 5 watched and rated titles): your average offset ("you rate 1.4 above TMDB"), a contrarian score, and your biggest guilty pleasures and not-for-you titles. After a big import, while title details still wait for tomorrow's TMDB fetch budget, Stats says how many (and For You says it's built from part of the library for now).
 - **Welcome page** — A new account lands on `/welcome` after registering: this week's trending movies and shows as a poster grid, where tapping one opens the rating dialog. The ratings give For You something to start from without marking anything watched; continue to For You once a title is rated above 4, or skip to Movies. For You's empty state links back to it
 - **Recommendations** — Personalized suggestions based on your watch history, plus "Because you watched X" sections and recommendations from people you follow (`/recommendations`); search and media-type filter narrow the sections, and each card has inline mark-watched / add-to-watchlist icons so you don't have to open the detail page first. Results are pre-computed at backend startup and served instantly from DB cache. On a cold cache (first-ever request, large watch history) the page polls the API every few seconds and shows a "crunching your watch history" state until results land. The "updating" state is right whichever server process answers, and a refresh during a TMDB outage keeps your previous recommendations instead of emptying them. Genres are matched per media type (a movie genre is never sent to TV discover), a rating change refreshes recommendations, titles you rated 4 or below never seed "Because you watched", titles you rated above 4 without marking them watched count too ("Because you rated X"), and a group still computing after polling shows Retry. After a big import, while title details wait for tomorrow's TMDB fetch budget, the page says it's built from part of the library for now
-- **Release Calendar** — The most popular releases of the next 7 days (every day of the window, not only the first), grouped by date under sticky headers, title search, "Jump to Today", one-click iCal export of what's shown (`.ics`, standards-compliant: `DTSTAMP`, escaped titles, folded long lines) for Google Calendar / Apple Calendar (`/calendar`); a failed load shows an error with Retry, and changing the filter mid-request never shows the old results
+- **Release Calendar** — The most popular releases of the next 7 days (every day of the window, not only the first), grouped by date under sticky headers, title search, "Jump to Today", one-click iCal export of what's shown (`.ics`, standards-compliant: `DTSTAMP`, escaped titles, folded long lines) for Google Calendar / Apple Calendar (`/calendar`); a failed load shows an error with Retry, and changing the filter mid-request never shows the old results. A "From people you follow" switch adds the window's dated releases from people you follow (within each follow's scope, marked with who it's from), read from what the bell already saved; it says when some people's releases aren't loaded yet, and a failure there keeps the popular releases
 
 ### Auth
 - **Login / Register** — JWT-based auth; tokens stored in `localStorage`. Sign in, Create account, Forgot and Reset password share one stage: a gold projector beam onto the form card, the CINE DB wordmark and a tagline, readable in both themes; it adapts to the screen height, and on Android the keyboard shrinks the page so sign-in stays above it. Signed-in users opening `/login`, `/register` or `/forgot-password` are sent straight on (no form flash); unknown URLs show a "Page not found" page instead of silently redirecting. An email address belongs to one account, even when two sign-ups or email changes race
@@ -206,7 +207,7 @@ backend/
 │   │                            #   RatingEntry, UserList, UserListItem, EpisodeProgress,
 │   │                            #   FollowedPerson, UserRecommendationCache (pre-computed rec cache per user),
 │   │                            #   TMDBProfile (TMDB OAuth session), Profile (avatar ImageField),
-│   │                            #   LoginFailure (per-username failed-password count)
+│   │                            #   LoginFailure (per-username failed-password count), AbandonedEntry, MutedTitle
 │   ├── serializers.py           # DRF serializers (camelCase field aliases, FiniteFloatField, MediaIdentityMixin,
 │   │                            #   restated length/range bounds, small input serializers for ad-hoc endpoints)
 │   ├── bulk_import.py           # bulk_import(): shared create-only, all-or-nothing bulk endpoint helper;
@@ -236,8 +237,11 @@ backend/
 │   ├── lists_views.py           # user lists + list items CRUD (incl. PATCH rename) + items bulk remove
 │   ├── tmdb_views.py            # TMDB OAuth (request token, session, disconnect), library import, rating push
 │   ├── stats_views.py           # stats aggregation + genre cache (cold lookup time-boxed, fallback cached briefly)
-│   ├── social_views.py          # episode progress + followed people (paginated list) + recs (time-budgeted);
-│   │                            #   credits cleaned at fetch, own FOLLOWED_POOL, late results cached next call
+│   ├── social_views.py          # episode progress + followed people (paginated list, scope PATCH) + recs
+│   │                            #   (time-budgeted); credits cleaned at fetch with roles, own FOLLOWED_POOL,
+│   │                            #   late results cached next call; followed-people/upcoming (cache only)
+│   ├── notifications_views.py   # New-release + show-news poll (one shared deadline), mark-seen, muted titles
+│   ├── show_news.py             # Tracked shows' status/last/next episode, show_status cache, ≤20 fetches per poll
 │   ├── urls.py                  # /api/ endpoint routing
 │   ├── recommendations.py       # K-means genre clustering + followed-people recommendations;
 │   │                            #   _compute_for_you / _compute_personalized are standalone fns
@@ -338,6 +342,9 @@ src/
 │   ├── LibrarySelectTools.tsx   # Select-mode actions: Add to list, Mark watched, Remove
 │   ├── BulkMarkWatchedDialog.tsx # Marks a selection watched: paced runtime lookups, one bulk write
 │   ├── TmdbPushModal.tsx        # Send my ratings to TMDB: diff, progress, resume
+│   ├── FollowScopeSelect.tsx    # Follow scope picker (everything / acting / directing & writing)
+│   ├── FollowNudge.tsx          # After a 9+ rating: follow the director/creators and the lead
+│   ├── MutedTitlesSection.tsx   # Following page: titles hidden from notifications, Unmute each
 │   ├── MovieDetails.tsx         # Includes add-to-list with checkbox toggle (add + remove)
 │   └── TVShowDetails.tsx        # Includes episode progress tracker; add-to-list with toggle
 ├── context/
@@ -350,6 +357,7 @@ src/
 │   ├── ListsContext.tsx          # User lists state
 │   ├── AbandonedContext.tsx      # Wraps useAbandoned() (Didn't finish shelf)
 │   ├── FollowedPeopleContext.tsx # App-wide followed-people state; fetches lazily on first consumer
+│   ├── MutedTitlesContext.tsx   # Titles hidden from notifications; list fetched lazily, mute/unmute refresh the bell
 │   ├── useAppContext.ts          # Back-compat shim merging the 4 split contexts into the original shape
 │   └── useListsContext.ts
 ├── hooks/
@@ -362,7 +370,8 @@ src/
 │   ├── useLists.ts              # Async CRUD → /api/lists/ (items carry _itemId for DELETE)
 │   ├── useEpisodeProgress.ts    # Fetch/update/delete episode progress → /api/episode-progress/
 │   ├── useFollowedPeople.ts     # Reader for FollowedPeopleProvider (follow/unfollow → /api/followed-people/)
-│   ├── useNotifications.ts      # NotificationsProvider (single new-release poller) + reader hook
+│   ├── useNotifications.ts      # NotificationsProvider (single poller, visible tabs only) + reader hook
+│   ├── useMuteTitle.ts          # "Not interested" / unmute with their toasts (Undo)
 │   ├── useInfiniteScroll.ts     # IntersectionObserver for infinite scroll + scroll restoration
 │   ├── usePaginatedFetch.ts     # Shared fetch-page-1/loadMore/restore-on-back-nav logic for
 │   │                            #   Home/Anime/People/Search; error + retry(), drops stale-query responses;
@@ -447,6 +456,9 @@ src/
 │   │                            #   Movie/TV detail pages' Recommendations and Similar sections
 │   ├── watchRuntime.ts          # prefillRuntime(): Mark as Watched runtime (movie runtime, TV episodes × runtime)
 │   ├── spoilerShield.ts         # isEpisodeHidden(): which episodes the Episode Guide hides
+│   ├── finishShow.ts            # isFinalEpisode(): progress at the last aired episode of an ended show
+│   ├── followNudge.ts           # nudgeCandidates(): director/creators and lead from the loaded credits
+│   ├── pageVisibility.ts        # isPageVisible(): the notifications poll pauses in hidden tabs
 │   ├── personCredits.ts         # Person credits newest first; mergeCrew() = one card per title, jobs joined
 │   ├── listImport.ts            # orderForImport(): undated rows reversed so a list keeps file order
 │   ├── ratingQueue.ts           # buildRatingQueue()/countUnrated(): watched titles without a rating, newest first
@@ -466,6 +478,7 @@ src/
 │   ├── limits.ts                # INT32_MAX (the server's integer bound: imported ids, route ids)
 │   ├── providers.ts             # PROVIDER_SEARCH_URLS — TMDB provider_id → deep-link URL builder
 │   ├── taste.ts                 # LIKED_ABOVE / isLiked() — a rating above 4 seeds recommendations (mirrors the backend)
+│   ├── followScopes.ts          # FollowScope values and labels (mirrors FollowedPerson.scope)
 │   └── media.ts                 # resolveAvatarUrl() — resolves a user's relative avatar_url against
 │                                #   REACT_APP_MEDIA_BASE_URL (empty = same-origin; dev goes through CRA's proxy)
 ├── theme/
@@ -765,6 +778,7 @@ src/hooks/__tests__/
 ├── useInfiniteScroll.test.tsx    # A failed page is requested once, not in a loop, until Retry
 ├── sessionGeneration.test.tsx    # Library/notification responses from a signed-out session are dropped
 ├── useNotifications.test.tsx     # A poll in flight can't bring back a badge just marked seen; follow change refreshes
+├── useMuteTitle.test.tsx         # Undo unmutes only in the session that muted
 ├── useActionIconColor.test.tsx   # Gold in dark mode, the light theme's text color in light
 └── usePaginatedFetch.test.tsx    # Incl. StrictMode replay guard (no dev-only double fetch), load-more error,
                                   #   restore at most 4 pages at a time, stops on failure, Retry restores again
@@ -775,6 +789,7 @@ src/context/__tests__/
 ├── AuthContext.sync.test.tsx     # Other tab logs out / signs in as someone else / updates the profile
 ├── AuthContext.lateResponse.test.tsx # A profile/avatar response landing after sign-out + another sign-in is dropped
 ├── FollowedPeopleContext.test.tsx # Lazy fetch, state shared across consumers, new follow first, `changes`
+├── MutedTitlesContext.test.tsx   # Lazy list, writes after the server answers, one bell refresh, none after sign-out
 └── UIContext.test.tsx            # Search, adult content and genres reset on sign-out; theme kept
 
 src/api/__tests__/
@@ -828,6 +843,9 @@ src/utils/__tests__/
 ├── tmdbRatingPusher.test.ts     # Diff, 2 per request, 429 wait, 409 stop and resume
 ├── watchlistPins.test.ts        # Backup pin times restored, older files unpinned, bad times dropped, pinsDropped reported
 ├── didNotFinishBackup.test.ts   # didnt_finish.csv in and out; older backups import
+├── finishShow.test.ts           # Final episode only for Ended/Canceled shows with known numbers
+├── followNudge.test.ts          # Directors (movie) or creators (TV), at most two, plus the lead; bad ids dropped
+├── mutedBackup.test.ts          # muted.csv in and out; older backups import
 └── documentTheme.test.ts         # Body class, color-scheme and theme-color follow the theme
 
 src/components/__tests__/
@@ -844,6 +862,12 @@ src/components/__tests__/
 ├── DidNotFinishButton.test.tsx  # Not offered for watched titles; watchlist kept or dropped; refused add stays open
 ├── TmdbPushModal.test.tsx       # Sends only missing/different ratings, in-sync, 429 resend, 409 asks to reconnect
 ├── bulkActions.test.tsx         # Select mode actions on Watched/Watchlist/list pages
+├── FollowScopeSelect.test.tsx   # Saves a pick, failed save keeps the scope shown
+├── MutedTitlesSection.test.tsx  # Lists hidden titles, unmute by name, failed unmute reported
+├── NotificationBellMute.test.tsx # Not interested removes an item once the server answered; Undo
+├── NotificationBellRole.test.tsx # Role next to the name; show-news items link to the season
+├── finishShowOffer.test.tsx     # Offer at the final episode of an ended show; Not now; opens Mark as Watched
+├── followNudge.test.tsx         # 9+ rating offers follows with matching scopes; waits for follow state
 ├── listTools.test.tsx           # Duplicate, merge (source deleted only when all in), save as list
 ├── LoadMoreError.test.tsx        # Inline load-more failure + Retry
 ├── TmdbStatusNotice.test.tsx     # One notice (saved data, or "can't load" when nothing is saved); hides on a live
@@ -888,6 +912,7 @@ src/pages/__tests__/
 ├── WelcomePage.test.tsx          # Interleave + dedupe, rate shows the score, failed save, load error + Retry, onward
 ├── DidNotFinishPage.test.tsx    # Shelf page: load, error, empty, remove
 ├── WatchlistPins.test.tsx       # Pinned band first (newest pin), type filter applies, pin button, failed pin reported
+├── CalendarFollowed.test.tsx    # Followed releases switch: merged, deduped, uncached note, failure keeps the calendar
 ├── RateQueuePage.test.tsx        # Queue order, tap saves and moves on, failed save back first, skip, undo (tap order, a save
 │                                 #   during an undo kept), keys (held key once, ignored in fields and dialogs), load states
 ├── PersonPage.test.tsx           # Failed credits → error with Retry (credits only), partial tabs kept
@@ -1008,6 +1033,10 @@ backend/userdata/tests/
 ├── test_library_snapshot.py        # Every collection updated, no erase, score step, no refresh
 ├── test_tmdb_push.py               # Stored score sent, 2 per request, budget pin, lock try, 409 counts
 ├── test_watchlist_pins.py          # PATCH pinned, 50-pin limit, bulk pinsDropped
+├── test_follow_scopes.py           # Scope PATCH/bulk, roles merged per title, scope filters poll, mark-seen, New from
+├── test_followed_upcoming.py       # Calendar's followed releases: cache only, range ≤31 days, scope, uncached count
+├── test_muted_titles.py            # Mute CRUD, ownership, limit, kept out of poll/mark-seen/New from/calendar
+├── test_show_news.py               # Episode and season items, ≤20 fetches, shared deadline, 404 cached, seen keys
 ├── test_bulk_import.py             # Bulk watchlist/watched/ratings/list items: create-only, timestamps,
 │                                   #   all-or-nothing; list createdAt on create only; counts add up;
 │                                   #   account deleted mid-import → 401
@@ -1074,6 +1103,9 @@ e2e/
 ├── library-filters.spec.ts # Per-list search kept, last item on the last page (Watched and Watchlist),
 │                           #   Watchlist pages, a missing list is not-found, the Movies/TV type filter
 │                           #   on Watchlist, Watched and a list (with search, kept over a reload)
+├── follow-scopes.spec.ts  # Change a follow's scope on the Following page
+├── follow-nudge.spec.ts   # Rate a movie 9, follow its director from the offer
+├── finish-show.spec.ts    # Final episode of an ended show offers Mark as watched; airing shows don't
 ├── theme-readability.spec.ts # Computed-color checks for Stats, card icons, empty states, placeholders
 └── responsive.spec.ts     # Sidebar/bottom-nav per breakpoint (phone/tablet/desktop), auth-card and
                             #   bottom-nav no-overflow at 320px, notification popup on-screen +
@@ -1169,12 +1201,16 @@ Every job has a `timeout-minutes` cap (e2e 15, the others 20), and `e2e/python/p
 | GET/POST/PATCH/DELETE | `/api/episode-progress/<show_id>/`    | Get/set/update/delete episode progress             |
 | GET/POST        | `/api/followed-people/`                     | List followed people / follow a person             |
 | POST            | `/api/followed-people/bulk/`                | Bulk-restore follows, create-only, keeps followed time |
-| DELETE          | `/api/followed-people/<person_id>/`         | Unfollow a person                                  |
+| PATCH/DELETE    | `/api/followed-people/<person_id>/`         | Change a follow's scope / unfollow a person        |
+| GET             | `/api/followed-people/upcoming/`            | Followed people's dated releases in `from`–`to` (≤31 days, cache only) |
 | GET             | `/api/recommendations/for-you/`             | Trending + genre-based recommendations             |
 | GET             | `/api/recommendations/personalized/`        | K-means clustered personalized recommendations     |
 | GET             | `/api/recommendations/followed-people/`     | Top-rated credits from followed people             |
-| GET             | `/api/notifications/new-releases/`          | New releases (last 30 days) from followed people   |
+| GET             | `/api/notifications/new-releases/`          | New releases from followed people + tracked shows' news |
 | POST            | `/api/notifications/mark-seen/`             | Mark notifications as read                         |
+| GET/POST        | `/api/notifications/muted/`                 | List or add titles hidden from notifications       |
+| POST            | `/api/notifications/muted/bulk/`            | Bulk-restore muted titles, create-only (backup)    |
+| DELETE          | `/api/notifications/muted/<type>/<id>/`     | Unmute a title                                     |
 | GET             | `/api/tmdb-auth/request-token/`             | Start TMDB OAuth flow                              |
 | POST            | `/api/tmdb-auth/create-session/`            | Complete TMDB OAuth, store session                 |
 | GET             | `/api/tmdb-auth/status/`                    | Check if TMDB account is connected                 |

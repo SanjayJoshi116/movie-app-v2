@@ -56,6 +56,26 @@ class AbandonedEntry(models.Model):
         return f"{self.user.username} — {self.title}"
 
 
+class MutedTitle(models.Model):
+    """mute-notification-items: a title the user doesn't want in the bell or in
+    "New from" sections, whichever followed person it comes through. The title
+    is kept so the Following page can list mutes without a TMDB call."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="muted_titles")
+    media_id = models.IntegerField()
+    media_type = models.CharField(max_length=10, choices=MEDIA_TYPES)
+    title = models.CharField(max_length=500, blank=True, default="")
+    # default, not auto_now_add: a backup restore supplies the original time.
+    muted_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        unique_together = ("user", "media_id", "media_type")
+        indexes = (models.Index(fields=["user", "-muted_at", "-id"], name="muted_user_date_idx"),)
+
+    def __str__(self):
+        return f"{self.user.username} muted {self.title}"
+
+
 class WatchedEntry(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="watched")
     media_id = models.IntegerField()
@@ -235,11 +255,23 @@ class Profile(models.Model):
 
 
 class FollowedPerson(models.Model):
+    # Which of the person's work counts for this follow (follow-role-scopes).
+    SCOPE_ALL = "all"
+    SCOPE_ACTING = "acting"
+    SCOPE_DIRECTING_WRITING = "directing_writing"
+    # Which of a followed person's work counts for a follow (follow-role-scopes).
+    SCOPE_CHOICES = (
+        (SCOPE_ALL, "Everything"),
+        (SCOPE_ACTING, "Acting"),
+        (SCOPE_DIRECTING_WRITING, "Directing and writing"),
+    )
+
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="followed_people")
     person_id = models.IntegerField()
     name = models.CharField(max_length=500)
     profile_path = models.CharField(max_length=500, blank=True, null=True)
     followed_at = models.DateTimeField(default=timezone.now)
+    scope = models.CharField(max_length=20, choices=SCOPE_CHOICES, default=SCOPE_ALL)
 
     class Meta:
         unique_together = ("user", "person_id")

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, mockAuthedBase } from "./fixtures";
 import type { TMDBMovieSummary, TMDBTVSummary } from "../src/types/tmdb";
+import type { FollowedUpcomingDTO } from "../src/types/domain";
 
 // release-calendar / calendar-export specs: the window's most popular releases,
 // and an iCal export that holds only what the title filter shows.
@@ -60,4 +61,36 @@ test("iCal export holds only the releases the title filter shows", async ({ page
   expect(ics).toContain("Batman Returns Again");
   expect(ics).toContain("Batman Show");
   expect(ics).not.toContain("Quiet Drama");
+});
+
+test("the followed switch adds a followed person's release and exports it", async ({ page }) => {
+  await page.route("**/api/tmdb/discover/movie**", (route) =>
+    route.fulfill({ json: { results: [movie(1, "Big Film")], page: 1, total_pages: 1, total_results: 1 } }));
+  await page.route("**/api/tmdb/discover/tv**", (route) =>
+    route.fulfill({ json: { results: [], page: 1, total_pages: 1, total_results: 0 } }));
+  const windows: Array<[string | null, string | null]> = [];
+  await page.route("**/api/followed-people/upcoming/**", (route) => {
+    const url = new URL(route.request().url());
+    windows.push([url.searchParams.get("from"), url.searchParams.get("to")]);
+    const json: FollowedUpcomingDTO = {
+      items: [{ id: 9, type: "movie", title: "Small Film", posterPath: null, voteAverage: 6, releaseDate, people: ["Greta Gerwig"] }],
+      uncachedPeople: 0,
+    };
+    return route.fulfill({ json });
+  });
+
+  await page.goto("/calendar");
+  await expect(page.getByText("Big Film")).toBeVisible();
+  await expect(page.getByText("Small Film")).toHaveCount(0);
+
+  await page.getByRole("switch", { name: "From people you follow" }).click();
+  await expect(page.getByText("Small Film")).toBeVisible();
+  await expect(page.getByText("Followed: Greta Gerwig")).toBeVisible();
+  expect(windows).toHaveLength(1);
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export iCal" }).click();
+  const ics = await readFile(await (await downloadPromise).path(), "utf-8");
+  expect(ics).toContain("Small Film");
+  expect(ics).toContain("Big Film");
 });

@@ -3,10 +3,12 @@ import {
   getFollowedPeople,
   followPerson,
   unfollowPerson,
+  setFollowScope,
   currentSessionGeneration,
   isCurrentSession,
   SessionEndedError,
   type FollowedPersonEntry,
+  type FollowScope,
 } from "../api/userApi";
 import { useAuth } from "./AuthContext";
 import { createInflight } from "../utils/inflight";
@@ -24,8 +26,12 @@ export interface FollowedPeopleContextType {
    *  notifications refresh. */
   reload(): void;
   isFollowing(personId: number): boolean;
-  follow(personId: number, name: string, profilePath: string | null): Promise<void>;
+  /** `scope` defaults to "all" on the server (the follow nudge passes a narrower one). */
+  follow(personId: number, name: string, profilePath: string | null, scope?: FollowScope): Promise<void>;
   unfollow(personId: number): Promise<void>;
+  /** Saves which of the person's work counts; the list shows it once the
+   *  server accepted it. Counts as a follow change (the bell refreshes). */
+  setScope(personId: number, scope: FollowScope): Promise<void>;
   /** Called by `useFollowedPeople()` consumers; starts the one-time fetch. */
   request(): void;
   /** Bumped after each successful follow or unfollow (the notifications poller
@@ -105,10 +111,10 @@ export function FollowedPeopleProvider({ children }: { children: ReactNode }) {
   // Follow and unfollow for one person share an in-flight slot: a repeat of the
   // same action settles with the pending one, the other action runs after it.
   const follow = useCallback(
-    (personId: number, name: string, profilePath: string | null) =>
+    (personId: number, name: string, profilePath: string | null, scope?: FollowScope) =>
       inflight.current.run(`person-${personId}`, async () => {
         const gen = currentSessionGeneration();
-        const res = await followPerson(personId, name, profilePath);
+        const res = await followPerson(personId, name, profilePath, scope);
         if (!isCurrentSession(gen)) return;
         // Newest first, like the API (-followed_at), so a reload doesn't move it.
         setFollowed((prev) => [res.data, ...prev.filter((f) => f.personId !== personId)]);
@@ -129,11 +135,25 @@ export function FollowedPeopleProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  // Same slot as follow/unfollow: a scope change waits for a pending
+  // unfollow (and then 404s, reported) instead of racing it.
+  const setScope = useCallback(
+    (personId: number, scope: FollowScope) =>
+      inflight.current.run(`person-${personId}`, async () => {
+        const gen = currentSessionGeneration();
+        const res = await setFollowScope(personId, scope);
+        if (!isCurrentSession(gen)) return;
+        setFollowed((prev) => prev.map((f) => (f.personId === personId ? { ...f, scope: res.data.scope } : f)));
+        setChanges((c) => c + 1);
+      }, `scope-${scope}`),
+    []
+  );
+
   const loading = isAuthenticated && !loaded;
 
   const value = useMemo<FollowedPeopleContextType>(
-    () => ({ followed, loading, error, retry, reload, isFollowing, follow, unfollow, request, changes }),
-    [followed, loading, error, retry, reload, isFollowing, follow, unfollow, request, changes]
+    () => ({ followed, loading, error, retry, reload, isFollowing, follow, unfollow, setScope, request, changes }),
+    [followed, loading, error, retry, reload, isFollowing, follow, unfollow, setScope, request, changes]
   );
 
   return <FollowedPeopleContext.Provider value={value}>{children}</FollowedPeopleContext.Provider>;

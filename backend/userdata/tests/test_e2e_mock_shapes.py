@@ -17,6 +17,7 @@ from rest_framework.test import APITestCase
 from userdata.models import RatingEntry, UserList, UserListItem, WatchedEntry, WatchlistEntry
 from userdata.serializers import (
     AbandonedEntrySerializer,
+    MutedTitleSerializer,
     RatingEntrySerializer,
     UserListItemSerializer,
     UserListSerializer,
@@ -38,6 +39,7 @@ TS_TYPE_SERIALIZERS = {
     "UserListItemDTO": UserListItemSerializer,
     "UserListDTO": UserListSerializer,
     "AbandonedEntryDTO": AbandonedEntrySerializer,
+    "MutedTitleDTO": MutedTitleSerializer,
 }
 
 RECORD_SERIALIZERS = {

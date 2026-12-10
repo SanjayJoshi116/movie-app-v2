@@ -310,9 +310,10 @@ test("a v3 backup restores follows and episode progress", async ({ page, isMobil
   await expect(result).toContainText("Import complete");
   await expect(result).toContainText("Following: 2 added, 0 skipped");
   await expect(result).toContainText("Episode progress: 1 added, 0 skipped");
+  // A follow without a scope restores as "all" (follow-role-scopes).
   expect(social.followed).toEqual([[
-    { personId: 287, name: "Brad Pitt", profilePath: "/bp.jpg", followedAt: "2024-05-01T10:00:00Z" },
-    { personId: 7, name: "Greta Gerwig", profilePath: null, followedAt: "2024-01-02T10:00:00Z" },
+    { personId: 287, name: "Brad Pitt", profilePath: "/bp.jpg", followedAt: "2024-05-01T10:00:00Z", scope: "all" },
+    { personId: 7, name: "Greta Gerwig", profilePath: null, followedAt: "2024-01-02T10:00:00Z", scope: "all" },
   ]]);
   expect(social.progress).toEqual([[{ showId: 1396, season: 2, episode: 5 }]]);
 });

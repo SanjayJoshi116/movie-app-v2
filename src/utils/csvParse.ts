@@ -1,5 +1,6 @@
 import type { MediaType } from "../types";
 import { INT32_MAX } from "../constants/limits";
+import { FOLLOW_SCOPES, type FollowScope } from "../constants/followScopes";
 
 export interface ParsedEntry {
   mediaId: number;
@@ -136,7 +137,7 @@ export function parseCSVRecords(text: string): Record<string, string>[] {
   });
 }
 
-function parseMediaType(raw: string | undefined): MediaType | undefined {
+export function parseMediaType(raw: string | undefined): MediaType | undefined {
   const v = (raw ?? "").trim().toLowerCase();
   return v === "movie" || v === "tv" ? v : undefined;
 }
@@ -203,6 +204,12 @@ function parseUserRating(raw: string | undefined): number | undefined {
 export function parsePosterPath(raw: string | undefined): string | undefined {
   const poster = (raw ?? "").trim();
   return poster.startsWith("/") && charLength(poster) <= MAX_POSTER_PATH_LENGTH ? poster : undefined;
+}
+
+/** A follow's scope (follow-role-scopes): blank or unknown reads as "all", for that row only. */
+export function parseFollowScope(raw: string | undefined): FollowScope {
+  const scope = (raw ?? "").trim();
+  return (FOLLOW_SCOPES as readonly string[]).includes(scope) ? (scope as FollowScope) : "all";
 }
 
 /** A TMDB score (0–10), else undefined; `Number("")` would read 0. */

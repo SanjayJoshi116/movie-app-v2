@@ -1,9 +1,10 @@
 import axios from "axios";
 import { fetchAllPages } from "../utils/fetchAllPages";
 import type { MediaType } from "../types";
-import type { AuthUser, BulkImportResponseDTO, SessionDTO } from "../types/domain";
+import type { AuthUser, BulkImportResponseDTO, FollowedUpcomingDTO, MutedTitleDTO, SessionDTO } from "../types/domain";
 import { deviceTimeZone } from "../utils/formatDate";
 import type { SnapshotFields } from "../utils/librarySnapshot";
+import type { FollowScope } from "../constants/followScopes";
 
 // Same-origin by default: nginx routes /api in production, and in development
 // CRA's `proxy` (package.json) forwards it to Django over 127.0.0.1, so there's
@@ -332,6 +333,8 @@ export type PersonalizedRecItem = {
   title: string;
   posterPath: string | null;
   voteAverage: number;
+  /** "New from {name}" items: the person's role on the title ("Director", "as Tyler Durden"). */
+  role?: string;
 };
 
 export type PersonalizedRecSection = {
@@ -375,6 +378,8 @@ export interface ClearLibraryResult {
   episodeProgress: number;
   /** The "Didn't finish" shelf (did-not-finish). */
   didntFinish: number;
+  /** Titles hidden from notifications (mute-notification-items). */
+  muted: number;
 }
 
 /** Empty the whole library in one password-gated step (the account stays). */
@@ -605,6 +610,7 @@ export interface BulkFollowEntry {
   name: string;
   profilePath?: string | null;
   followedAt?: string;
+  scope?: FollowScope;
 }
 
 /** Restore follows, create-only, keeping each follow's time. */
@@ -771,6 +777,8 @@ export const setEpisodeProgress = (showId: number, season: number, episode: numb
 export const deleteEpisodeProgress = (showId: number) =>
   userApi.delete(`/episode-progress/${showId}/`);
 
+export type { FollowScope };
+
 export interface FollowedPersonEntry {
   id: number;
   personId: number;
@@ -778,27 +786,42 @@ export interface FollowedPersonEntry {
   profilePath: string | null;
   /** When the follow was made (kept by a backup restore). */
   followedAt: string;
+  scope: FollowScope;
 }
 
 export const getFollowedPeople = () =>
   fetchAllPages<FollowedPersonEntry>(userApi, "/followed-people/");
 
-export const followPerson = (personId: number, name: string, profilePath: string | null) =>
-  userApi.post<FollowedPersonEntry>("/followed-people/", { personId, name, profilePath });
+export const followPerson = (personId: number, name: string, profilePath: string | null, scope?: FollowScope) =>
+  userApi.post<FollowedPersonEntry>("/followed-people/", { personId, name, profilePath, ...(scope ? { scope } : {}) });
 
 export const unfollowPerson = (personId: number) =>
   userApi.delete(`/followed-people/${personId}/`);
+
+export const setFollowScope = (personId: number, scope: FollowScope) =>
+  userApi.patch<FollowedPersonEntry>(`/followed-people/${personId}/`, { scope });
+
+/** Titles from followed people dated in [from, to] (device days, at most 31), from saved credits only. */
+export const fetchFollowedUpcoming = (from: string, to: string) =>
+  userApi.get<FollowedUpcomingDTO>("/followed-people/upcoming/", { params: { from, to } });
 
 export const fetchFollowedPeopleRecommendations = () =>
   userApi.get<PersonalizedRecSection[]>("/recommendations/followed-people/");
 
 export interface NewReleaseNotification {
+  /** A followed person's release, or news of a tracked show (show-news-bell). */
+  kind: "release" | "episode" | "season";
   id: number;
   type: MediaType;
   title: string;
   posterPath: string | null;
   releaseDate: string;
   personName: string;
+  /** The person's role on the title, within the follow's scope; "" when unknown. Plain text. */
+  role: string;
+  /** Show news: the season it's about, and for "episode" the episode number (never its title: spoilers). */
+  season?: number;
+  episode?: number;
   isUnread: boolean;
 }
 
@@ -811,5 +834,28 @@ export const fetchNewReleaseNotifications = () =>
   userApi.get<NewReleaseNotificationsResponse>("/notifications/new-releases/");
 
 export const markNotificationsSeen = () => userApi.post("/notifications/mark-seen/");
+
+// ── Muted titles (mute-notification-items) ──────────────────────────────────
+
+export const getMutedTitles = () => fetchAllPages<MutedTitleDTO>(userApi, "/notifications/muted/");
+
+export const muteTitle = (mediaId: number, mediaType: MediaType, title: string) =>
+  userApi.post<MutedTitleDTO>("/notifications/muted/", { mediaId, mediaType, title });
+
+export const unmuteTitle = (mediaId: number, mediaType: MediaType) =>
+  userApi.delete(`/notifications/muted/${mediaType}/${mediaId}/`);
+
+/** A muted title in a backup restore. */
+export interface BulkMutedEntry {
+  mediaId: number;
+  mediaType: MediaType;
+  title: string;
+  mutedAt?: string;
+}
+
+/** Restore muted titles, create-only, keeping each mute's time. */
+export function bulkImportMuted(entries: BulkMutedEntry[], options?: BulkOptions): Promise<BulkImportResult> {
+  return postBulkChunks("/notifications/muted/bulk/", entries, options);
+}
 
 export default userApi;

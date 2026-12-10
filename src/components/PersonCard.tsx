@@ -11,6 +11,7 @@ import { FONT_SIZE } from "../constants/typography";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import CardLink from "./CardLink";
 import { personLabel } from "../utils/personLabel";
+import { FollowScopeSelect } from "./FollowScopeSelect";
 
 interface PersonCardPerson {
   id: number;
@@ -22,9 +23,11 @@ interface PersonCardPerson {
 interface Props {
   person: PersonCardPerson;
   onClick: () => void;
+  /** Show the follow's scope picker under the card (the Following page). */
+  showScope?: boolean;
 }
 
-const PersonCard = ({ person, onClick }: Props) => {
+const PersonCard = ({ person, onClick, showScope = false }: Props) => {
   const { isFollowing, follow, unfollow, error: followStatusError, loading: followStatusLoading } = useFollowedPeople();
   const { showSuccess, showError } = useToast();
   const following = isFollowing(person.id);
@@ -110,6 +113,11 @@ const PersonCard = ({ person, onClick }: Props) => {
             </div>
           }
         />
+        {showScope && (
+          <div style={{ marginTop: 8 }}>
+            <FollowScopeSelect personId={person.id} label={label} />
+          </div>
+        )}
       </Card>
     </motion.div>
   );

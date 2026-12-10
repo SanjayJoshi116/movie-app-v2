@@ -45,6 +45,7 @@ from .models import (
     EpisodeProgress,
     FollowedPerson,
     LoginFailure,
+    MutedTitle,
     Profile,
     RatingEntry,
     TMDBProfile,
@@ -741,6 +742,7 @@ def clear_library(request):
             "followed": _raw_delete(FollowedPerson.objects.filter(user=user)),
             "episodeProgress": _raw_delete(EpisodeProgress.objects.filter(user=user)),
             "didntFinish": _raw_delete(AbandonedEntry.objects.filter(user=user)),
+            "muted": _raw_delete(MutedTitle.objects.filter(user=user)),
         }
         if any(removed.values()):
             # One refresh on commit, never one per removed row.

@@ -11,7 +11,10 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from . import library_limits
-from .models import MEDIA_TYPES, AbandonedEntry, WatchlistEntry, WatchedEntry, RatingEntry, UserList, UserListItem
+from .models import (
+    MEDIA_TYPES, AbandonedEntry, FollowedPerson, MutedTitle, WatchlistEntry, WatchedEntry, RatingEntry, UserList,
+    UserListItem,
+)
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -229,6 +232,18 @@ class WatchlistEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
         return instance
 
 
+class MutedTitleSerializer(MediaIdentityMixin, serializers.ModelSerializer):
+    """mute-notification-items: a title kept out of the bell and "New from"."""
+
+    title = serializers.CharField(max_length=500, allow_blank=True, required=False, default="")
+    mutedAt = serializers.DateTimeField(source="muted_at", read_only=True)
+
+    class Meta:
+        model = MutedTitle
+        fields = ("id", "mediaId", "mediaType", "title", "mutedAt")
+        read_only_fields = ("id", "mutedAt")
+
+
 class AbandonedEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
     """did-not-finish: one title on the "Didn't finish" shelf."""
 
@@ -369,6 +384,10 @@ class BulkAbandonedEntrySerializer(BulkMediaEntrySerializer):
     abandonedAt = _past_timestamp()
 
 
+class BulkMutedTitleSerializer(BulkEntrySerializer):
+    mutedAt = _past_timestamp()
+
+
 class BulkWatchlistImportEntrySerializer(BulkWatchlistEntrySerializer):
     """The watchlist's own bulk entries: list items don't take a pin."""
 
@@ -454,6 +473,31 @@ class FollowPersonInputSerializer(serializers.Serializer):
     personId = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=INT32_MAX)
     name = serializers.CharField(max_length=500, allow_blank=True, default="")
     profilePath = serializers.CharField(max_length=500, allow_null=True, allow_blank=True, required=False)
+    scope = serializers.ChoiceField(choices=FollowedPerson.SCOPE_CHOICES, default=FollowedPerson.SCOPE_ALL)
+
+
+class FollowScopeInputSerializer(serializers.Serializer):
+    scope = serializers.ChoiceField(choices=FollowedPerson.SCOPE_CHOICES)
+
+
+# Longest window the followed-people upcoming endpoint answers (a month view).
+FOLLOWED_UPCOMING_MAX_DAYS = 31
+
+
+class FollowedUpcomingQuerySerializer(serializers.Serializer):
+    """The calendar's window, in the device's days (it sends its own dates)."""
+
+    def get_fields(self):
+        # `from` is a Python keyword, so it can't be a class attribute.
+        return {"from": serializers.DateField(), "to": serializers.DateField()}
+
+    def validate(self, attrs):
+        start, end = attrs["from"], attrs["to"]
+        if end < start:
+            raise serializers.ValidationError("`to` is before `from`.")
+        if (end - start).days > FOLLOWED_UPCOMING_MAX_DAYS:
+            raise serializers.ValidationError(f"The range is at most {FOLLOWED_UPCOMING_MAX_DAYS} days.")
+        return attrs
 
 
 class EpisodeProgressInputSerializer(serializers.Serializer):
@@ -466,6 +510,7 @@ class BulkFollowedPersonSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=500, allow_blank=True, default="")
     profilePath = serializers.CharField(max_length=500, allow_null=True, allow_blank=True, required=False)
     followedAt = _past_timestamp()
+    scope = serializers.ChoiceField(choices=FollowedPerson.SCOPE_CHOICES, default=FollowedPerson.SCOPE_ALL)
 
 
 class BulkEpisodeProgressSerializer(serializers.Serializer):
