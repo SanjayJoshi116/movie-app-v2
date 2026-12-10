@@ -199,8 +199,8 @@ test.describe("light mode icons, empty states and placeholders", () => {
       runtimeMinutes: null, platform: null,
     } satisfies WatchedEntryDTO;
     await page.route("**/api/watched/**", (route) => route.fulfill({ json: paginated([WATCHED]) }));
-    await page.route("**/api/recommendations/for-you/**", (route) => route.fulfill({ json: { status: "ready", sections: [] } }));
-    await page.route("**/api/recommendations/personalized/**", (route) => route.fulfill({ json: { status: "ready", sections: [] } }));
+    await page.route("**/api/recommendations/for-you/**", (route) => route.fulfill({ json: { seedCount: 1, status: "ready", sections: [] } }));
+    await page.route("**/api/recommendations/personalized/**", (route) => route.fulfill({ json: { seedCount: 1, status: "ready", sections: [] } }));
     await page.route("**/api/recommendations/followed-people/**", (route) => route.fulfill({ json: [] }));
 
     for (const path of ["/search", "/calendar", "/recommendations"]) {

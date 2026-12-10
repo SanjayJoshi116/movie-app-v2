@@ -26,9 +26,13 @@ class _Base(TestCase):
         lock = threading.Lock()
         ids = itertools.count(900000)
 
-        def discover(media_type, with_genres, page=1):
+        def discover(media_type, with_genres, page=1, extra=None):
             with lock:
-                self.calls.append((media_type, with_genres))
+                # Genre-scoped calls only: hidden gems may ask a type with no
+                # genre of the user's (taste-discover-sections), never with
+                # another type's ids.
+                if with_genres is not None:
+                    self.calls.append((media_type, with_genres))
                 n = [next(ids) for _ in range(3)]
             return [{"id": i, "title": f"{media_type} {i}", "name": f"{media_type} {i}", "vote_average": 7,
                      "popularity": 10, "genre_ids": []} for i in n]

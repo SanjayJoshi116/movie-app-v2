@@ -70,7 +70,8 @@ class SectionKeyTests(APITestCase):
         self.assertEqual([i["id"] for i in first], [1, 2])
         shown = _add_or_merge_section(sections, {"key": "b", "label": drama, "items": _items(2, 3, 4, 5)}, limit=3)
         self.assertEqual([i["id"] for i in shown], [3])
-        self.assertEqual([i["id"] for i in sections[0]["items"]], [1, 2, 3])
+        # 1-3 are shown first; 4 and 5 wait in the tail (rotate-rec-sections), unreserved.
+        self.assertEqual([i["id"] for i in sections[0]["items"]], [1, 2, 3, 4, 5])
 
     def test_number_turns_bad_tmdb_scores_into_zero(self):
         for value in (None, "7.5", True, float("nan"), float("inf"), [7]):

@@ -119,7 +119,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Danger Zone safety net** — Edit Profile's Danger Zone offers "Download a backup first" (the same backup and the same refuse-if-incomplete rule as Export All), then "Clear my library": one password-confirmed step that removes the watched history, watchlist, ratings, lists, followed people, episode progress, the Didn't finish shelf and titles hidden from notifications together (all or nothing) and keeps the account, profile, photo and TMDB connection. Import All from Backup into the emptied library gives an exact restore. Ratings already sent to TMDB stay there.
 - **Stats Dashboard** — Visual overview of your watch history at `/stats`: total counts, movie vs TV split (pie chart), personal rating distribution (bar chart), monthly activity + activity heatmap (side by side), top genres, rating-by-genre, language, and decade breakdowns (bar charts), platform breakdown (bar chart, from what you picked when marking things watched), hours watched, reviews written, lists count, and watchlist backlog size. Genre charts merge TMDB's movie and TV genres into one family (Action and Adventure count with TV's "Action & Adventure"). **Hot takes** compares your ratings with TMDB's score (from 5 watched and rated titles): your average offset ("you rate 1.4 above TMDB"), a contrarian score, and your biggest guilty pleasures and not-for-you titles. After a big import, while title details still wait for tomorrow's TMDB fetch budget, Stats says how many (and For You says it's built from part of the library for now).
 - **Welcome page** — A new account lands on `/welcome` after registering: this week's trending movies and shows as a poster grid, where tapping one opens the rating dialog. The ratings give For You something to start from without marking anything watched; continue to For You once a title is rated above 4, or skip to Movies. For You's empty state links back to it
-- **Recommendations** — Personalized suggestions based on your watch history, plus "Because you watched X" sections and recommendations from people you follow (`/recommendations`); search and media-type filter narrow the sections, and each card has inline mark-watched / add-to-watchlist icons so you don't have to open the detail page first. Results are pre-computed at backend startup and served instantly from DB cache. On a cold cache (first-ever request, large watch history) the page polls the API every few seconds and shows a "crunching your watch history" state until results land. The "updating" state is right whichever server process answers, and a refresh during a TMDB outage keeps your previous recommendations instead of emptying them. Genres are matched per media type (a movie genre is never sent to TV discover), a rating change refreshes recommendations, titles you rated 4 or below never seed "Because you watched", titles you rated above 4 without marking them watched count too ("Because you rated X"), and a group still computing after polling shows Retry. After a big import, while title details wait for tomorrow's TMDB fetch budget, the page says it's built from part of the library for now
+- **Recommendations** — Personalized suggestions based on your watch history, plus "Because you watched X" sections and recommendations from people you follow (`/recommendations`); search and media-type filter narrow the sections, and each card has inline mark-watched / add-to-watchlist icons so you don't have to open the detail page first. Results are pre-computed at backend startup and served instantly from DB cache. On a cold cache (first-ever request, large watch history) the page polls the API every few seconds and shows a "crunching your watch history" state until results land. The "updating" state is right whichever server process answers, and a refresh during a TMDB outage keeps your previous recommendations instead of emptying them. Genres are matched per media type (a movie genre is never sent to TV discover), a rating change refreshes recommendations, titles you rated 4 or below never seed "Because you watched", titles you rated above 4 without marking them watched count too ("Because you rated X"), and a group still computing after polling shows Retry. A section keeps up to 36 titles and shows 12 at a time; "Show others" moves to the next ones. Each card has "Don't recommend" (with Undo) to keep a title out of For You for good; a collapsed "Hidden from For You" list at the bottom shows them again. Your two newest watchlist titles get their own "Because X is on your watchlist" rows, and titles already on the watchlist never take a slot (they leave the page as soon as you add them). Hidden gems are picked in your own top genre, an "Under 100 minutes" row offers short movies in it, and once 20 watched titles have a known year and language, up to two blind-spot rows point to a decade and a widely produced language you haven't watched yet. After a big import, while title details wait for tomorrow's TMDB fetch budget, the page says it's built from part of the library for now
 - **Release Calendar** — The most popular releases of the next 7 days (every day of the window, not only the first), grouped by date under sticky headers, title search, "Jump to Today", one-click iCal export of what's shown (`.ics`, standards-compliant: `DTSTAMP`, escaped titles, folded long lines) for Google Calendar / Apple Calendar (`/calendar`); a failed load shows an error with Retry, and changing the filter mid-request never shows the old results. A "From people you follow" switch adds the window's dated releases from people you follow (within each follow's scope, marked with who it's from), read from what the bell already saved; it says when some people's releases aren't loaded yet, and a failure there keeps the popular releases
 
 ### Auth
@@ -207,7 +207,8 @@ backend/
 │   │                            #   RatingEntry, UserList, UserListItem, EpisodeProgress,
 │   │                            #   FollowedPerson, UserRecommendationCache (pre-computed rec cache per user),
 │   │                            #   TMDBProfile (TMDB OAuth session), Profile (avatar ImageField),
-│   │                            #   LoginFailure (per-username failed-password count), AbandonedEntry, MutedTitle
+│   │                            #   LoginFailure (per-username failed-password count), AbandonedEntry, MutedTitle,
+│   │                            #   DismissedRecommendation
 │   ├── serializers.py           # DRF serializers (camelCase field aliases, FiniteFloatField, MediaIdentityMixin,
 │   │                            #   restated length/range bounds, small input serializers for ad-hoc endpoints)
 │   ├── bulk_import.py           # bulk_import(): shared create-only, all-or-nothing bulk endpoint helper;
@@ -241,6 +242,7 @@ backend/
 │   │                            #   (time-budgeted); credits cleaned at fetch with roles, own FOLLOWED_POOL,
 │   │                            #   late results cached next call; followed-people/upcoming (cache only)
 │   ├── notifications_views.py   # New-release + show-news poll (one shared deadline), mark-seen, muted titles
+│   ├── dismissed_views.py       # Titles hidden from For You: list, add, remove, bulk restore
 │   ├── show_news.py             # Tracked shows' status/last/next episode, show_status cache, ≤20 fetches per poll
 │   ├── urls.py                  # /api/ endpoint routing
 │   ├── recommendations.py       # K-means genre clustering + followed-people recommendations;
@@ -345,6 +347,7 @@ src/
 │   ├── FollowScopeSelect.tsx    # Follow scope picker (everything / acting / directing & writing)
 │   ├── FollowNudge.tsx          # After a 9+ rating: follow the director/creators and the lead
 │   ├── MutedTitlesSection.tsx   # Following page: titles hidden from notifications, Unmute each
+│   ├── HiddenRecommendations.tsx # For You: collapsed "Hidden from For You" list, Show again
 │   ├── MovieDetails.tsx         # Includes add-to-list with checkbox toggle (add + remove)
 │   └── TVShowDetails.tsx        # Includes episode progress tracker; add-to-list with toggle
 ├── context/
@@ -372,6 +375,7 @@ src/
 │   ├── useFollowedPeople.ts     # Reader for FollowedPeopleProvider (follow/unfollow → /api/followed-people/)
 │   ├── useNotifications.ts      # NotificationsProvider (single poller, visible tabs only) + reader hook
 │   ├── useMuteTitle.ts          # "Not interested" / unmute with their toasts (Undo)
+│   ├── useDismissedRecommendations.ts # For You's dismissals: lazy list, dismiss/undismiss, clear/restore events
 │   ├── useInfiniteScroll.ts     # IntersectionObserver for infinite scroll + scroll restoration
 │   ├── usePaginatedFetch.ts     # Shared fetch-page-1/loadMore/restore-on-back-nav logic for
 │   │                            #   Home/Anime/People/Search; error + retry(), drops stale-query responses;
@@ -779,6 +783,7 @@ src/hooks/__tests__/
 ├── sessionGeneration.test.tsx    # Library/notification responses from a signed-out session are dropped
 ├── useNotifications.test.tsx     # A poll in flight can't bring back a badge just marked seen; follow change refreshes
 ├── useMuteTitle.test.tsx         # Undo unmutes only in the session that muted
+├── useDismissedRecommendations.test.ts # A restore keeps this visit's dismissals, a clear empties them
 ├── useActionIconColor.test.tsx   # Gold in dark mode, the light theme's text color in light
 └── usePaginatedFetch.test.tsx    # Incl. StrictMode replay guard (no dev-only double fetch), load-more error,
                                   #   restore at most 4 pages at a time, stops on failure, Retry restores again
@@ -846,6 +851,7 @@ src/utils/__tests__/
 ├── finishShow.test.ts           # Final episode only for Ended/Canceled shows with known numbers
 ├── followNudge.test.ts          # Directors (movie) or creators (TV), at most two, plus the lead; bad ids dropped
 ├── mutedBackup.test.ts          # muted.csv in and out; older backups import
+├── dismissedBackup.test.ts      # dismissed.csv in and out; older backups import
 └── documentTheme.test.ts         # Body class, color-scheme and theme-color follow the theme
 
 src/components/__tests__/
@@ -994,6 +1000,11 @@ backend/userdata/tests/
 ├── test_rec_sections_b5.py         # Sections reserve only shown titles; malformed TMDB lists skipped; blank seed label
 ├── test_rated_seeds.py             # Rated-but-unwatched titles seed For You ("Because you rated") and taste clusters;
 │                                   #   low ratings seed nothing; watched+rated counted once; one fill cap across both
+├── test_taste_discover.py          # Hidden gems, short movies and blind spots ask discover in the user's top genre
+├── test_seed_count.py              # seedCount on every recommendation answer; none → empty and no refresh
+├── test_watchlist_recs.py          # Watchlist seeds its own sections, never recommended (also when served), no refresh trigger
+├── test_dismissed_recs.py          # Don't recommend: API, 5,000 limit, bulk restore, excluded in computes and when served
+├── test_rec_rotation.py            # Section tails: head reservation, merges, served without repeats, refill after removal
 ├── test_notifications.py           # New-release notifications (every followed person, credits cache),
 │                                   #   40-person/15s poll budget pinned under gunicorn's timeout, 5 fetches
 │                                   #   in flight per poll, late fetches cached by the next poll
@@ -1081,6 +1092,8 @@ e2e/
 ├── detail-and-nav.spec.ts # No stray 0, Where to Watch, grid posters as links, Back targets, crew tab,
 │                           #   Mark as Watched runtime, Add to List states, region change in Edit Profile
 ├── stats.spec.ts          # Genre tooltip label, keyboard heatmap, empty genres, gap months plotted, hot takes
+├── recommendations-dismiss.spec.ts # For You: Don't recommend hides a card, Undo brings it back
+├── recommendations-rotate.spec.ts  # For You: Show others rotates a 20-title section and wraps
 ├── notifications.spec.ts  # Both bells share one poll; unread shown until close marks seen
 ├── rating-queue.spec.ts   # Rate page from Watched's prompt: tap, key, skip, undo, done; failed save; nav highlight
 ├── write-feedback.spec.ts # Failed clear/follow/rating save leave the UI as it was; unfollow

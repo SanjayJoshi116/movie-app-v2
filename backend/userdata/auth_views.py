@@ -42,6 +42,7 @@ from rest_framework_simplejwt.utils import get_md5_hash_password
 from . import sessions, tmdb_client
 from .models import (
     AbandonedEntry,
+    DismissedRecommendation,
     EpisodeProgress,
     FollowedPerson,
     LoginFailure,
@@ -743,6 +744,7 @@ def clear_library(request):
             "episodeProgress": _raw_delete(EpisodeProgress.objects.filter(user=user)),
             "didntFinish": _raw_delete(AbandonedEntry.objects.filter(user=user)),
             "muted": _raw_delete(MutedTitle.objects.filter(user=user)),
+            "dismissed": _raw_delete(DismissedRecommendation.objects.filter(user=user)),
         }
         if any(removed.values()):
             # One refresh on commit, never one per removed row.

@@ -224,3 +224,29 @@ A stored recommendation result SHALL record how many of the titles it was built 
 #### Scenario: Nothing missing
 - **WHEN** every source title has details
 - **THEN** no note is shown
+
+### Requirement: An account with nothing to recommend from gets an empty answer and no refresh
+Both recommendation endpoints SHALL report the account's seed count with every answer. When the seed count is 0 they SHALL answer ready with no sections, SHALL NOT start a refresh, and SHALL NOT serve sections stored before the seeds were removed.
+
+#### Scenario: New account
+- **WHEN** an account with no watched titles and no ratings above 4 opens For You
+- **THEN** the answer is ready, with no sections and a seed count of 0, and no refresh starts
+
+#### Scenario: After clearing the library
+- **WHEN** an account clears its library and opens For You before any refresh has run
+- **THEN** the answer has no sections, even though a result from before the clear is still stored
+
+#### Scenario: Seeds present
+- **WHEN** an account has 5 watched titles
+- **THEN** each answer reports a seed count of 5, whatever its status
+
+### Requirement: Watchlist changes don't trigger a recommendation refresh
+Adding, removing, pinning, bulk-importing or clearing watchlist titles SHALL NOT schedule a recommendation refresh. The watchlist's effect on served sections SHALL apply when they are served; watchlist-seeded sections SHALL reflect the watchlist as of the most recent refresh.
+
+#### Scenario: Add to watchlist
+- **WHEN** a user adds a title to the watchlist
+- **THEN** no recommendation refresh is scheduled
+
+#### Scenario: Section catches up
+- **WHEN** a user adds a title to the watchlist and later marks another title watched
+- **THEN** the refresh that the watched change schedules can seed a section from the new watchlist title

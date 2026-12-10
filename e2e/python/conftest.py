@@ -339,6 +339,8 @@ def mock_base_django_routes(page: Page) -> None:
     page.route("**/api/notifications/mark-seen/**", lambda r: r.fulfill(status=204, body=""))
     # Read only where shown (the Following page's hidden titles); empty by default.
     page.route("**/api/notifications/muted/**", lambda r: fulfill_json(r, paginated([])))
+    # Titles hidden from For You: read by Export All and For You's Hidden list.
+    page.route("**/api/recommendations/dismissed/**", lambda r: fulfill_json(r, paginated([])))
 
 
 def mock_tmdb_movies(page: Page, response=None) -> None:

@@ -5,6 +5,37 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-10
+
+The B5 recommendations ideas from `ideas.md` (66, 140, 141 parts 2–3, 142, 145, 146, 243), built as five OpenSpec changes: `rec-seed-status`, `taste-discover-sections`, `watchlist-in-recs`, `dismiss-recommendations` and `rotate-rec-sections`. A `/simplify` pass, a code review and a security review ran over all five before commit (backlog item 71), findings fixed directly. One migration (`0043`).
+
+### Added
+- **Don't recommend** (`dismiss-recommendations`, idea 140). Every For You and personalized card can be hidden for good, with Undo in the toast; "New from" cards keep their "Not interested" (the notification mute). A collapsed "Hidden from For You" list at the bottom of the page shows them again. Up to 5,000; they join the backup (`dismissed.csv`) and Clear my library. Hiding a title starts no recompute.
+- **Watchlist sections** (`watchlist-in-recs`, idea 141). Your two newest watchlist titles you haven't watched, rated or shelved get "Because {title} is on your watchlist" sections, after the "Because you watched" ones.
+- **Taste-shaped sections** (`taste-discover-sections`, ideas 66, 145, 146). Hidden gems are asked in your top genre per type (falling back to every genre when that has none); "Under 100 minutes: {genre}" for movies; blind spots: "Nothing from the {decade}s yet" and "You haven't watched anything in {language}", in your top genre, once you have at least 20 watched titles.
+- **Show others** (`rotate-rec-sections`, idea 142). A section keeps up to 36 titles and shows 12 at a time; "Show others" moves to the next ones and wraps. A dismissed or newly watchlisted card is replaced from the same section. No extra TMDB calls.
+
+### Changed
+- **Seed count from the server** (`rec-seed-status`, idea 243). For You's empty state and its "based on N titles" line come from the server's own seed count (the rule the compute uses), not from the page's ratings and watched data; an account with nothing to recommend from gets an instant empty answer and starts no refresh.
+- Watchlist titles are never recommended, including ones added after the recommendations were computed; watchlist writes start no refresh.
+- No title is served twice across For You's sections, the personalized ones included.
+- **Backups** carry the titles hidden from For You (`dismissed.csv`, restored after `muted.csv`). Older backups import as before.
+
+### Fixed
+- The Danger Zone test's mocked API lacked the muted-titles call added in 0.39.0, which failed CI's frontend job.
+
+### API
+- `GET/POST /api/recommendations/dismissed/`, `POST /api/recommendations/dismissed/bulk/`, `DELETE /api/recommendations/dismissed/<media_type>/<media_id>/`.
+- Both recommendation answers carry `seedCount` (additive); sections may hold up to 36 items, the first 12 shown first.
+- `POST /api/auth/clear-library/` answers a `dismissed` count too.
+
+### Migration
+- `0043_dismissed_recommendation`: the `DismissedRecommendation` table.
+
+### Docs
+- `ideas.md` B5 ideas marked built in 0.40.0 and moved under Done.
+- New spec `recommendation-dismissals`; `recommendation-sections`, `recommendation-refresh`, `taste-seed`, `tmdb-live-checks`, `data-backup` and `library-reset` updated.
+
 ## [0.39.0] - 2026-12-10
 
 The B4 social and notifications ideas from `ideas.md` (128, 129, 130, 131, 132, 133, 136), built as seven OpenSpec changes: `notifications-visible-poll`, `finish-show-prompt`, `follow-role-scopes`, `follow-nudge`, `calendar-followed-people`, `show-news-bell` and `mute-notification-items`. A code review and a security review ran over all seven before commit (backlog item 70), findings fixed directly. Two migrations (`0041`, `0042`) and one new cache table.

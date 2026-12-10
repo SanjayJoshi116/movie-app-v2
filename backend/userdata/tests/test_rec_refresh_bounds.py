@@ -81,7 +81,10 @@ class FailureBackoffTests(_Base):
         self.assertFalse(UserRecommendationCache.objects.filter(user=self.user).exists())
         for _ in range(3):
             for url in (FOR_YOU, PERSONALIZED):
-                self.assertEqual(self.client.get(url).data, {"status": "unavailable", "sections": [], **NO_NOTE})
+                self.assertEqual(
+                    self.client.get(url).data,
+                    {"status": "unavailable", "sections": [], "seedCount": 1, **NO_NOTE},
+                )
         self.assertEqual(self.spawned, [])
 
     def test_no_row_is_pending_again_once_the_backoff_ends(self):

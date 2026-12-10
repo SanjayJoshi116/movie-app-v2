@@ -30,6 +30,14 @@ export interface BackupMuted {
   mutedAt?: string;
 }
 
+/** A title hidden from For You (dismiss-recommendations): dismissed.csv. */
+export interface BackupDismissed {
+  mediaId: number;
+  mediaType: MediaType;
+  title: string;
+  dismissedAt?: string;
+}
+
 /** One show's episode progress as stored in a backup. */
 export interface BackupProgress {
   showId: number;
@@ -45,6 +53,8 @@ export interface BackupSocial {
   abandoned?: AbandonedEntry[];
   /** Titles hidden from notifications: muted.csv. */
   muted?: BackupMuted[];
+  /** Titles hidden from For You: dismissed.csv. */
+  dismissed?: BackupDismissed[];
 }
 
 export interface BackupManifest {
@@ -70,6 +80,8 @@ export interface BackupContents {
   episodeProgress: BackupProgress[];
   /** Empty for backups without muted.csv. */
   muted: BackupMuted[];
+  /** Empty for backups without dismissed.csv. */
+  dismissed: BackupDismissed[];
 }
 
 const LIST_COLUMNS = ["tmdb_id", "title", "type", "vote_average", "added_at", "poster_path"];
@@ -165,6 +177,16 @@ export function buildBackupZip(
         media_id: m.mediaId, media_type: m.mediaType, title: m.title, muted_at: m.mutedAt ?? "",
       })),
       ["media_id", "media_type", "title", "muted_at"],
+    ),
+  );
+
+  zip.file(
+    "dismissed.csv",
+    csvOrHeader(
+      (social.dismissed ?? []).map((d) => ({
+        media_id: d.mediaId, media_type: d.mediaType, title: d.title, dismissed_at: d.dismissedAt ?? "",
+      })),
+      ["media_id", "media_type", "title", "dismissed_at"],
     ),
   );
 
@@ -278,6 +300,18 @@ async function readMuted(zip: JSZip): Promise<BackupMuted[]> {
   return out;
 }
 
+async function readDismissed(zip: JSZip): Promise<BackupDismissed[]> {
+  const out: BackupDismissed[] = [];
+  for (const r of await readRecords(zip, "dismissed.csv")) {
+    const mediaId = parseId(r.media_id);
+    const mediaType = parseMediaType(r.media_type);
+    if (mediaId === null || mediaType === undefined) continue; // that row only
+    const dismissedAt = normalizeWatchedAt(r.dismissed_at ?? "");
+    out.push({ mediaId, mediaType, title: parseTitle(r.title), ...(dismissedAt ? { dismissedAt } : {}) });
+  }
+  return out;
+}
+
 async function readEpisodeProgress(zip: JSZip): Promise<BackupProgress[]> {
   const out: BackupProgress[] = [];
   for (const r of await readRecords(zip, "episode_progress.csv")) {
@@ -309,7 +343,7 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
 
   const csvFiles = listCSVFiles(zip);
   const hasData =
-    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "episode_progress.csv", "muted.csv"].some((f) => zip.file(f)) ||
+    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "episode_progress.csv", "muted.csv", "dismissed.csv"].some((f) => zip.file(f)) ||
     csvFiles.length > 0;
   if (!hasData && !manifest) {
     throw new Error("No recognizable CSV files found. Expected watchlist.csv, watched.csv, or lists/*.csv.");
@@ -345,5 +379,6 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
     followed: await readFollowed(zip),
     episodeProgress: await readEpisodeProgress(zip),
     muted: await readMuted(zip),
+    dismissed: await readDismissed(zip),
   };
 }

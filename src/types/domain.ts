@@ -232,3 +232,12 @@ export interface MutedTitleDTO {
   title: string;
   mutedAt: string;
 }
+
+/** dismiss-recommendations: a title kept out of For You. */
+export interface DismissedRecommendationDTO {
+  id: number;
+  mediaId: number;
+  mediaType: MediaType;
+  title: string;
+  dismissedAt: string;
+}

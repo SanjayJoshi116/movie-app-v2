@@ -102,6 +102,10 @@ class StatsBudgetTests(APITestCase):
 
 
 class RecommendationsBudgetTests(_Base):
+    def _seed(self):
+        # An account without seeds gets an empty answer (rec-seed-status).
+        WatchedEntry.objects.create(user=self.user, media_id=900, media_type="movie", title="Seed", genre_ids=[18])
+
     def _note(self, url=FOR_YOU):
         res = self.client.get(url)
         self.assertEqual(res.status_code, 200)
@@ -122,11 +126,13 @@ class RecommendationsBudgetTests(_Base):
         self.assertEqual(self._note(PERSONALIZED), (3, True))
 
     def test_count_with_budget_left_shows_no_spent_flag(self):
+        self._seed()
         UserRecommendationCache.objects.create(user=self.user, for_you_json=[_section("trending")], details_pending=7)
         _spend(self.user, used=5)
         self.assertEqual(self._note(), (7, False))
 
     def test_nothing_pending_skips_the_budget_read(self):
+        self._seed()
         UserRecommendationCache.objects.create(user=self.user, for_you_json=[_section("trending")])
         _spend(self.user)
         with patch.object(tmdb_budget, "spent_today") as spent:
@@ -134,6 +140,7 @@ class RecommendationsBudgetTests(_Base):
         spent.assert_not_called()
 
     def test_no_stored_result_answers_zero(self):
+        self._seed()
         with patch.object(recommendations, "in_failure_backoff", return_value=True):
             res = self.client.get(FOR_YOU)
         self.assertEqual((res.data["status"], res.data["detailsPending"], res.data["tmdbBudgetSpent"]),
@@ -159,6 +166,7 @@ class RecommendationsBudgetTests(_Base):
         fill.assert_not_called()
 
     def test_answers_make_no_tmdb_call(self):
+        self._seed()
         UserRecommendationCache.objects.create(user=self.user, for_you_json=[_section("trending")], details_pending=2)
         _spend(self.user)
         with patch("userdata.tmdb_client._session.request") as tmdb:

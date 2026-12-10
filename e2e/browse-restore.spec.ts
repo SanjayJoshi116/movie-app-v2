@@ -145,11 +145,11 @@ test.describe("For You left mid-computation", () => {
     let personalizedReady = false;
     await page.route("**/api/watched/**", (route) => route.fulfill({ json: paginated([WATCHED]) }));
     await page.route("**/api/recommendations/for-you/**", (route) =>
-      route.fulfill({ json: { status: "ready", sections: FOR_YOU } }));
+      route.fulfill({ json: { seedCount: 1, status: "ready", sections: FOR_YOU } }));
     await page.route("**/api/recommendations/personalized/**", (route) =>
       route.fulfill({ json: personalizedReady
-        ? { status: "ready", sections: PERSONALIZED }
-        : { status: "pending", sections: [] } }));
+        ? { seedCount: 1, status: "ready", sections: PERSONALIZED }
+        : { seedCount: 1, status: "pending", sections: [] } }));
     await page.route("**/api/recommendations/followed-people/**", (route) => route.fulfill({ json: [] }));
 
     await page.goto("/recommendations");
@@ -179,7 +179,7 @@ test.describe("For You left mid-computation", () => {
         : route.fulfill({ json: paginated([WATCHED]) }));
     await page.route("**/api/recommendations/for-you/**", (route) => {
       counts.forYou++;
-      return route.fulfill({ json: { status: "ready", sections: FOR_YOU } });
+      return route.fulfill({ json: { seedCount: 1, status: "ready", sections: FOR_YOU } });
     });
     await page.route("**/api/recommendations/personalized/**", async (route) => {
       counts.personalized++;
@@ -208,7 +208,7 @@ test.describe("For You left mid-computation", () => {
       window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
         realSetTimeout(fn, ms === 3000 ? 20 : ms, ...args)) as typeof window.setTimeout;
     });
-    const counts = await mockForYou(page, () => ({ status: "pending", sections: [] }));
+    const counts = await mockForYou(page, () => ({ seedCount: 1, status: "pending", sections: [] }));
     await page.goto("/recommendations");
     await expect(page.getByText("Trending For You")).toBeVisible();
 
@@ -232,7 +232,7 @@ test.describe("For You left mid-computation", () => {
     let release = () => {};
     const counts = await mockForYou(page, async () => {
       if (hold) await hold;
-      return { status: "pending", sections: [] };
+      return { seedCount: 1, status: "pending", sections: [] };
     });
     await page.goto("/recommendations");
     await expect(page.getByText("Trending For You")).toBeVisible();
@@ -257,7 +257,7 @@ test.describe("For You left mid-computation", () => {
   });
 
   test("marking a card watched doesn't refetch or reorder the groups", async ({ page }) => {
-    const counts = await mockForYou(page, () => ({ status: "ready", sections: PERSONALIZED }));
+    const counts = await mockForYou(page, () => ({ seedCount: 1, status: "ready", sections: PERSONALIZED }));
     await page.goto("/recommendations");
     await expect(page.getByText("Because you watched Fight Club")).toBeVisible();
     const order = await page.locator(".ant-divider").allInnerTexts();

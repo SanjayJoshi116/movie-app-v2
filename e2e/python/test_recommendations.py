@@ -19,13 +19,13 @@ def _mock_recommendations(page: Page, state: dict) -> None:
         if state["fail"]:
             r.fulfill(status=500, content_type="application/json", body='{"detail": "Server error"}')
         else:
-            fulfill_json(r, {"status": "ready", "sections": [REC_SECTION]})
+            fulfill_json(r, {"seedCount": 1, "status": "ready", "sections": [REC_SECTION]})
 
     def personalized(r):
         if state["fail"]:
             r.fulfill(status=500, content_type="application/json", body='{"detail": "Server error"}')
         else:
-            fulfill_json(r, {"status": "ready", "sections": []})
+            fulfill_json(r, {"seedCount": 1, "status": "ready", "sections": []})
 
     def followed(r):
         if state["fail"]:

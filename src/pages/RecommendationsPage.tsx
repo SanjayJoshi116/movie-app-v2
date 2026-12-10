@@ -1,13 +1,10 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Alert, Row, Col, Card, Tag, Button, Typography, Empty, Spin, Divider, Tooltip, theme } from "antd";
-import { StarFilled, BulbOutlined, SearchOutlined, EyeOutlined, EyeFilled, EyeInvisibleOutlined, BookOutlined, BookFilled } from "@ant-design/icons";
-import { useAppContext } from "../context/useAppContext";
+import { StarFilled, BulbOutlined, SearchOutlined, EyeOutlined, EyeFilled, EyeInvisibleOutlined, BookOutlined, BookFilled, StopOutlined, SwapOutlined } from "@ant-design/icons";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
-import { useRatingsContext } from "../context/RatingsContext";
-import { titleKey } from "../utils/titleKey";
 import { useToast } from "../hooks/useToast";
 import { useMuteTitle } from "../hooks/useMuteTitle";
 import { useMuteActions } from "../context/MutedTitlesContext";
@@ -19,12 +16,14 @@ import {
   fetchPersonalizedRecommendations,
   fetchFollowedPeopleRecommendations,
   saveSessionCache,
+  currentSessionGeneration,
+  isCurrentSession,
+  SessionEndedError,
   type PersonalizedRecSection,
   type PersonalizedRecItem,
   type RecommendationsResponse,
 } from "../api/userApi";
 import { POSTER_URL, pageVariants, WATCHED_GREEN, IN_WATCHLIST_BLUE } from "../constants/ui";
-import { isLiked } from "../constants/taste";
 import { useActionIconColor } from "../hooks/useActionIconColor";
 import { ratingColor } from "../utils/colors";
 import { InfoTooltip } from "../components/InfoTooltip";
@@ -37,6 +36,10 @@ import { FONT_SIZE } from "../constants/typography";
 import CardLink from "../components/CardLink";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { TmdbBudgetNote, forYouBudgetText } from "../components/TmdbBudgetNote";
+import { useDismissedRecommendations } from "../hooks/useDismissedRecommendations";
+import { HiddenRecommendations } from "../components/HiddenRecommendations";
+import { mediaLabel } from "../utils/mediaLabel";
+import { titleKey } from "../utils/titleKey";
 
 const SS_SEARCH = "foryou_search";
 const SS_TYPE_FILTER = "foryou_type_filter";
@@ -44,10 +47,12 @@ const SS_TYPE_FILTER = "foryou_type_filter";
 type NavigateFn = (path: string, opts?: object) => void;
 
 /** `from` is the page hosting the card: the detail page's Back returns there. */
-const RecCard = memo(function RecCard({ item, navigate, from, onMute }: {
+const RecCard = memo(function RecCard({ item, navigate, from, onMute, onDismiss }: {
   item: PersonalizedRecSection["items"][number]; navigate: NavigateFn; from: string;
   /** "New from {name}" cards offer Not interested (mute-notification-items). */
   onMute?: (mediaId: number, mediaType: MediaType, title: string) => Promise<void>;
+  /** For You and personalized cards offer Don't recommend (dismiss-recommendations). */
+  onDismiss?: (item: PersonalizedRecItem) => Promise<void>;
 }) {
   const path = `/${item.type === "movie" ? "movie" : "tv"}/${item.id}`;
   const idleIconColor = useActionIconColor();
@@ -156,6 +161,18 @@ const RecCard = memo(function RecCard({ item, navigate, from, onMute }: {
                     />
                   </Tooltip>
                 )}
+                {onDismiss && (
+                  <Tooltip title="Don't recommend">
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<StopOutlined />}
+                      style={{ color: idleIconColor }}
+                      onClick={(e) => { e.stopPropagation(); void onDismiss(item); }}
+                      aria-label={`Don't recommend: ${item.title}`}
+                    />
+                  </Tooltip>
+                )}
                 <Button
                   size="small"
                   type="primary"
@@ -193,24 +210,57 @@ const RecCard = memo(function RecCard({ item, navigate, from, onMute }: {
   );
 });
 
-export function SectionRow({ section, navigate, from = "/recommendations", mutable = false }: {
+/** How many cards a section shows at once; the rest wait behind "Show others" (rotate-rec-sections). */
+export const SECTION_WINDOW = 12;
+
+export function SectionRow({ section, navigate, from = "/recommendations", mutable = false, onDismiss }: {
   section: PersonalizedRecSection; navigate: NavigateFn; from?: string;
   /** A "New from {name}" section: its cards can be muted, and muted ones leave at once. */
   mutable?: boolean;
+  /** For You and personalized sections: cards offer Don't recommend. */
+  onDismiss?: (item: PersonalizedRecItem) => Promise<void>;
 }) {
   const { isMuted } = useMuteActions();
   const { muteTitle } = useMuteTitle();
   const items = mutable ? section.items.filter((i) => !isMuted(i.id, i.type)) : section.items;
+  // "New from" sections list all new work in date order: they never rotate.
+  const rotates = !mutable && items.length > SECTION_WINDOW;
+  // The window is derived from the current items: a dismissal refills it
+  // from the rest, and a page past the end (a filter shrank the section)
+  // falls back to the first.
+  const [page, setPage] = useState(0);
   if (items.length === 0) return null;
+  const offset = page * SECTION_WINDOW < items.length ? page * SECTION_WINDOW : 0;
+  const shown = rotates ? items.slice(offset, offset + SECTION_WINDOW) : items;
+  const showOthers = () => {
+    const next = offset + SECTION_WINDOW;
+    setPage(next >= items.length ? 0 : next / SECTION_WINDOW);
+  };
   return (
     <div key={section.key}>
       <Divider orientation="left">
         <Typography.Text strong style={{ fontSize: FONT_SIZE.emphasis }}>{section.label}</Typography.Text>
       </Divider>
+      {rotates && (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: -12, marginBottom: 8 }}>
+          <Button
+            type="text"
+            size="small"
+            icon={<SwapOutlined />}
+            onClick={showOthers}
+            aria-label={`Show others: ${section.label}`}
+          >
+            Show others
+          </Button>
+        </div>
+      )}
       <Row gutter={[16, 20]} style={{ marginBottom: 8 }}>
-        {items.map((item) => (
+        {shown.map((item) => (
           <Col key={`${item.type}-${item.id}`} xs={12} sm={8} md={6} lg={4} xl={4}>
-            <RecCard item={item} navigate={navigate} from={from} onMute={mutable ? muteTitle : undefined} />
+            <RecCard
+              item={item} navigate={navigate} from={from}
+              onMute={mutable ? muteTitle : undefined} onDismiss={mutable ? undefined : onDismiss}
+            />
           </Col>
         ))}
       </Row>
@@ -236,6 +286,8 @@ interface RecCache {
   complete?: boolean;
   /** The "more tomorrow" note's facts from the last For You answer (tmdb-budget-notice). */
   budget?: BudgetNote;
+  /** The server's seed count (rec-seed-status); missing on old caches, which are then fetched again. */
+  seedCount?: number | null;
 }
 
 type BudgetNote = { pending?: number; spent?: boolean };
@@ -264,21 +316,6 @@ function RecommendationsPage() {
   usePageTitle("For You");
   const { token } = theme.useToken();
   const navigate = useNavigate();
-  const { watchedList, isDataLoading, watchedError, reloadWatched } = useAppContext();
-  const ratingsCtx = useRatingsContext();
-  // Titles rated above 4 but never marked watched seed recommendations too
-  // (taste-seed), so an account with only ratings isn't "empty".
-  const ratedOnlyCount = useMemo(() => {
-    const watchedKeys = new Set(watchedList.map((w) => titleKey(w.id, w.type)));
-    return Object.values(ratingsCtx.ratings)
-      .filter((r) => isLiked(r.userRating) && !watchedKeys.has(titleKey(r.id, r.type))).length;
-  }, [watchedList, ratingsCtx.ratings]);
-  const seedCount = watchedList.length + ratedOnlyCount;
-  // isDataLoading covers the watched list and the ratings (and the
-  // watchlist, which the cards need), so "nothing to recommend from" is never
-  // decided before both seed sources are in.
-  const seedsLoading = isDataLoading;
-  const ratingsFailed = !ratingsCtx.hasLoaded && !ratingsCtx.isLoading && ratingsCtx.error != null;
 
   const [search, setSearch] = useState(() => sessionStorage.getItem(SS_SEARCH) ?? "");
   const [typeFilter, setTypeFilter] = useState<LibraryTypeFilter>(() => (sessionStorage.getItem(SS_TYPE_FILTER) as LibraryTypeFilter) ?? "all");
@@ -293,6 +330,10 @@ function RecommendationsPage() {
   }, [search, typeFilter]);
 
   const [cache] = useState<RecCache | null>(readRecCache);
+  // What the recommendations are built from, as the server counts it
+  // (rec-seed-status): null until an answer says, so the empty state is never
+  // decided on the page.
+  const [seedCount, setSeedCount] = useState<number | null>(cache?.seedCount ?? null);
 
   const [sections, setSections] = useState<PersonalizedRecSection[]>(cache?.sections ?? []);
   const [personalizedSections, setPersonalizedSections] = useState<PersonalizedRecSection[]>(cache?.personalizedSections ?? []);
@@ -314,10 +355,48 @@ function RecommendationsPage() {
     (forYouState === "pending" && !failedGroups.has("forYou")) ||
     (personalizedState === "pending" && !failedGroups.has("personalized"));
   const gaveUp = forYouState === "gaveUp" || personalizedState === "gaveUp";
-  const hasSeeds = seedCount > 0;
+  const noSeeds = seedCount === 0;
+  const { showError, showUndo } = useToast();
+  const dismissedRecs = useDismissedRecommendations();
+  const { dismiss, undismiss, dismissed } = dismissedRecs;
+  // dismiss-recommendations: the server leaves dismissed titles out of every
+  // later answer; ones dismissed after this answer leave the sections at once.
+  // Dismissals touch For You and personalized sections, never "New from".
+  const [visibleForYou, visiblePersonalized] = useMemo(() => {
+    if (dismissed.length === 0) return [sections, personalizedSections];
+    const hidden = new Set(dismissed.map((d) => titleKey(d.mediaId, d.mediaType)));
+    const drop = (list: PersonalizedRecSection[]) =>
+      list.map((sec) => ({ ...sec, items: sec.items.filter((i) => !hidden.has(titleKey(i.id, i.type))) }));
+    return [drop(sections), drop(personalizedSections)];
+  }, [dismissed, sections, personalizedSections]);
+  const handleUndismiss = useCallback(async (mediaId: number, mediaType: MediaType, title: string) => {
+    try {
+      await undismiss(mediaId, mediaType);
+    } catch (err) {
+      if (err instanceof SessionEndedError) return;
+      showError(getApiError(err, `Couldn't show ${mediaLabel(title, mediaId)} again.`));
+    }
+  }, [undismiss, showError]);
+  const handleDismiss = useCallback(async (item: PersonalizedRecItem) => {
+    const label = mediaLabel(item.title, item.id);
+    const gen = currentSessionGeneration();
+    try {
+      await dismiss(item.id, item.type, item.title);
+    } catch (err) {
+      if (err instanceof SessionEndedError) return;
+      showError(getApiError(err, "Failed to hide this title."));
+      return;
+    }
+    // Undo after a sign-out would act for the next account: it does nothing then.
+    showUndo(`Won't be recommended: ${label}`, () => {
+      if (isCurrentSession(gen)) void handleUndismiss(item.id, item.type, item.title);
+    });
+  }, [dismiss, showError, showUndo, handleUndismiss]);
   // An incomplete snapshot (left mid-computation) is shown but not trusted:
   // the fetch/poll effect still runs and replaces it once the backend is ready.
-  const hasFetched = useRef(Boolean(cache?.complete));
+  // One saved without the seed count is fetched again for it, and so is one
+  // saved with none: titles watched or rated since must not stay unseen.
+  const hasFetched = useRef(Boolean(cache?.complete && cache.seedCount));
 
   // Restore scroll once on mount if cache hit — rAF fires after browser's own scroll restoration
   useEffect(() => {
@@ -330,15 +409,22 @@ function RecommendationsPage() {
   // Complete only once every group answered "ready" in this visit: leaving
   // before that (or after polling gave up) must not cache partial groups as final.
   const complete = forYouState === "ready" && personalizedState === "ready" && followedAnswered && !fetchError;
-  const latestData = useRef({ sections, personalizedSections, followedSections, complete, budget });
-  useEffect(() => { latestData.current = { sections, personalizedSections, followedSections, complete, budget }; });
+  // Titles dismissed in this visit stay out of the saved snapshot too.
+  const latestData = useRef({
+    sections: visibleForYou, personalizedSections: visiblePersonalized, followedSections, complete, budget, seedCount,
+  });
+  useEffect(() => {
+    latestData.current = {
+      sections: visibleForYou, personalizedSections: visiblePersonalized, followedSections, complete, budget, seedCount,
+    };
+  });
 
   // Save to sessionStorage on unmount
   useEffect(() => {
     return () => {
-      const { sections: s, personalizedSections: ps, followedSections: fs, complete: c, budget: b } = latestData.current;
+      const { sections: s, personalizedSections: ps, followedSections: fs, complete: c, budget: b, seedCount: n } = latestData.current;
       saveSessionCache(REC_CACHE_KEY, JSON.stringify({
-        sections: s, personalizedSections: ps, followedSections: fs, budget: b,
+        sections: s, personalizedSections: ps, followedSections: fs, budget: b, seedCount: n,
         scrollY: window.scrollY,
         ts: Date.now(),
         complete: c,
@@ -346,10 +432,10 @@ function RecommendationsPage() {
     };
   }, []);
 
-  // Depends on whether there is any watched or rated title, not how many:
-  // marking a card watched here must not refetch and reshuffle every group.
+  // Runs once per visit (and per Retry), never on library changes: marking a
+  // card watched here must not refetch and reshuffle every group.
   useEffect(() => {
-    if (seedsLoading || !hasSeeds || hasFetched.current) return;
+    if (hasFetched.current) return;
     hasFetched.current = true;
     setFailedGroups(NO_FAILED_GROUPS);
     let cancelled = false;
@@ -395,13 +481,18 @@ function RecommendationsPage() {
         .finally(() => { if (attempt === 0) done(); });
     }
 
-    // Both answers carry the same note facts (one stored result); For You's sets them.
+    // Both answers carry the same note facts (one stored result); For You's
+    // sets them. Both carry the seed count, so either one can decide it.
     pollRecommendation(fetchForYouRecommendations, (data) => {
       setSections(data.sections);
       setBudget({ pending: data.detailsPending, spent: data.tmdbBudgetSpent });
+      setSeedCount(data.seedCount);
     }, setForYouState, "forYou", 0);
     pollRecommendation(
-      fetchPersonalizedRecommendations, (data) => setPersonalizedSections(data.sections),
+      fetchPersonalizedRecommendations, (data) => {
+        setPersonalizedSections(data.sections);
+        setSeedCount(data.seedCount);
+      },
       setPersonalizedState, "personalized", 0,
     );
 
@@ -415,7 +506,7 @@ function RecommendationsPage() {
       hasFetched.current = false; // allow retry on StrictMode re-mount
       timeouts.forEach(clearTimeout);
     };
-  }, [seedsLoading, hasSeeds, retryToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [retryToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const retry = () => {
     hasFetched.current = false;
@@ -427,10 +518,8 @@ function RecommendationsPage() {
     setRetryToken((t) => t + 1);
   };
 
-  const totalItems =
-    sections.reduce((acc, s) => acc + s.items.length, 0) +
-    personalizedSections.reduce((acc, s) => acc + s.items.length, 0) +
-    followedSections.reduce((acc, s) => acc + s.items.length, 0);
+  const countItems = (list: PersonalizedRecSection[]) => list.reduce((acc, s) => acc + s.items.length, 0);
+  const totalItems = countItems(visibleForYou) + countItems(visiblePersonalized) + countItems(followedSections);
 
   const toFilteredSections = (list: PersonalizedRecSection[]) =>
     list
@@ -438,12 +527,9 @@ function RecommendationsPage() {
       .filter((s) => s.items.length > 0);
 
   const filteredFollowed = toFilteredSections(followedSections);
-  const filteredPersonalized = toFilteredSections(personalizedSections);
-  const filteredForYou = toFilteredSections(sections);
-  const totalFilteredItems =
-    filteredFollowed.reduce((acc, s) => acc + s.items.length, 0) +
-    filteredPersonalized.reduce((acc, s) => acc + s.items.length, 0) +
-    filteredForYou.reduce((acc, s) => acc + s.items.length, 0);
+  const filteredPersonalized = toFilteredSections(visiblePersonalized);
+  const filteredForYou = toFilteredSections(visibleForYou);
+  const totalFilteredItems = countItems(filteredFollowed) + countItems(filteredPersonalized) + countItems(filteredForYou);
 
   const hasActiveFilters = search.trim() !== "" || typeFilter !== "all";
 
@@ -459,9 +545,11 @@ function RecommendationsPage() {
         For You
         <InfoTooltip title="Built from your own activity: titles like the ones you watched and rated well, picks from the genres you watch most, and new work from people you follow." />
       </Typography.Title>
-      <Typography.Text type="secondary" style={{ display: "block", marginBottom: 24 }}>
-        Recommendations based on {seedCount} title{seedCount !== 1 ? "s" : ""} you've watched or rated
-      </Typography.Text>
+      {!!seedCount && (
+        <Typography.Text type="secondary" style={{ display: "block", marginBottom: 24 }}>
+          Recommendations based on {seedCount} title{seedCount !== 1 ? "s" : ""} you've watched or rated
+        </Typography.Text>
+      )}
 
       <RateQueuePrompt minCount={3} variant="recommendations" />
 
@@ -476,17 +564,7 @@ function RecommendationsPage() {
         />
       )}
 
-      {seedsLoading ? (
-        <Spin size="large" style={{ display: "block", margin: "80px auto" }} />
-      ) : !hasSeeds && (watchedError != null || ratingsFailed) ? (
-        <LoadError
-          title={watchedError != null ? "Couldn't load your watched titles" : "Couldn't load your ratings"}
-          onRetry={() => {
-            if (watchedError != null) reloadWatched().catch(() => {});
-            if (ratingsFailed) ratingsCtx.reload().catch(() => {});
-          }}
-        />
-      ) : !hasSeeds ? (
+      {noSeeds ? (
         <Empty
           image={<BulbOutlined className="accent-figure" style={{ fontSize: 48 }} />}
           description={
@@ -536,10 +614,10 @@ function RecommendationsPage() {
             <SectionRow key={section.key} section={section} navigate={navigate} mutable />
           ))}
           {filteredPersonalized.map((section) => (
-            <SectionRow key={section.key} section={section} navigate={navigate} />
+            <SectionRow key={section.key} section={section} navigate={navigate} onDismiss={handleDismiss} />
           ))}
           {filteredForYou.map((section) => (
-            <SectionRow key={section.key} section={section} navigate={navigate} />
+            <SectionRow key={section.key} section={section} navigate={navigate} onDismiss={handleDismiss} />
           ))}
           {!loading && totalItems > 0 && totalFilteredItems === 0 && (
             <Empty
@@ -566,6 +644,7 @@ function RecommendationsPage() {
               style={{ padding: "60px 0" }}
             />
           )}
+          <HiddenRecommendations dismissed={dismissedRecs} onShowAgain={handleUndismiss} />
         </>
       )}
     </motion.div>

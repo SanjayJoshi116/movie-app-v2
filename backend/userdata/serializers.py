@@ -12,7 +12,8 @@ from rest_framework import serializers
 
 from . import library_limits
 from .models import (
-    MEDIA_TYPES, AbandonedEntry, FollowedPerson, MutedTitle, WatchlistEntry, WatchedEntry, RatingEntry, UserList,
+    MEDIA_TYPES, AbandonedEntry, DismissedRecommendation, FollowedPerson, MutedTitle, WatchlistEntry, WatchedEntry,
+    RatingEntry, UserList,
     UserListItem,
 )
 
@@ -232,6 +233,18 @@ class WatchlistEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
         return instance
 
 
+class DismissedRecommendationSerializer(MediaIdentityMixin, serializers.ModelSerializer):
+    """dismiss-recommendations: a title kept out of For You."""
+
+    title = serializers.CharField(max_length=500, allow_blank=True, required=False, default="")
+    dismissedAt = serializers.DateTimeField(source="dismissed_at", read_only=True)
+
+    class Meta:
+        model = DismissedRecommendation
+        fields = ("id", "mediaId", "mediaType", "title", "dismissedAt")
+        read_only_fields = ("id", "dismissedAt")
+
+
 class MutedTitleSerializer(MediaIdentityMixin, serializers.ModelSerializer):
     """mute-notification-items: a title kept out of the bell and "New from"."""
 
@@ -386,6 +399,10 @@ class BulkAbandonedEntrySerializer(BulkMediaEntrySerializer):
 
 class BulkMutedTitleSerializer(BulkEntrySerializer):
     mutedAt = _past_timestamp()
+
+
+class BulkDismissedRecommendationSerializer(BulkEntrySerializer):
+    dismissedAt = _past_timestamp()
 
 
 class BulkWatchlistImportEntrySerializer(BulkWatchlistEntrySerializer):

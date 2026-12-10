@@ -1,7 +1,7 @@
 from django.urls import path
 from . import (
-    abandoned_views, auth_views, library_views, lists_views, ratings_views, social_views, stats_views, tmdb_views,
-    watched_views, watchlist_views,
+    abandoned_views, auth_views, dismissed_views, library_views, lists_views, ratings_views, social_views, stats_views,
+    tmdb_views, watched_views, watchlist_views,
 )
 from rest_framework_simplejwt.views import TokenBlacklistView
 
@@ -95,6 +95,9 @@ urlpatterns = [
     path("followed-people/upcoming/", social_views.followed_people_upcoming),
     path("followed-people/<int:person_id>/", social_views.followed_people_detail),
     path("recommendations/followed-people/", social_views.followed_people_recommendations),
+    path("recommendations/dismissed/", dismissed_views.dismissed_list),
+    path("recommendations/dismissed/bulk/", dismissed_views.dismissed_bulk),
+    path("recommendations/dismissed/<str:media_type>/<int:media_id>/", dismissed_views.dismissed_detail),
 
     # Notifications
     path("notifications/new-releases/", new_release_notifications),

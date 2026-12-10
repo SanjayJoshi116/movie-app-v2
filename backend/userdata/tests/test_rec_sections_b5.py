@@ -24,7 +24,7 @@ class _Base(TestCase):
         self.get_answers = {}
 
         # The same 20 titles per type for every genre query.
-        def discover(media_type, with_genres, page=1):
+        def discover(media_type, with_genres, page=1, extra=None):
             base = 1000 if media_type == "movie" else 2000
             return [_record(base + n, media_type) for n in range(20)]
 
@@ -57,7 +57,8 @@ class _Base(TestCase):
 
 
 def _keys(section):
-    return {(i["id"], i["type"]) for i in section["items"]}
+    # A section's head: the titles it shows first and reserves (rotate-rec-sections).
+    return {(i["id"], i["type"]) for i in section["items"][:recommendations.SECTION_LIMIT]}
 
 
 class SectionReservationTests(_Base):
@@ -68,8 +69,8 @@ class SectionReservationTests(_Base):
 
         self.assertIn("loved", sections)
         self.assertIn("genre-18", sections)
-        self.assertEqual(len(sections["loved"]["items"]), 12)
-        self.assertEqual(len(sections["genre-18"]["items"]), 12)
+        self.assertEqual(len(_keys(sections["loved"])), 12)
+        self.assertEqual(len(_keys(sections["genre-18"])), 12)
         self.assertFalse(_keys(sections["loved"]) & _keys(sections["genre-18"]))
 
     def test_no_title_repeats_across_sections(self):
@@ -87,9 +88,9 @@ class SectionReservationTests(_Base):
 
         self.assertEqual(len(sections), 2, [s["label"] for s in sections])
         first, second = sections
-        self.assertEqual(len(first["items"]), 12)
+        self.assertEqual(len(_keys(first)), 12)
         # 40 candidates (20 per type) shared: the second shows the 12 best of the 28 left.
-        self.assertEqual(len(second["items"]), 12)
+        self.assertEqual(len(_keys(second)), 12)
         self.assertFalse(_keys(first) & _keys(second))
 
 

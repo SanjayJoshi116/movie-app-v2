@@ -6,7 +6,7 @@ import { getApiError, IMPORT_REFRESH_ERROR } from "../../utils/apiError";
 import { useAppContext } from "../../context/useAppContext";
 import { useListsContext } from "../../context/useListsContext";
 import userApi, {
-  addBulkResult, bulkAddListItems, bulkImport, bulkImportEpisodeProgress, bulkImportFollowed, bulkImportMuted,
+  addBulkResult, bulkAddListItems, bulkImport, bulkImportDismissed, bulkImportEpisodeProgress, bulkImportFollowed, bulkImportMuted,
   emptyBulkResult,
   sessionGuard, SessionEndedError,
   type BulkImportResult, type SessionGuard,
@@ -14,6 +14,7 @@ import userApi, {
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
 import { AbandonedContext } from "../../context/AbandonedContext";
 import { MutedTitlesContext } from "../../context/MutedTitlesContext";
+import { notifyDismissedChanged } from "../../hooks/useDismissedRecommendations";
 import { lookupImportPosters } from "../../utils/importPosters";
 import { notAddedParts, type LimitedCollection } from "../../utils/importSummary";
 import { ImportProgress } from "../ImportProgress";
@@ -332,6 +333,11 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
           collection: "muted",
         });
       }
+      if (contents.dismissed.length > 0) {
+        await run("Hidden from For You", () => bulkImportDismissed(contents.dismissed, { guard }), {
+          collection: "dismissed",
+        });
+      }
 
       guard.check();
       const reloads = await Promise.allSettled([
@@ -342,6 +348,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       // way it counts as a follow change, so the notifications refresh.
       if (contents.followed.length > 0) reloadFollowed?.();
       if (contents.muted.length > 0) reloadMuted?.();
+      if (contents.dismissed.length > 0) notifyDismissedChanged("restored");
 
       setResults(sections);
       const anyFailed = sections.some(sectionFailed);
@@ -454,6 +461,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
                 <Tag color="geekblue">{contents.episodeProgress.length} shows in progress</Tag>
               )}
               {contents.muted.length > 0 && <Tag>{contents.muted.length} hidden from notifications</Tag>}
+              {contents.dismissed.length > 0 && <Tag>{contents.dismissed.length} hidden from For You</Tag>}
               {contents.lists.map((l, i) => (
                 // Index key: two lists in one backup can share a name.
                 <Tag key={i} color="purple">

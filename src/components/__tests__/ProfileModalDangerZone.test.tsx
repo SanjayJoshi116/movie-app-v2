@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import ProfileModal from "../ProfileModal";
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
-import { clearLibrary, getAllEpisodeProgress, getFollowedPeople } from "../../api/userApi";
+import { clearLibrary, getAllEpisodeProgress, getDismissedRecommendations, getFollowedPeople, getMutedTitles } from "../../api/userApi";
 import { downloadAllAsZip } from "../../utils/export";
 
 // account-safety-net: a backup beside the destructive actions, and one
@@ -54,6 +54,8 @@ jest.mock("../../api/userApi", () => ({
   getTMDBRequestToken: jest.fn(), disconnectTMDB: jest.fn(), uploadAvatar: jest.fn(), removeAvatar: jest.fn(),
   getFollowedPeople: jest.fn(() => Promise.resolve([])),
   getAllEpisodeProgress: jest.fn(() => Promise.resolve([])),
+  getMutedTitles: jest.fn(() => Promise.resolve([])),
+  getDismissedRecommendations: jest.fn(() => Promise.resolve([])),
   clearLibrary: jest.fn(),
   currentSessionGeneration: () => 1,
   isCurrentSession: () => true,
@@ -73,6 +75,8 @@ beforeEach(() => {
   for (const reload of [...Object.values(mockReloads), reloadFollowed]) reload.mockResolvedValue(undefined);
   (getFollowedPeople as jest.Mock).mockResolvedValue([]);
   (getAllEpisodeProgress as jest.Mock).mockResolvedValue([]);
+  (getMutedTitles as jest.Mock).mockResolvedValue([]);
+  (getDismissedRecommendations as jest.Mock).mockResolvedValue([]);
   (downloadAllAsZip as jest.Mock).mockResolvedValue(undefined);
 });
 

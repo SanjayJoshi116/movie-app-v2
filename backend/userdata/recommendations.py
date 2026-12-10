@@ -12,7 +12,7 @@ import requests
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.db import Error as DBError
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
@@ -25,7 +25,9 @@ from . import genre_families, tmdb_budget, tmdb_client
 from .metadata_backfill import backfill_entries
 from .social_views import is_talk_or_news
 from .models import (
-    CACHE_TTL_DAYS, LIKED_ABOVE, AbandonedEntry, RatingEntry, TMDBMediaCache, UserRecommendationCache, WatchedEntry,
+    CACHE_TTL_DAYS, LIKED_ABOVE, AbandonedEntry, DismissedRecommendation, RatingEntry, TMDBMediaCache,
+    UserRecommendationCache, WatchedEntry,
+    WatchlistEntry,
 )
 
 logger = logging.getLogger(__name__)
@@ -40,6 +42,33 @@ _LOOKUP_CHUNK = 1000
 RECOMMENDATIONS_TTL_HOURS = 12
 # Titles one section shows.
 SECTION_LIMIT = 12
+# rotate-rec-sections: after the 12 a section shows first (its head, the only
+# titles it reserves), up to this many more candidates it already fetched (its
+# tail), for "Show others" and to fill a dismissed card's place.
+SECTION_RESERVE = 24
+# watchlist-in-recs: "Because {title} is on your watchlist" for this many of
+# the newest eligible watchlist titles, picked from a bounded read of the
+# newest rows (a long run of rated watchlist titles doesn't scan the table).
+WATCHLIST_SEEDS = 2
+_WATCHLIST_SEED_SCAN = 50
+
+# taste-discover-sections: discover queries in the user's own top genre.
+# Hidden gems' vote window: well rated, little voted.
+GEMS_PARAMS = {"vote_average.gte": 7.5, "vote_count.gte": 50, "vote_count.lte": 1500}
+# "Under 100 minutes": a runtime window that leaves out shorts.
+SHORT_MOVIE_PARAMS = {"with_runtime.gte": 60, "with_runtime.lte": 100}
+# Blind spots need this many watched titles with a known year and language
+# (a small or half-backfilled history would name false gaps), and show only
+# with this many titles left after exclusions.
+BLIND_SPOT_MIN_TITLES = 20
+BLIND_SPOT_MIN_ITEMS = 6
+BLIND_SPOT_FIRST_DECADE = 1960
+# Widely produced languages, in the order a gap is picked. Static names: no
+# /configuration/languages call for eight labels.
+BLIND_SPOT_LANGUAGES = {
+    "ko": "Korean", "ja": "Japanese", "fr": "French", "es": "Spanish",
+    "it": "Italian", "hi": "Hindi", "de": "German", "zh": "Chinese",
+}
 # How long a refreshing_since stamp counts as "still running". Well above a
 # normal refresh, so a killed process's stamp expires on its own.
 REFRESH_STATUS_WINDOW = timedelta(minutes=10)
@@ -250,6 +279,13 @@ def _liked(rating):
     return rating is None or rating > LIKED_ABOVE
 
 
+@dataclass(frozen=True)
+class _WatchlistSeed:
+    media_id: int
+    media_type: str
+    title: str
+
+
 class SeedData:
     """What both computes start from, loaded once per refresh: the seeds and
     their title-details rows, filled on first use under one cap and budget."""
@@ -258,12 +294,28 @@ class SeedData:
         self.seeds, self.ratings, self.watched = _seeds(user)
         # did-not-finish: shelf titles are never recommended (and seed nothing).
         abandoned = set(AbandonedEntry.objects.filter(user=user).values_list("media_id", "media_type"))
-        # Every compute's candidate filter: watched, rated (dropped rows
-        # included) and shelf titles are never recommended.
-        self.excluded_keys = (
+        seen_keys = (  # watched, rated (dropped rows included) or shelved
             {(w.media_id, w.media_type) for w in self.watched}
             | {(r.media_id, r.media_type) for r in self.ratings}
             | abandoned
+        )
+        # watchlist-in-recs: one read, newest first; every title takes no slot,
+        # and the newest few not otherwise seen seed their own sections.
+        watchlist = list(
+            WatchlistEntry.objects.filter(user=user).order_by("-added_at", "-id")
+            .values_list("media_id", "media_type", "title")
+        )
+        self.watchlist_seeds = [
+            _WatchlistSeed(media_id, media_type, title)
+            for media_id, media_type, title in watchlist[:_WATCHLIST_SEED_SCAN]
+            if (media_id, media_type) not in seen_keys
+        ][:WATCHLIST_SEEDS]
+        # Every compute's candidate filter. dismiss-recommendations: "Don't
+        # recommend" titles never come back either.
+        self.excluded_keys = (
+            seen_keys
+            | {(media_id, media_type) for media_id, media_type, _ in watchlist}
+            | set(DismissedRecommendation.objects.filter(user=user).values_list("media_id", "media_type"))
         )
         self.seeds = [s for s in self.seeds if (s.media_id, s.media_type) not in abandoned]
         self._health = health
@@ -298,6 +350,21 @@ def _seeds(user):
         if r.user_rating > LIKED_ABOVE and (r.media_id, r.media_type) not in watched_keys
     ]
     return seeds, ratings, watched
+
+
+def seed_count(user):
+    """How many seeds a compute would start from (rec-seed-status): watched
+    titles, plus titles rated above 4 that aren't watched and aren't on the
+    Didn't finish shelf. Counted in the database, so an answer never loads the
+    rows. Must equal len(SeedData(user, ...).seeds); a test pins it. A watched
+    title is never on the shelf (a watched add deletes the shelf row)."""
+    same_title = {"user": OuterRef("user"), "media_id": OuterRef("media_id"), "media_type": OuterRef("media_type")}
+    rated_only = (
+        RatingEntry.objects.filter(user=user, user_rating__gt=LIKED_ABOVE)
+        .exclude(Exists(WatchedEntry.objects.filter(**same_title)))
+        .exclude(Exists(AbandonedEntry.objects.filter(**same_title)))
+    )
+    return WatchedEntry.objects.filter(user=user).count() + rated_only.count()
 
 
 def _fill_media_cache(entries, health=None):
@@ -362,6 +429,42 @@ def _tmdb_item(r, media_type):
     }
 
 
+def _first_family_for(media_type, ranked_families):
+    """(family, with_genres) for the first family in `ranked_families` that
+    `media_type` has, else (None, None): "the user's top genre this type has",
+    computed one way for every taste-scoped discover query."""
+    for family in ranked_families:
+        genres = genre_families.with_genres(media_type, [family])
+        if genres is not None:
+            return family, genres
+    return None, None
+
+
+def _blind_spots(watched, this_year):
+    """(decade, language code) the user has no watched title in, either None.
+    Only titles with both a known year and a known language count, and only
+    once there are BLIND_SPOT_MIN_TITLES of them. The decade is the most
+    recent full one back to BLIND_SPOT_FIRST_DECADE; the language the first
+    of BLIND_SPOT_LANGUAGES."""
+    known = [
+        w for w in watched
+        if w.release_year and w.release_year > 0 and w.original_language and w.original_language != "??"
+    ]
+    if len(known) < BLIND_SPOT_MIN_TITLES:
+        return None, None
+    decades = {(w.release_year // 10) * 10 for w in known}
+    last_full = (this_year // 10) * 10 - 10
+    decade = next((d for d in range(last_full, BLIND_SPOT_FIRST_DECADE - 1, -10) if d not in decades), None)
+    languages = {w.original_language for w in known}
+    language = next((code for code in BLIND_SPOT_LANGUAGES if code not in languages), None)
+    return decade, language
+
+
+def _decade_params(media_type, decade):
+    field = "primary_release_date" if media_type == "movie" else "first_air_date"
+    return {f"{field}.gte": f"{decade}-01-01", f"{field}.lte": f"{decade + 9}-12-31"}
+
+
 def _compute_for_you(user, health=None, data=None) -> list:
     """Compute for-you recommendation sections for a user. Returns list of sections.
 
@@ -417,7 +520,8 @@ def _compute_for_you(user, health=None, data=None) -> list:
                 entry["count"] += 1
                 cast_count[actor_id] = entry
 
-    top_genres = sorted(genre_count, key=lambda g: -genre_count[g])[:3]
+    ranked_genres = sorted(genre_count, key=lambda g: -genre_count[g])
+    top_genres = ranked_genres[:3]
     top_loved_genres = sorted(loved_genre_count, key=lambda g: -loved_genre_count[g])[:2]
     top_actors = sorted(cast_count.items(), key=lambda x: -x[1]["count"])[:3]
 
@@ -440,7 +544,11 @@ def _compute_for_you(user, health=None, data=None) -> list:
     # that a section scanned but cut stays available to the next section.
     seen = set()
 
-    def filter_new(items, limit=SECTION_LIMIT):
+    def filter_new(items, limit=SECTION_LIMIT, min_items=1):
+        # Head (the first `limit`, reserved for this section) plus a tail of up
+        # to SECTION_RESERVE more that aren't reserved (rotate-rec-sections).
+        # A section whose head would hold fewer than `min_items` is dropped and
+        # reserves nothing.
         out = []
         keys = set()
         for item in items:
@@ -449,10 +557,28 @@ def _compute_for_you(user, health=None, data=None) -> list:
                 continue
             keys.add(k)
             out.append(item)
-            if len(out) == limit:
+            if len(out) == limit + SECTION_RESERVE:
                 break
-        seen.update(keys)
+        if len(out) < min_items:
+            return []
+        seen.update((i["id"], i["type"]) for i in out[:limit])
         return out
+
+    def discover_items(media_type, genres, extra, fallback=False):
+        # One taste-scoped discover call; a failure is an outage, as for
+        # every other section. `fallback`: an answer with nothing in the
+        # genre asks again without one (never after a failure).
+        try:
+            results = tmdb_client.discover(media_type, genres, extra=extra)
+            if not results and fallback and genres is not None:
+                results = tmdb_client.discover(media_type, None, extra=extra)
+            return [_tmdb_item(r, media_type) for r in results]
+        except (requests.RequestException, ValueError):
+            health.mark_failed()
+            return []
+
+    # The user's top genre per type, shared by every taste-scoped query.
+    top_family = {t: _first_family_for(t, ranked_genres) for t in ("movie", "tv")}
 
     sections = []
 
@@ -506,6 +632,17 @@ def _compute_for_you(user, health=None, data=None) -> list:
                 "items": filtered,
             })
 
+    # ── 3b. Under 100 minutes, in the top genre movies have ───────────────────
+    short_family, short_genres = top_family["movie"]
+    if short_genres is not None:
+        short_items = filter_new(discover_items("movie", short_genres, SHORT_MOVIE_PARAMS))
+        if short_items:
+            sections.append({
+                "key": "short-movies",
+                "label": f"Under 100 minutes: {genre_families.family_name(short_family, genre_name_map)}",
+                "items": short_items,
+            })
+
     # ── 4. Because you watched X ──────────────────────────────────────────────
     def fetch_similar(w):
         try:
@@ -520,8 +657,12 @@ def _compute_for_you(user, health=None, data=None) -> list:
                 health.mark_failed()
             return w, []
 
+    # Watched/rated seeds and watchlist seeds fetch together; watched/rated
+    # sections are filtered first, so they keep first claim on shared candidates.
     with ThreadPoolExecutor(max_workers=5) as ex:
-        because_results = list(ex.map(fetch_similar, because_source))
+        similar_results = list(ex.map(fetch_similar, [*because_source, *data.watchlist_seeds]))
+    because_results = similar_results[:len(because_source)]
+    watchlist_results = similar_results[len(because_source):]
     for w, items in because_results:
         filtered = filter_new(items)
         if filtered:
@@ -532,28 +673,52 @@ def _compute_for_you(user, health=None, data=None) -> list:
                 "items": filtered,
             })
 
-    # ── 5. Hidden Gems ────────────────────────────────────────────────────────
+    # ── 4b. Because it's on your watchlist ───────────────────────────────────
+    for w, items in watchlist_results:
+        filtered = filter_new(items)
+        if filtered:
+            sections.append({
+                "key": f"watchlist-{w.media_type}-{w.media_id}",
+                "label": f"Because {media_label(w.title, w.media_id)} is on your watchlist",
+                "items": filtered,
+            })
+
+    # ── 5. Hidden Gems, in the user's top genre each type has ────────────────
     def fetch_gems(media_type):
-        try:
-            data = tmdb_client._get(
-                f"/discover/{media_type}",
-                {
-                    "sort_by": "vote_average.desc",
-                    "vote_average.gte": 7.5,
-                    "vote_count.gte": 50,
-                    "vote_count.lte": 1500,
-                }
-            )
-            return [_tmdb_item(r, media_type) for r in tmdb_client.result_list(data, "results")]
-        except (requests.RequestException, ValueError):
-            health.mark_failed()
-            return []
+        # A niche genre with no gem at all: the same query without a genre.
+        return discover_items(media_type, top_family[media_type][1], GEMS_PARAMS, fallback=True)
 
     with ThreadPoolExecutor(max_workers=2) as ex:
         gems_results = list(ex.map(fetch_gems, ["movie", "tv"]))
     gems_mov = filter_new(_interleave(*gems_results))
     if gems_mov:
-        sections.append({"key": "hidden-gems", "label": "Hidden Gems", "items": gems_mov})
+        sections.append({"key": "hidden-gems", "label": "Hidden gems for you", "items": gems_mov})
+
+    # ── 5b. Blind spots: a decade and a language never watched ───────────────
+    decade, language = _blind_spots(data.watched, timezone.now().year)
+    blind_specs = []  # (key, label, extra params for a media type)
+    if decade is not None:
+        blind_specs.append((f"blind-decade-{decade}", f"Nothing from the {decade}s yet",
+                            lambda t: _decade_params(t, decade)))
+    if language is not None:
+        blind_specs.append((f"blind-lang-{language}",
+                            f"You haven't watched anything in {BLIND_SPOT_LANGUAGES[language]}",
+                            lambda t: {"with_original_language": language}))
+
+    def fetch_blind(job):
+        extra_for, media_type = job
+        genres = top_family[media_type][1]
+        return discover_items(media_type, genres, extra_for(media_type)) if genres is not None else []
+
+    if blind_specs:
+        jobs = [(extra_for, t) for _, _, extra_for in blind_specs for t in ("movie", "tv")]
+        with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
+            results = iter(list(ex.map(fetch_blind, jobs)))
+        for key, label, _ in blind_specs:
+            movies, shows = next(results), next(results)  # jobs run movie, tv per spec
+            items = filter_new(_interleave(movies, shows), min_items=BLIND_SPOT_MIN_ITEMS)
+            if items:
+                sections.append({"key": key, "label": label, "items": items})
 
     # ── 6. Because you like [Actor] ───────────────────────────────────────────
     def fetch_actor_credits(actor_tuple):
@@ -603,15 +768,21 @@ def _add_or_merge_section(sections, section, limit=SECTION_LIMIT):
     label. Two KMeans clusters can resolve to the same top genres, which used
     to show the same "Your Taste: …" row twice.
 
-    Returns the items of `section` that are shown, so the caller reserves only
-    those (a merge cuts the rest at `limit`)."""
+    Items are a head (the first `limit`, shown first) and a tail (up to
+    SECTION_RESERVE more, rotate-rec-sections). A merge fills the existing head
+    first, then the tail. Returns the items of `section` that landed in the
+    head, so the caller reserves only those."""
     existing = next((s for s in sections if s["label"] == section["label"]), None)
     if existing is None:
+        section = {**section, "items": section["items"][:limit + SECTION_RESERVE]}
         sections.append(section)
-        return section["items"]
+        return section["items"][:limit]
+    head, tail = existing["items"][:limit], existing["items"][limit:]
     have = {(i["id"], i["type"]) for i in existing["items"]}
-    added = [i for i in section["items"] if (i["id"], i["type"]) not in have][:max(limit - len(existing["items"]), 0)]
-    existing["items"] = existing["items"] + added
+    new = [i for i in section["items"] if (i["id"], i["type"]) not in have]
+    added = new[:max(limit - len(head), 0)]
+    rest = new[len(added):]
+    existing["items"] = (head + added + tail + rest)[:limit + SECTION_RESERVE]
     return added
 
 
@@ -759,7 +930,7 @@ def _compute_personalized(user, health=None, data=None) -> list:
         scored.sort(key=lambda x: x[0], reverse=True)
         items = [
             {k: v for k, v in c.items() if k != "families"}
-            for _, c in scored[:SECTION_LIMIT]
+            for _, c in scored[:SECTION_LIMIT + SECTION_RESERVE]
         ]
         shown = _add_or_merge_section(sections, {"key": f"cluster-{cluster_idx}", "label": label, "items": items})
         seen.update((i["id"], i["type"]) for i in shown)
@@ -956,9 +1127,82 @@ def _is_refreshing(user_id, cache) -> bool:
     return since is not None and since > _stamp_live_after(timezone.now())
 
 
-def _recommendations_response(user, sections_of):
+def _serve_sections(user, sections, before=(), after=()):
+    """The stored sections as served. The one place serve-time rules go:
+
+    - items on the user's watchlist now (watchlist-in-recs) or dismissed
+      (dismiss-recommendations) are dropped, so either leaves at once without
+      a refresh; so is a "Because X is on your watchlist" section whose X
+      has left the watchlist;
+    - no title is served twice on the page (rotate-rec-sections): `before`
+      are the sections the page shows above these, `after` the ones below
+      (For You shows personalized above it, so each endpoint passes the
+      other group). A title any section shows first (its first SECTION_LIMIT
+      after removal) stays out of every other section's tail, and of later
+      sections altogether; a tail title goes to the first tail holding it;
+    - sections these rules empty are dropped."""
+    groups = (before, sections, after)
+    ids = {item["id"] for group in groups for s in group for item in s.get("items", [])}
+    seed_ids = {seed[1] for group in groups for s in group if (seed := _watchlist_seed_of(s))}
+    on_watchlist = set()
+    if ids or seed_ids:
+        on_watchlist = set(
+            WatchlistEntry.objects.filter(user=user, media_id__in=ids | seed_ids).values_list("media_id", "media_type")
+        )
+    hidden = set(on_watchlist)
+    if ids:
+        hidden |= set(
+            DismissedRecommendation.objects.filter(user=user, media_id__in=ids).values_list("media_id", "media_type")
+        )
+
+    def key(item):
+        return item["id"], item["type"]
+
+    def visible(group):
+        return [
+            (s, [i for i in s.get("items", []) if key(i) not in hidden])
+            for s in group
+            if (seed := _watchlist_seed_of(s)) is None or (seed[1], seed[0]) in on_watchlist
+        ]
+
+    above, below, rest = visible(before), visible(sections), visible(after)
+    heads = {key(i) for _, items in above + below + rest for i in items[:SECTION_LIMIT]}
+    emitted = set()
+
+    def dedupe(items):
+        own_head = {key(i) for i in items[:SECTION_LIMIT]}
+        out = [i for i in items if key(i) not in emitted and (key(i) in own_head or key(i) not in heads)]
+        emitted.update(key(i) for i in out)
+        return out
+
+    for _, items in above:  # shown above: claims its titles, serves nothing here
+        dedupe(items)
+    served = []
+    for s, items in below:
+        out = dedupe(items)
+        # Only a section emptied here is dropped; one stored empty stays as stored.
+        if out or not s.get("items"):
+            served.append({**s, "items": out})
+    return served
+
+
+def _watchlist_seed_of(section):
+    """(media_type, media_id) a "Because X is on your watchlist" section was
+    built from, read from its key (`watchlist-<type>-<id>`), else None."""
+    parts = str(section.get("key", "")).split("-")
+    if len(parts) == 3 and parts[0] == "watchlist" and parts[1] in ("movie", "tv") and parts[2].isdigit():
+        return parts[1], int(parts[2])
+    return None
+
+
+def _recommendations_response(user, sections_of, before_of=lambda row: (), after_of=lambda row: ()):
     """Shared by both endpoints. A stale row starts a refresh, unless a recent
-    one was refused (failure backoff): then the stored result is served as is."""
+    one was refused (failure backoff): then the stored result is served as is.
+    Every answer carries `seedCount`; with none, nothing is computed or served
+    (rec-seed-status), so a row stored before a library clear never shows."""
+    seeds = seed_count(user)
+    if not seeds:
+        return Response({"status": "ready", "sections": [], "seedCount": 0, **_NO_BUDGET_NOTE})
     cache_row = UserRecommendationCache.objects.filter(user=user).first()
     if cache_row:
         # Not while a refresh is marked running on any process: request_refresh
@@ -971,7 +1215,10 @@ def _recommendations_response(user, sections_of):
             computing = user.id in _computing_users  # false if the thread couldn't start
         return Response({
             "status": "pending" if computing else "ready",
-            "sections": sections_of(cache_row),
+            "sections": _serve_sections(
+                user, sections_of(cache_row), before=before_of(cache_row), after=after_of(cache_row),
+            ),
+            "seedCount": seeds,
             **_budget_note(user, cache_row.details_pending),
         })
     # No result yet. "pending" only while a refresh is really running; with
@@ -981,8 +1228,8 @@ def _recommendations_response(user, sections_of):
         _start_refresh_if_needed(user)
         # A refresh that already finished has saved a row: the next poll reads it.
         if user.id in _computing_users or UserRecommendationCache.objects.filter(user=user).exists():
-            return Response({"status": "pending", "sections": [], **_NO_BUDGET_NOTE})
-    return Response({"status": "unavailable", "sections": [], **_NO_BUDGET_NOTE})
+            return Response({"status": "pending", "sections": [], "seedCount": seeds, **_NO_BUDGET_NOTE})
+    return Response({"status": "unavailable", "sections": [], "seedCount": seeds, **_NO_BUDGET_NOTE})
 
 
 _NO_BUDGET_NOTE = {"detailsPending": 0, "tmdbBudgetSpent": False}
@@ -1002,10 +1249,16 @@ def _budget_note(user, details_pending):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def recommendations_for_you(request):
-    return _recommendations_response(request.user, lambda row: row.for_you_json)
+    # The page shows the personalized sections above these.
+    return _recommendations_response(
+        request.user, lambda row: row.for_you_json, before_of=lambda row: row.personalized_json,
+    )
 
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def personalized_recommendations(request):
-    return _recommendations_response(request.user, lambda row: row.personalized_json)
+    # The page shows the For You sections below these.
+    return _recommendations_response(
+        request.user, lambda row: row.personalized_json, after_of=lambda row: row.for_you_json,
+    )

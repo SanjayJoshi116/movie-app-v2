@@ -1,7 +1,9 @@
 import axios from "axios";
 import { fetchAllPages } from "../utils/fetchAllPages";
 import type { MediaType } from "../types";
-import type { AuthUser, BulkImportResponseDTO, FollowedUpcomingDTO, MutedTitleDTO, SessionDTO } from "../types/domain";
+import type {
+  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedUpcomingDTO, MutedTitleDTO, SessionDTO,
+} from "../types/domain";
 import { deviceTimeZone } from "../utils/formatDate";
 import type { SnapshotFields } from "../utils/librarySnapshot";
 import type { FollowScope } from "../constants/followScopes";
@@ -351,6 +353,8 @@ export type RecommendationsResponse = {
   detailsPending: number;
   /** Today's background TMDB fetch budget is used up: more details come tomorrow. */
   tmdbBudgetSpent: boolean;
+  /** Titles the recommendations are built from, by the server's seed rule (rec-seed-status); 0 means nothing yet. */
+  seedCount: number;
 };
 
 export const fetchPersonalizedRecommendations = () =>
@@ -380,6 +384,8 @@ export interface ClearLibraryResult {
   didntFinish: number;
   /** Titles hidden from notifications (mute-notification-items). */
   muted: number;
+  /** Titles hidden from For You (dismiss-recommendations). */
+  dismissed: number;
 }
 
 /** Empty the whole library in one password-gated step (the account stays). */
@@ -856,6 +862,30 @@ export interface BulkMutedEntry {
 /** Restore muted titles, create-only, keeping each mute's time. */
 export function bulkImportMuted(entries: BulkMutedEntry[], options?: BulkOptions): Promise<BulkImportResult> {
   return postBulkChunks("/notifications/muted/bulk/", entries, options);
+}
+
+// ── Dismissed recommendations (dismiss-recommendations) ─────────────────────
+
+export const getDismissedRecommendations = () =>
+  fetchAllPages<DismissedRecommendationDTO>(userApi, "/recommendations/dismissed/");
+
+export const dismissRecommendation = (mediaId: number, mediaType: MediaType, title: string) =>
+  userApi.post<DismissedRecommendationDTO>("/recommendations/dismissed/", { mediaId, mediaType, title });
+
+export const undismissRecommendation = (mediaId: number, mediaType: MediaType) =>
+  userApi.delete(`/recommendations/dismissed/${mediaType}/${mediaId}/`);
+
+/** A dismissed title in a backup restore. */
+export interface BulkDismissedEntry {
+  mediaId: number;
+  mediaType: MediaType;
+  title: string;
+  dismissedAt?: string;
+}
+
+/** Restore dismissed titles, create-only, keeping each dismissal's time. */
+export function bulkImportDismissed(entries: BulkDismissedEntry[], options?: BulkOptions): Promise<BulkImportResult> {
+  return postBulkChunks("/recommendations/dismissed/bulk/", entries, options);
 }
 
 export default userApi;

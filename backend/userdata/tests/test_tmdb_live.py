@@ -30,7 +30,9 @@ import requests
 from django.conf import settings
 from django.test import Client
 
-from userdata import genre_families, metadata_backfill, show_news, social_views, tmdb_client, tmdb_proxy_views
+from userdata import (
+    genre_families, metadata_backfill, recommendations, show_news, social_views, tmdb_client, tmdb_proxy_views,
+)
 from userdata.models import WatchedEntry
 
 REPO = Path(__file__).resolve().parents[3]
@@ -562,13 +564,49 @@ class TestLiveBackendShapes:
         recs = backend_call("For You recommendations", tmdb_client._get, f"/tv/{TV_ID}/recommendations")
         assert_items("For You recommendations", f"/tv/{TV_ID}/recommendations", recs.get("results"), TV_SUMMARY)
         for media_type, schema in (("movie", MOVIE_SUMMARY), ("tv", TV_SUMMARY)):
-            gems = backend_call("Hidden gems", tmdb_client._get, f"/discover/{media_type}", {
-                "sort_by": "vote_average.desc", "vote_average.gte": 7.5, "vote_count.gte": 50, "vote_count.lte": 1500,
-            })
-            assert_items("Hidden gems", f"/discover/{media_type}", gems.get("results"), schema)
+            # The genre-less fallback (taste-discover-sections).
+            gems = backend_call("Hidden gems", tmdb_client.discover, media_type, None,
+                                extra=recommendations.GEMS_PARAMS)
+            assert_items("Hidden gems", f"/discover/{media_type}", gems, schema)
         credits = backend_call("Because you like", tmdb_client._get, f"/person/{ACTOR_ID}/combined_credits")
         assert_items("Because you like", f"/person/{ACTOR_ID}/combined_credits cast", credits.get("cast"),
                      COMBINED_CREDIT)
+
+    def test_taste_discover_queries(self):
+        # taste-discover-sections: each query in a common genre returns enough
+        # titles for its section, and only titles inside its filter.
+        need = recommendations.BLIND_SPOT_MIN_ITEMS
+        for media_type, schema in (("movie", MOVIE_SUMMARY), ("tv", TV_SUMMARY)):
+            genres = genre_families.with_genres(media_type, ["18"])  # Drama
+            feature = f"Personal hidden gems ({media_type})"
+            gems = backend_call(feature, tmdb_client.discover, media_type, genres, extra=recommendations.GEMS_PARAMS)
+            assert_items(feature, f"discover/{media_type}", gems, schema)
+            assert len(gems) >= need, f"{feature}: only {len(gems)} titles"
+
+            feature = f"Blind spot 1970s ({media_type})"
+            decade = backend_call(feature, tmdb_client.discover, media_type, genres,
+                                  extra=recommendations._decade_params(media_type, 1970))
+            assert len(decade) >= need, f"{feature}: only {len(decade)} titles"
+            date_field = "release_date" if media_type == "movie" else "first_air_date"
+            for r in decade:
+                day = r.get(date_field) or ""
+                assert not day or "1970-01-01" <= day <= "1979-12-31", f"{feature}: {r['id']} dated {day}"
+
+            feature = f"Blind spot Korean ({media_type})"
+            korean = backend_call(feature, tmdb_client.discover, media_type, genres,
+                                  extra={"with_original_language": "ko"})
+            assert len(korean) >= need, f"{feature}: only {len(korean)} titles"
+            for r in korean:
+                assert r.get("original_language") == "ko", f"{feature}: {r['id']} is {r.get('original_language')!r}"
+
+        feature = "Short movies (Drama)"
+        short = backend_call(feature, tmdb_client.discover, "movie", genre_families.with_genres("movie", ["18"]),
+                             extra=recommendations.SHORT_MOVIE_PARAMS)
+        assert_items(feature, "discover/movie", short, MOVIE_SUMMARY)
+        assert len(short) >= need, f"{feature}: only {len(short)} titles"
+        # List answers carry no runtime: check one title's details.
+        runtime = backend_call(feature, tmdb_client._get, f"/movie/{short[0]['id']}").get("runtime")
+        assert isinstance(runtime, int) and 60 <= runtime <= 100, f"{feature}: {short[0]['id']} runs {runtime!r}"
 
     def test_followed_people_credits(self):
         # social_views._fetch_person_credits: what notifications and "New from" read

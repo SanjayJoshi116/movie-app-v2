@@ -146,15 +146,19 @@ def _get(path, params=None, timeout=TMDB_TIMEOUT):
     return _request("GET", path, params, timeout=timeout)
 
 
-def discover(media_type, with_genres, page=1):
+def discover(media_type, with_genres, page=1, extra=None):
     """Discover movies or TV by a prepared `with_genres` value (this media
-    type's own ids, from genre_families.with_genres). Returns raw result list."""
+    type's own ids, from genre_families.with_genres; None asks without a
+    genre). `extra` params (a runtime window, a date range, a language, a vote
+    window) override the defaults. Returns raw result list."""
     params = {
-        "with_genres": with_genres,
         "sort_by": "vote_average.desc",
         "vote_count.gte": 100 if media_type == "movie" else 50,
         "page": page,
     }
+    if with_genres is not None:
+        params["with_genres"] = with_genres
+    params.update(extra or {})
     return result_list(_get(f"/discover/{media_type}", params), "results")
 
 

@@ -76,6 +76,27 @@ class MutedTitle(models.Model):
         return f"{self.user.username} muted {self.title}"
 
 
+class DismissedRecommendation(models.Model):
+    """dismiss-recommendations: a title the user doesn't want recommended
+    again ("Don't recommend"). Kept out of both recommendation computes and
+    of stored sections when served. The title is kept so For You can list
+    dismissals without a TMDB call."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="dismissed_recommendations")
+    media_id = models.IntegerField()
+    media_type = models.CharField(max_length=10, choices=MEDIA_TYPES)
+    title = models.CharField(max_length=500, blank=True, default="")
+    # default, not auto_now_add: a backup restore supplies the original time.
+    dismissed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        unique_together = ("user", "media_id", "media_type")
+        indexes = (models.Index(fields=["user", "-dismissed_at", "-id"], name="dismissed_user_date_idx"),)
+
+    def __str__(self):
+        return f"{self.user.username} dismissed {self.title}"
+
+
 class WatchedEntry(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="watched")
     media_id = models.IntegerField()

@@ -142,8 +142,8 @@ test.describe("account controls and converted cards", () => {
 
   test("Recommendations: Ctrl/Cmd-click a card opens it in a new tab", async ({ page, context }) => {
     const section = { key: "s", label: "Because you watched", items: [{ id: 550, type: "movie", title: "Fight Club", posterPath: null, voteAverage: 8.4 }] };
-    await page.route("**/api/recommendations/for-you/**", (r) => r.fulfill({ json: { status: "ready", sections: [section] } }));
-    await page.route("**/api/recommendations/personalized/**", (r) => r.fulfill({ json: { status: "ready", sections: [] } }));
+    await page.route("**/api/recommendations/for-you/**", (r) => r.fulfill({ json: { seedCount: 1, status: "ready", sections: [section] } }));
+    await page.route("**/api/recommendations/personalized/**", (r) => r.fulfill({ json: { seedCount: 1, status: "ready", sections: [] } }));
     await page.route("**/api/recommendations/followed-people/**", (r) => r.fulfill({ json: [] }));
     // The page shows its "watch something first" prompt for an empty history.
     await page.route("**/api/watched/**", (r) => r.fulfill({ json: paginated([{
