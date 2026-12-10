@@ -6,6 +6,7 @@ import CSVListImportModal from "../lists/CSVListImportModal";
 import CSVImportAllModal from "../lists/CSVImportAllModal";
 import { lookupImportPosters } from "../../utils/importPosters";
 import type { BackupContents } from "../../utils/backup";
+import type { AccountSnapshot } from "../../utils/backupDiff";
 import { personLabel } from "../../utils/personLabel";
 import { parseBackupCSV } from "../../utils/csvParse";
 import { fetchMoviePoster } from "../../api/tmdb";
@@ -66,6 +67,20 @@ jest.mock("../../utils/backup", () => ({
 }));
 // Swapped by the latest-pick test; every other test reads mockBackup.
 let mockReadZip: () => Promise<BackupContents> = async () => mockBackup;
+// backup-diff: the account read behind the comparison. An empty account by
+// default, so every restore test runs the path users take (everything
+// picked); the fallback tests make it fail.
+const EMPTY_ACCOUNT: AccountSnapshot = {
+  watchlist: [], watched: [], ratings: [], didntFinish: [], lists: [], followed: [], episodeProgress: [],
+  muted: [], dismissed: [],
+};
+const emptySnapshot = async () => EMPTY_ACCOUNT;
+const noSnapshot = () => Promise.reject(new Error("offline"));
+let mockSnapshot: () => Promise<AccountSnapshot> = emptySnapshot;
+jest.mock("../../utils/backupDiff", () => ({
+  ...jest.requireActual("../../utils/backupDiff"),
+  readAccountSnapshot: () => mockSnapshot(),
+}));
 
 const CSV = "id,title\n550,Fight Club\n13,Forrest Gump\n";
 
@@ -78,6 +93,14 @@ function pendingLookups() {
     }),
   );
   return () => finish();
+}
+
+/** The restore button once the comparison settled: "Restore N picked", or
+ *  "Import All" when the account couldn't be read. */
+const RESTORE = /^(Restore \d+ picked|Import All)$/;
+async function importAllButton() {
+  await waitFor(() => expect(screen.getByRole("button", { name: RESTORE })).toBeEnabled(), SLOW);
+  return screen.getByRole("button", { name: RESTORE });
 }
 
 async function pickFile(name: string, content: string) {
@@ -99,6 +122,7 @@ beforeEach(() => {
   }
   // A real signed-in tab: the stored account is the bound one. Without it every
   // request is refused as "another tab changed the account", which now ends the run.
+  mockSnapshot = emptySnapshot;
   localStorage.setItem("cinedb_user", JSON.stringify({ id: 1 }));
   bindSessionUser(1);
   post = jest.spyOn(userApi, "post").mockImplementation(async (_url, body) => (
@@ -215,7 +239,7 @@ describe("backup restore", () => {
     const finish = pendingLookups();
     render(<CSVImportAllModal open onClose={jest.fn()} />);
     await pickFile("backup.zip", "zip");
-    fireEvent.click(await screen.findByRole("button", { name: "Import All" }, SLOW));
+    fireEvent.click(await importAllButton());
     await waitFor(() => expect(lookup).toHaveBeenCalled(), SLOW);
     return finish;
   }
@@ -270,7 +294,7 @@ describe("backup restore", () => {
     try {
       render(<CSVImportAllModal open onClose={jest.fn()} />);
       await pickFile("backup.zip", "zip");
-      fireEvent.click(await screen.findByRole("button", { name: "Import All" }, SLOW));
+      fireEvent.click(await importAllButton());
       expect(await screen.findByText(
         /Lists: .*1 list couldn't be created \(You can have at most 200 lists\.\)/, {}, SLOW,
       )).toBeInTheDocument();
@@ -292,7 +316,7 @@ describe("backup restore", () => {
     try {
       render(<CSVImportAllModal open onClose={jest.fn()} />);
       await pickFile("backup.zip", "zip");
-      fireEvent.click(await screen.findByRole("button", { name: "Import All" }, SLOW));
+      fireEvent.click(await importAllButton());
       expect(await screen.findByText(/Ratings: 2 added/, {}, SLOW)).toBeInTheDocument();
       const ratingsCall = post.mock.calls.find(([url]) => url === "/ratings/bulk/");
       expect((ratingsCall![1] as { entries: { mediaId: number }[] }).entries.map((e) => e.mediaId)).toEqual([550, 603]);
@@ -314,7 +338,7 @@ describe("backup restore", () => {
     const onBusyChange = jest.fn();
     render(<CSVImportAllModal open onClose={jest.fn()} onBusyChange={onBusyChange} />);
     await pickFile("backup.zip", "zip");
-    fireEvent.click(await screen.findByRole("button", { name: "Import All" }, SLOW));
+    fireEvent.click(await importAllButton());
     await waitFor(() => expect(onBusyChange).toHaveBeenLastCalledWith(true), SLOW);
     expect(screen.getByLabelText(/file to import/i)).toBeDisabled();
 
@@ -327,9 +351,9 @@ describe("backup restore", () => {
     lookup.mockRejectedValue(new TypeError("boom"));
     render(<CSVImportAllModal open onClose={jest.fn()} />);
     await pickFile("backup.zip", "zip");
-    fireEvent.click(await screen.findByRole("button", { name: "Import All" }, SLOW));
+    fireEvent.click(await importAllButton());
     await waitFor(() => expect(mockToast.showError).toHaveBeenCalledWith("Import failed. Please try again."), SLOW);
-    expect(screen.getByRole("button", { name: "Import All" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: RESTORE })).not.toBeDisabled();
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -347,9 +371,9 @@ describe("backup restore", () => {
       render(<CSVImportAllModal open onClose={jest.fn()} />);
       await pickFile("first.zip", "zip");
       await pickFile("second.zip", "zip");
-      await screen.findByRole("button", { name: "Import All" }, SLOW);
+      await importAllButton();
       await act(async () => finishFirst(mockBackup)); // the earlier pick lands last
-      fireEvent.click(screen.getByRole("button", { name: "Import All" }));
+      fireEvent.click(await importAllButton());
       await waitFor(() => expect(post).toHaveBeenCalled(), SLOW);
       const urls = post.mock.calls.map(([url]) => url);
       expect(urls).toEqual(["/watchlist/bulk/"]);
@@ -370,7 +394,7 @@ describe("backup restore", () => {
     try {
       render(<CSVImportAllModal open onClose={jest.fn()} />);
       await pickFile("backup.zip", "zip");
-      fireEvent.click(await screen.findByRole("button", { name: "Import All" }, SLOW));
+      fireEvent.click(await importAllButton());
       await screen.findByText(/Watchlist: /, {}, SLOW);
     } finally {
       Object.assign(mockBackup, saved);
@@ -406,6 +430,112 @@ describe("backup restore", () => {
     } as unknown as Partial<BackupContents>);
     expect(moviePoster).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(/^1 saved without a poster/, {}, SLOW)).toBeInTheDocument();
+  });
+});
+
+describe("backup comparison", () => {
+  const emptyAccount = EMPTY_ACCOUNT;
+  const watchlistOnly = {
+    ...mockBackup,
+    watchlist: [1, 2, 3].map((id) => ({ mediaId: id, type: "movie", title: `Title ${id}`, posterPath: "/p.jpg", voteAverage: 7 })),
+    watched: [{ mediaId: 4, type: "movie", title: "Seen", posterPath: "/p.jpg", voteAverage: 7 }],
+    lists: [], followed: [],
+  } as unknown as BackupContents;
+
+  beforeEach(() => {
+    lookup.mockImplementation(async (rows) => ({ found: rows.map(() => ({ posterPath: "/p.jpg", voteAverage: 7 })), missing: 0 }));
+    mockReadZip = async () => watchlistOnly;
+  });
+  afterEach(() => {
+    mockReadZip = async () => mockBackup;
+  });
+
+  const sentIds = (url: string) => {
+    const call = post.mock.calls.find(([u]) => u === url);
+    return call ? (call[1] as { entries: { mediaId: number }[] }).entries.map((e) => e.mediaId) : undefined;
+  };
+
+  async function openWatchlistSection() {
+    render(<CSVImportAllModal open onClose={jest.fn()} />);
+    await pickFile("backup.zip", "zip");
+    fireEvent.click(await screen.findByText("Watchlist", {}, SLOW));
+  }
+
+  it("lists what the account lacks and restores only the picked rows", async () => {
+    mockSnapshot = async () => ({
+      ...emptyAccount, watchlist: [{ mediaId: 3, mediaType: "movie" }, { mediaId: 99, mediaType: "movie" }],
+    });
+    await openWatchlistSection();
+    expect(await screen.findByText("2 of 2 to restore, 1 added since", {}, SLOW)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Title 2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore 2 picked" }));
+    await screen.findByText(/Watchlist: 1 added/, {}, SLOW);
+    expect(sentIds("/watchlist/bulk/")).toEqual([1]);
+    expect(sentIds("/watched/bulk/")).toEqual([4]);
+  });
+
+  it("sends nothing for a section with none picked", async () => {
+    mockSnapshot = async () => emptyAccount;
+    await openWatchlistSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Pick none in Watchlist" }, SLOW));
+    fireEvent.click(screen.getByRole("button", { name: "Restore 1 picked" }));
+    await screen.findByText(/Watched: 1 added/, {}, SLOW);
+    expect(sentIds("/watchlist/bulk/")).toBeUndefined();
+    expect(screen.queryByText(/Watchlist: /)).toBeNull();
+  });
+
+  it("offers Retry when the account can't be read, and restores the whole backup meanwhile", async () => {
+    mockSnapshot = noSnapshot;
+    render(<CSVImportAllModal open onClose={jest.fn()} />);
+    await pickFile("backup.zip", "zip");
+    expect(await screen.findByText("Couldn't compare this backup with your library.", {}, SLOW)).toBeInTheDocument();
+    fireEvent.click(await importAllButton());
+    await screen.findByText(/Watchlist: 3 added/, {}, SLOW);
+    expect(sentIds("/watchlist/bulk/")).toEqual([1, 2, 3]);
+  });
+
+  it("shows the comparison with everything picked once Retry succeeds", async () => {
+    mockSnapshot = noSnapshot;
+    render(<CSVImportAllModal open onClose={jest.fn()} />);
+    await pickFile("backup.zip", "zip");
+    const retry = await screen.findByRole("button", { name: "Retry" }, SLOW);
+    mockSnapshot = async () => emptyAccount;
+    fireEvent.click(retry);
+    expect(await screen.findByRole("button", { name: "Restore 4 picked" }, SLOW)).toBeEnabled();
+  });
+
+  it("restores list titles into the list the comparison paired, even if another list appeared since", async () => {
+    const faves = (id: number, createdAt: string) => ({ id, name: "Faves", description: "", createdAt, items: [] });
+    mockReadZip = async () => mockBackup;
+    mockSnapshot = async () => ({ ...emptyAccount, lists: [faves(7, "2024-02-01T00:00:00Z")] });
+    // Another tab made an older "Faves" after the comparison: pairing afresh
+    // would pick it (the oldest unmatched one).
+    const get = jest.spyOn(userApi, "get").mockResolvedValue(
+      { data: { results: [faves(8, "2023-01-01T00:00:00Z"), faves(7, "2024-02-01T00:00:00Z")], next: null } } as never,
+    );
+    try {
+      render(<CSVImportAllModal open onClose={jest.fn()} />);
+      await pickFile("backup.zip", "zip");
+      fireEvent.click(await importAllButton());
+      await screen.findByText(/Lists: /, {}, SLOW);
+      const urls = post.mock.calls.map(([url]) => url);
+      expect(urls).toContain("/lists/7/items/bulk/");
+      expect(urls).not.toContain("/lists/8/items/bulk/");
+      expect(mockLists.createList).not.toHaveBeenCalled();
+    } finally {
+      get.mockRestore();
+    }
+  });
+
+  it("drops a comparison that lands after the session ended", async () => {
+    let finish: (s: AccountSnapshot) => void = () => undefined;
+    mockSnapshot = () => new Promise((resolve) => { finish = resolve; });
+    render(<CSVImportAllModal open onClose={jest.fn()} />);
+    await pickFile("backup.zip", "zip");
+    await screen.findByText("Comparing with your library…", {}, SLOW);
+    act(() => bindSessionUser(2));
+    await act(async () => finish(emptyAccount));
+    expect(screen.queryByRole("button", { name: /Restore \d+ picked/ })).toBeNull();
   });
 });
 

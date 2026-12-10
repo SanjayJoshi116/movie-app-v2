@@ -88,7 +88,10 @@ class SharedClientTests(SimpleTestCase):
     def test_null_lists_read_as_empty(self):
         body = {"genres": None, "credits": {"cast": None}, "results": None}
         with patch("userdata.tmdb_client._session.request", return_value=self._answer(body)):
-            self.assertEqual(tmdb_client.get_details_with_cast(1, "movie"), {"genre_ids": [], "top_cast": []})
+            self.assertEqual(
+                tmdb_client.get_details_with_cast(1, "movie"),
+                {"genre_ids": [], "original_language": "??", "release_year": -1, "top_cast": []},
+            )
             self.assertEqual(tmdb_client.discover("movie", "18"), [])
 
 

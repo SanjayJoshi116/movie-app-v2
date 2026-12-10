@@ -12,7 +12,7 @@ from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from userdata import metadata_backfill, recommendations, tmdb_budget
+from userdata import media_cache, metadata_backfill, recommendations, tmdb_budget
 from django.core.management import call_command
 
 from userdata.management.commands.compute_recommendations import users_to_warm
@@ -154,7 +154,7 @@ class FillCapTests(_Base):
     def test_lookup_is_chunked_per_type_not_one_condition_per_title(self):
         entries = self._watch(2500)
         with self.assertNumQueries(3) as ctx:  # 2,500 movie ids in chunks of 1,000
-            rows = recommendations._cached_rows(entries)
+            rows = media_cache.cached_rows(entries)
         self.assertEqual(rows, {})
         self.assertTrue(all(" OR " not in q["sql"] for q in ctx.captured_queries))
 
@@ -178,13 +178,13 @@ class BudgetTests(_Base):
 
         def fetch(entry):
             calls.append(entry.pk)
-            return {"genre_ids": [], "original_language": "??", "release_year": -1}, True
+            return {"genre_ids": [], "original_language": "??", "release_year": -1, "top_cast": [], "not_found": True}
 
         with patch.object(metadata_backfill, "fetch_entry_metadata", side_effect=fetch):
             for round_ in range(15):
                 WatchedEntry.objects.filter(user=self.user).delete()
                 WatchedEntry.objects.bulk_create([
-                    WatchedEntry(user=self.user, media_id=100_000 * round_ + i, media_type="movie", title="x")
+                    WatchedEntry(user=self.user, media_id=100_000 * round_ + i + 1, media_type="movie", title="x")
                     for i in range(500)
                 ])
                 metadata_backfill.backfill_entries(list(WatchedEntry.objects.filter(user=self.user)))

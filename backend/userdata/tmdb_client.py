@@ -172,24 +172,80 @@ def result_list(data, key):
     return [r for r in items if isinstance(r, dict) and isinstance(r.get("id"), int)]
 
 
+# A title's language or release year TMDB doesn't give (shared-title-metadata:
+# the metadata backfill and the title-details cache store the same markers).
+UNKNOWN_LANGUAGE = "??"
+UNKNOWN_YEAR = -1
+# What the release_year and original_language columns accept (db-check-constraints).
+MAX_YEAR = 3000
+MAX_LANGUAGE_LENGTH = 10
+
+
+def parse_title_metadata(data, media_type):
+    """{genre_ids, original_language, release_year} from a /movie or /tv answer.
+
+    A null or malformed genre list gives no genres (rechecked later), never
+    raises: an exception here would fail every refresh for this user.
+    """
+    date_str = data.get("release_date" if media_type == "movie" else "first_air_date")
+    try:
+        year = int(date_str[:4]) if isinstance(date_str, str) and len(date_str) >= 4 else UNKNOWN_YEAR
+    except ValueError:
+        year = UNKNOWN_YEAR
+    if not 0 <= year <= MAX_YEAR:  # "-001-…" or "9999-…": the column refuses it
+        year = UNKNOWN_YEAR
+    genres = data.get("genres")
+    genre_ids = [
+        g["id"] for g in (genres if isinstance(genres, list) else [])
+        if isinstance(g, dict) and isinstance(g.get("id"), int)
+    ]
+    language = data.get("original_language")
+    return {
+        "genre_ids": genre_ids,
+        "original_language": (
+            language[:MAX_LANGUAGE_LENGTH] if isinstance(language, str) and language else UNKNOWN_LANGUAGE
+        ),
+        "release_year": year,
+    }
+
+
 def get_details_with_cast(media_id, media_type):
-    """Return {genre_ids, top_cast} for a movie or TV show."""
+    """Return {genre_ids, original_language, release_year, top_cast} for a
+    movie or TV show: one request serves both the metadata backfill and the
+    title-details cache (shared-title-metadata)."""
     if media_type == "movie":
         data = _get(f"/movie/{media_id}", {"append_to_response": "credits"})
-        cast = [
-            {"id": c["id"], "name": c["name"]}
-            for c in ((data.get("credits") or {}).get("cast") or [])[:3]
-        ]
+        credits = data.get("credits")
     else:
         data = _get(f"/tv/{media_id}", {"append_to_response": "aggregate_credits"})
-        cast = [
-            {"id": c["id"], "name": c["name"]}
-            for c in ((data.get("aggregate_credits") or {}).get("cast") or [])[:3]
-        ]
-    return {
-        "genre_ids": [g["id"] for g in data.get("genres") or []],
-        "top_cast": cast,
-    }
+        credits = data.get("aggregate_credits")
+    # Read defensively: a malformed cast must never fail the title's metadata.
+    cast = [
+        {"id": c["id"], "name": c["name"]}
+        for c in result_list(credits, "cast") if isinstance(c.get("name"), str) and c["name"]
+    ][:3]
+    return {**parse_title_metadata(data, media_type), "top_cast": cast}
+
+
+# What a title details fetch can raise besides a 404 (cast entries are indexed directly).
+DETAILS_ERRORS = (requests.RequestException, KeyError, TypeError, ValueError)
+
+
+def fetch_title_details(media_id, media_type):
+    """get_details_with_cast plus `not_found`: a TMDB 404 is an answer (empty
+    details, unknown language and year, `not_found` True), stored like any
+    other. Every other failure raises one of DETAILS_ERRORS. HTTP only, so
+    safe in a worker thread."""
+    try:
+        details = get_details_with_cast(media_id, media_type)
+    except requests.HTTPError as e:
+        if not is_not_found(e):
+            raise
+        return {
+            "genre_ids": [], "top_cast": [], "original_language": UNKNOWN_LANGUAGE,
+            "release_year": UNKNOWN_YEAR, "not_found": True,
+        }
+    return {**details, "not_found": False}
 
 
 def get_genre_names(media_type, timeout=TMDB_TIMEOUT, *, fallback=True):

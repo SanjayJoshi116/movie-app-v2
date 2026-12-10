@@ -532,13 +532,19 @@ class TestLiveBackendShapes:
     pytestmark = live
 
     def test_recommendation_title_details(self):
-        # recommendations._fetch_media_details -> tmdb_client.get_details_with_cast
+        # recommendations._fetch_media_details and metadata_backfill.fetch_entry_metadata
+        # -> tmdb_client.get_details_with_cast (shared-title-metadata: one call fills both)
         for media_id, media_type in ((MOVIE_ID, "movie"), (TV_ID, "tv")):
             feature = f"Recommendations get_details_with_cast({media_type} {media_id})"
             details = backend_call(feature, tmdb_client.get_details_with_cast, media_id, media_type)
             genre_ids = details["genre_ids"]
             assert genre_ids and all(isinstance(g, int) for g in genre_ids), f"{feature}: no genre ids"
             assert details["top_cast"], f"{feature}: no top cast"
+            language = details["original_language"]
+            assert isinstance(language, str) and language != tmdb_client.UNKNOWN_LANGUAGE, (
+                f"{feature}: no original language"
+            )
+            assert 1800 <= details["release_year"] <= 3000, f"{feature}: no release year"
             for c in details["top_cast"]:
                 assert_shape(feature, "top_cast", c, {"id": (int, REQ), "name": (str, REQ)})
 
@@ -638,11 +644,10 @@ class TestLiveBackendShapes:
             entry = WatchedEntry(pk=0, media_id=media_id, media_type=media_type)
             result = backend_call(feature, metadata_backfill.fetch_entry_metadata, entry)
             assert result is not None, f"{feature}: fetch failed"
-            fields, settled = result
-            assert not settled, f"{feature}: settled (TMDB answered 404)"
-            assert fields["genre_ids"], f"{feature}: no genres"
-            assert fields["original_language"] != metadata_backfill.UNKNOWN_LANGUAGE, f"{feature}: no language"
-            assert fields["release_year"] != metadata_backfill.UNKNOWN_YEAR, f"{feature}: no release year"
+            assert not result["not_found"], f"{feature}: not found (TMDB answered 404)"
+            assert result["genre_ids"], f"{feature}: no genres"
+            assert result["original_language"] != metadata_backfill.UNKNOWN_LANGUAGE, f"{feature}: no language"
+            assert result["release_year"] != metadata_backfill.UNKNOWN_YEAR, f"{feature}: no release year"
 
 
 # ── Query sanity: what the queries return makes sense (fix-browse-results) ───

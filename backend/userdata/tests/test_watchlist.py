@@ -11,7 +11,7 @@ class WatchlistPaginationTests(APITestCase):
         self.client.force_authenticate(user=self.user)
         WatchlistEntry.objects.bulk_create([
             WatchlistEntry(user=self.user, media_id=i, media_type="movie", title=f"Movie {i}")
-            for i in range(150)
+            for i in range(1, 151)
         ])
 
     def test_first_page_returns_paginated_shape(self):

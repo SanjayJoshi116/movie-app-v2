@@ -48,7 +48,7 @@ class RefreshCoalescingTests(APITestCase):
     def test_bulk_clear_runs_at_most_twice(self):
         WatchedEntry.objects.bulk_create([
             WatchedEntry(user=self.user, media_id=i, media_type="movie", title=f"M{i}")
-            for i in range(50)
+            for i in range(1, 51)
         ])
         self.client.force_authenticate(user=self.user)
         with self.captureOnCommitCallbacks(execute=True):
@@ -81,7 +81,7 @@ class RefreshCoalescingTests(APITestCase):
     def test_account_deletion_schedules_no_refresh(self):
         WatchedEntry.objects.bulk_create([
             WatchedEntry(user=self.user, media_id=i, media_type="movie", title=f"M{i}")
-            for i in range(20)
+            for i in range(1, 21)
         ])
         with self.captureOnCommitCallbacks(execute=True) as callbacks:
             self.user.delete()

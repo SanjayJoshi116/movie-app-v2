@@ -22,7 +22,7 @@ class RatingsPaginationTests(APITestCase):
         self.client.force_authenticate(user=self.user)
         RatingEntry.objects.bulk_create([
             RatingEntry(user=self.user, media_id=i, media_type="movie", title=f"Movie {i}", user_rating=7)
-            for i in range(110)
+            for i in range(1, 111)
         ])
 
     def test_paginated_response_shape(self):

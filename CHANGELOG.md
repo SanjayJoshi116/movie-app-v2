@@ -5,6 +5,29 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-10
+
+The B6 data-layer ideas from `ideas.md` (153, 156, 55), built as three OpenSpec changes: `db-check-constraints`, `shared-title-metadata` and `backup-diff`. A `/simplify` pass, a code review and a security review ran over all three before commit (backlog item 72), findings fixed directly; the security review found nothing. Two migrations (`0044`, `0045`).
+
+### Added
+- **Backup comparison** (`backup-diff`, idea 55). Import All from Backup now compares the backup with your library first. Each section lists what the backup has and your library doesn't (picked by default, All/None per section, 20 rows a page), how many titles you added since, and ratings, reviews or episode positions that changed (shown, never overwritten). The button restores only the picked rows ("Restore N picked"), into the lists the comparison showed; Didn't finish titles you've since watched aren't offered. If your library can't be read, Retry is offered and Import All restores the whole backup as before.
+- **Database check constraints** (`db-check-constraints`, idea 153). The database refuses an unknown media type, an id of 0 or below, a score outside 0–10 or not a number, a rating off the half-point scale, a negative runtime, an impossible release year or an unknown follow scope, on every library table, so a validation slip fails one write instead of breaking every later read of the account.
+
+### Changed
+- **One TMDB fetch per title** (`shared-title-metadata`, idea 156). Stats' metadata backfill and the recommendations fill share one details request: the backfill copies genres, language and year from a fresh title-details row (no request, no daily budget), and its own fetch fills that row too. An imported title costs one lookup instead of two.
+- A release year TMDB sends outside 0–3000 is stored as unknown, a language code is cut to 10 characters, and a malformed cast list no longer fails a title's genres, language and year.
+
+### Fixed
+- Older backend test fixtures created rows with id 0, which the new constraints refuse; they start at 1 now.
+
+### Migration
+- `0044_db_check_constraints`: repairs stored rows first (a NaN score becomes 0, scores clamped to 0–10, ratings snapped to the nearest half step within 0.5–10 or deleted when not a number, negative runtimes and impossible years cleared, unknown follow scopes become `all`, rows with an impossible media type or id deleted), then adds the constraints.
+- `0045_mediacache_title_metadata`: `TMDBMediaCache` gains `original_language`, `release_year` and `not_found`, with the release-year constraint.
+
+### Docs
+- `ideas.md` 153, 156 and 55 marked built in 0.41.0 and moved under Done; 57 stays in B6 (needs 24).
+- `input-validation`, `title-metadata` and `data-backup` specs updated; backlog item 72 records the review.
+
 ## [0.40.0] - 2026-12-10
 
 The B5 recommendations ideas from `ideas.md` (66, 140, 141 parts 2–3, 142, 145, 146, 243), built as five OpenSpec changes: `rec-seed-status`, `taste-discover-sections`, `watchlist-in-recs`, `dismiss-recommendations` and `rotate-rec-sections`. A `/simplify` pass, a code review and a security review ran over all five before commit (backlog item 71), findings fixed directly. One migration (`0043`).

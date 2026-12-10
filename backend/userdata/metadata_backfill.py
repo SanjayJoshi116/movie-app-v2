@@ -15,6 +15,11 @@ METADATA_RECHECK_DAYS after `metadata_checked_at`. Transient-failure backoff is 
 extra fetch per title. One run fetches at most MAX_PER_RUN titles, so a bulk
 import of unknown ids can't turn into hundreds of TMDB calls at once; the
 next run picks up the rest.
+
+A fresh TMDBMediaCache row with language and year fills an entry without a
+TMDB request or a budget grant, and the backfill's own fetch makes the cache
+fill's request and stores both (shared-title-metadata, media_cache.py), so
+one fetch per title serves Stats and recommendations.
 """
 import logging
 import threading
@@ -22,12 +27,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
-import requests
 from django.db import Error as DBError
 from django.db import connection
 from django.utils import timezone
 
-from . import tmdb_budget, tmdb_client
+from . import media_cache, tmdb_budget, tmdb_client
 from .models import WatchedEntry
 
 logger = logging.getLogger(__name__)
@@ -41,8 +45,11 @@ MAX_CONCURRENT_BACKFILLS = 2
 BACKOFF_SECONDS = 60 * 60
 METADATA_RECHECK_DAYS = 30
 MAX_FAILED_TRACKED = 10_000
-UNKNOWN_LANGUAGE = "??"
-UNKNOWN_YEAR = -1
+# Kept for older readers and tests; the markers live in tmdb_client.
+UNKNOWN_LANGUAGE = tmdb_client.UNKNOWN_LANGUAGE
+UNKNOWN_YEAR = tmdb_client.UNKNOWN_YEAR
+ENTRY_FIELDS = ("genre_ids", "original_language", "release_year")
+STORED_FIELDS = (*ENTRY_FIELDS, "metadata_settled", "metadata_checked_at")
 
 _lock = threading.Lock()
 _running = set()  # user ids with a backfill thread in flight
@@ -80,47 +87,35 @@ def _mark_failed(pk):
 
 
 def fetch_entry_metadata(entry):
-    """Fetch one entry's metadata from TMDB (no DB access, safe in a worker thread).
+    """Fetch one entry's title details from TMDB (no DB access, safe in a worker thread).
 
-    Returns `(fields, settled)` to store, or None on a transient failure (the
-    entry is then put in backoff).
+    The same request as the title-details cache fill (shared-title-metadata),
+    so the answer fills both. Returns the details (a 404 as `not_found`, which
+    settles the title), or None on a transient failure (the entry is then put
+    in backoff).
     """
     try:
-        data = tmdb_client._get(f"/{entry.media_type}/{entry.media_id}")
-    except (requests.RequestException, ValueError) as e:
-        if tmdb_client.is_not_found(e):
-            return {"genre_ids": [], "original_language": UNKNOWN_LANGUAGE, "release_year": UNKNOWN_YEAR}, True
+        return tmdb_client.fetch_title_details(entry.media_id, entry.media_type)
+    except tmdb_client.DETAILS_ERRORS as e:
         # The type only: the error's text carries the request URL (api_key).
         logger.warning("Metadata fetch failed for WatchedEntry %s: %s", entry.pk, type(e).__name__)
         _mark_failed(entry.pk)
         return None
 
-    date_str = data.get("release_date" if entry.media_type == "movie" else "first_air_date")
-    try:
-        year = int(date_str[:4]) if isinstance(date_str, str) and len(date_str) >= 4 else UNKNOWN_YEAR
-    except ValueError:
-        year = UNKNOWN_YEAR
-    # A null or malformed list stores no genres (rechecked later), never
-    # raises: an exception here would fail every refresh for this user.
-    genres = data.get("genres")
-    genre_ids = [
-        g["id"] for g in (genres if isinstance(genres, list) else [])
-        if isinstance(g, dict) and isinstance(g.get("id"), int)
-    ]
-    language = data.get("original_language")
-    fields = {
-        "genre_ids": genre_ids,
-        "original_language": language if isinstance(language, str) and language else UNKNOWN_LANGUAGE,
-        "release_year": year,
-    }
+
+def _entry_fields(details, checked_at):
     # Only a 404 settles a title; no genres yet is rechecked later.
-    return fields, False
+    return {
+        **{name: details[name] for name in ENTRY_FIELDS},
+        "metadata_settled": details.get("not_found", False),
+        "metadata_checked_at": checked_at,
+    }
 
 
-def _store(entry, fields, settled):
+def _store(entry, details):
     """Write fetched metadata onto the row and the in-memory entry. Returns
     whether it was stored."""
-    fields = {**fields, "metadata_settled": settled, "metadata_checked_at": timezone.now()}
+    fields = _entry_fields(details, timezone.now())
     try:
         WatchedEntry.objects.filter(pk=entry.pk).update(**fields)
     except DBError:
@@ -134,9 +129,13 @@ def _store(entry, fields, settled):
     return True
 
 
-def backfill_entries(entries):
+def backfill_entries(entries, rows=None):
     """Synchronously fill up to MAX_PER_RUN entries that need metadata and
     aren't in backoff, newest watch first.
+
+    Entries with a fresh title-details row are copied from it first (no TMDB
+    call, no budget); `rows` is that lookup when the caller already has it
+    (a recommendations refresh's SeedData.rows), else it is read here.
 
     TMDB fetches run in a small pool; DB writes stay on the calling thread so
     the workers never open (and leak) their own DB connections. Entries are
@@ -149,8 +148,8 @@ def backfill_entries(entries):
     outage. Recommendations use this to mark the compute as failed.
     """
     needing = [e for e in entries if entry_needs_metadata(e)]
+    needing, complete = _copy_from_cache(needing, rows)
     candidates = [e for e in needing if not _in_backoff(e)]
-    complete = True
     candidates.sort(key=lambda e: (e.watched_at, e.pk), reverse=True)
     todo = candidates[:MAX_PER_RUN]
     if todo:
@@ -159,10 +158,74 @@ def backfill_entries(entries):
         return complete
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
         results = list(ex.map(fetch_entry_metadata, todo))
-    for entry, result in zip(todo, results, strict=True):
-        if result is None or not _store(entry, *result):
+    for entry, details in zip(todo, results, strict=True):
+        if details is None:
             complete = False
+            continue
+        if not _store(entry, details):
+            complete = False
+        _store_cache_row(entry, details)
     return complete
+
+
+COPY_BATCH = 500
+
+
+def _copy_from_cache(needing, rows=None):
+    """Fill entries from fresh title-details rows that carry language and year
+    (shared-title-metadata): no TMDB request, no budget grant, one batched
+    write. The entry counts as checked when the row was fetched, so its
+    recheck runs from then.
+
+    Returns `(still_needing, complete)`, complete False when the write failed.
+    """
+    if not needing:
+        return needing, True
+    if rows is None:
+        rows = media_cache.cached_rows(needing)
+    left, copied, previous = [], [], []
+    for entry in needing:
+        row = rows.get((entry.media_id, entry.media_type))
+        # A null language is a row from before these columns: fetch instead.
+        if not media_cache.is_fresh(row) or row.original_language is None:
+            left.append(entry)
+            continue
+        fields = _entry_fields(
+            {"genre_ids": row.genre_ids, "original_language": row.original_language,
+             "release_year": row.release_year, "not_found": row.not_found},
+            row.cached_at,
+        )
+        # bulk_update writes the in-memory values; kept to undo a failed write.
+        previous.append({name: getattr(entry, name) for name in STORED_FIELDS})
+        for name, value in fields.items():
+            setattr(entry, name, value)
+        copied.append(entry)
+    if not copied:
+        return left, True
+    try:
+        WatchedEntry.objects.bulk_update(copied, STORED_FIELDS, batch_size=COPY_BATCH)
+    except DBError:
+        # Nothing stored: the entries read as before, and the next run copies
+        # them again (the copy ignores fetch backoff, so none is set).
+        logger.exception("Failed to copy cached metadata onto %s watched entries", len(copied))
+        for entry, before in zip(copied, previous, strict=True):
+            for name, value in before.items():
+                setattr(entry, name, value)
+        return left, False
+    with _failed_lock:
+        for entry in copied:
+            _failed_at.pop(entry.pk, None)
+    return left, True
+
+
+def _store_cache_row(entry, details):
+    """Upsert the title-details row from the backfill's own fetch, so the next
+    recommendations fill doesn't fetch the title again. Best effort: the
+    entry's metadata is already stored."""
+    try:
+        media_cache.store_details(entry, details, None)
+    except DBError:
+        logger.exception("Failed to cache title details for WatchedEntry %s", entry.pk)
 
 
 def _run_backfill(user_id):

@@ -1,6 +1,9 @@
 from django.contrib.auth.models import User
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import F, Q
+from django.db.models.functions import Floor
+from django.db.models.lookups import Exact
 from django.utils import timezone
 
 from .secret_fields import EncryptedSessionField
@@ -11,6 +14,33 @@ MEDIA_TYPES = [("movie", "Movie"), ("tv", "TV Show")]
 # Each library list has a (user, -<date>, -id) index matching its view's order_by
 # (test_list_indexes.py). It is declared in Meta, not only in a migration, or the
 # next makemigrations drops it (0009 did).
+
+# db-check-constraints: the database refuses out-of-range values on its own, a
+# backstop behind the serializers (which stay the first line, with a 400). A
+# refused write is a 500: it marks a serializer bug. Same rule as indexes:
+# declared in Meta, never only in a migration. A new bounded column gets one.
+MEDIA_TYPE_VALUES = [value for value, _ in MEDIA_TYPES]
+
+
+def _title_checks(prefix):
+    """media_type is movie/tv and media_id above 0."""
+    return (
+        models.CheckConstraint(condition=Q(media_type__in=MEDIA_TYPE_VALUES), name=f"{prefix}_media_type"),
+        models.CheckConstraint(condition=Q(media_id__gt=0), name=f"{prefix}_media_id_pos"),
+    )
+
+
+def _vote_check(prefix):
+    # PostgreSQL orders NaN above every number, so <= 10 refuses it too.
+    return models.CheckConstraint(condition=Q(vote_average__gte=0, vote_average__lte=10), name=f"{prefix}_vote_range")
+
+
+def _release_year_check(prefix):
+    # -1 is tmdb_client.UNKNOWN_YEAR; 0 is what a TMDB "0000-" date parses to.
+    return models.CheckConstraint(
+        condition=Q(release_year__isnull=True) | Q(release_year=-1) | Q(release_year__gte=0, release_year__lte=3000),
+        name=f"{prefix}_release_year",
+    )
 
 
 class WatchlistEntry(models.Model):
@@ -28,6 +58,7 @@ class WatchlistEntry(models.Model):
 
     class Meta:
         unique_together = ("user", "media_id", "media_type")
+        constraints = (*_title_checks("watchlist"), _vote_check("watchlist"))
         indexes = (models.Index(fields=["user", "-added_at", "-id"], name="watchlist_user_date_idx"),)
 
     def __str__(self):
@@ -50,6 +81,7 @@ class AbandonedEntry(models.Model):
 
     class Meta:
         unique_together = ("user", "media_id", "media_type")
+        constraints = (*_title_checks("abandoned"), _vote_check("abandoned"))
         indexes = (models.Index(fields=["user", "-abandoned_at", "-id"], name="abandoned_user_date_idx"),)
 
     def __str__(self):
@@ -70,6 +102,7 @@ class MutedTitle(models.Model):
 
     class Meta:
         unique_together = ("user", "media_id", "media_type")
+        constraints = _title_checks("muted")
         indexes = (models.Index(fields=["user", "-muted_at", "-id"], name="muted_user_date_idx"),)
 
     def __str__(self):
@@ -91,6 +124,7 @@ class DismissedRecommendation(models.Model):
 
     class Meta:
         unique_together = ("user", "media_id", "media_type")
+        constraints = _title_checks("dismissed")
         indexes = (models.Index(fields=["user", "-dismissed_at", "-id"], name="dismissed_user_date_idx"),)
 
     def __str__(self):
@@ -124,6 +158,14 @@ class WatchedEntry(models.Model):
 
     class Meta:
         unique_together = ("user", "media_id", "media_type")
+        constraints = (
+            *_title_checks("watched"),
+            _vote_check("watched"),
+            models.CheckConstraint(
+                condition=Q(runtime_minutes__isnull=True) | Q(runtime_minutes__gte=0), name="watched_runtime_pos"
+            ),
+            _release_year_check("watched"),
+        )
         indexes = (
             models.Index(fields=["user", "-watched_at", "-id"], name="watched_user_date_idx"),
             # Title lookups across users: prune_media_cache's "is anyone watching it".
@@ -145,6 +187,14 @@ class RatingEntry(models.Model):
 
     class Meta:
         unique_together = ("user", "media_id", "media_type")
+        constraints = (
+            *_title_checks("rating"),
+            models.CheckConstraint(condition=Q(user_rating__gte=0.5, user_rating__lte=10), name="rating_range"),
+            # x * 2 is exact in binary for a half step, so no tolerance.
+            models.CheckConstraint(
+                condition=Exact(F("user_rating") * 2, Floor(F("user_rating") * 2)), name="rating_half_step"
+            ),
+        )
         indexes = (models.Index(fields=["user", "-rated_at", "-id"], name="rating_user_date_idx"),)
 
     def __str__(self):
@@ -177,6 +227,7 @@ class UserListItem(models.Model):
 
     class Meta:
         unique_together = ("user_list", "media_id", "media_type")
+        constraints = (*_title_checks("listitem"), _vote_check("listitem"))
 
     def __str__(self):
         return f"{self.user_list.name} — {self.title}"
@@ -199,10 +250,18 @@ class TMDBMediaCache(models.Model):
     media_type = models.CharField(max_length=10, choices=MEDIA_TYPES)
     genre_ids = models.JSONField(default=list)
     top_cast = models.JSONField(default=list)  # [{id, name}, ...]
+    # shared-title-metadata: the same details call fills WatchedEntry's
+    # metadata, so the backfill copies these instead of asking TMDB again.
+    # Null language marks a row stored before they were kept: never copied.
+    original_language = models.CharField(max_length=10, null=True, blank=True)
+    release_year = models.IntegerField(null=True, blank=True)
+    # TMDB answered 404: copying it settles the watched entry.
+    not_found = models.BooleanField(default=False)
     cached_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         unique_together = ("media_id", "media_type")
+        constraints = (*_title_checks("mediacache"), _release_year_check("mediacache"))
         # For the startup prune (prune_media_cache: cached_at older than the TTL).
         indexes = (models.Index(fields=["cached_at"], name="mediacache_cached_at_idx"),)
 
@@ -275,17 +334,18 @@ class Profile(models.Model):
         return f"{self.user.username} — profile"
 
 
+# Which of a followed person's work counts for a follow (follow-role-scopes).
+# Module-level so FollowedPerson.Meta's constraint can read it.
+FOLLOW_SCOPE_CHOICES = (
+    ("all", "Everything"),
+    ("acting", "Acting"),
+    ("directing_writing", "Directing and writing"),
+)
+
+
 class FollowedPerson(models.Model):
-    # Which of the person's work counts for this follow (follow-role-scopes).
-    SCOPE_ALL = "all"
-    SCOPE_ACTING = "acting"
-    SCOPE_DIRECTING_WRITING = "directing_writing"
-    # Which of a followed person's work counts for a follow (follow-role-scopes).
-    SCOPE_CHOICES = (
-        (SCOPE_ALL, "Everything"),
-        (SCOPE_ACTING, "Acting"),
-        (SCOPE_DIRECTING_WRITING, "Directing and writing"),
-    )
+    SCOPE_ALL, SCOPE_ACTING, SCOPE_DIRECTING_WRITING = (value for value, _ in FOLLOW_SCOPE_CHOICES)
+    SCOPE_CHOICES = FOLLOW_SCOPE_CHOICES
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="followed_people")
     person_id = models.IntegerField()
@@ -296,6 +356,12 @@ class FollowedPerson(models.Model):
 
     class Meta:
         unique_together = ("user", "person_id")
+        constraints = (
+            models.CheckConstraint(condition=Q(person_id__gt=0), name="followed_person_id_pos"),
+            models.CheckConstraint(
+                condition=Q(scope__in=[value for value, _ in FOLLOW_SCOPE_CHOICES]), name="followed_scope"
+            ),
+        )
         indexes = (models.Index(fields=["user", "-followed_at", "-id"], name="followed_user_date_idx"),)
 
     def __str__(self):
@@ -311,6 +377,7 @@ class EpisodeProgress(models.Model):
 
     class Meta:
         unique_together = ("user", "show_id")
+        constraints = (models.CheckConstraint(condition=Q(show_id__gt=0), name="episode_show_id_pos"),)
         indexes = (models.Index(fields=["user", "-updated_at", "-id"], name="episode_user_date_idx"),)
 
     def __str__(self):

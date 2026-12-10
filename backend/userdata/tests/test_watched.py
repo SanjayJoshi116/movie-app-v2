@@ -16,7 +16,7 @@ class WatchedPaginationTests(APITestCase):
         self.client.force_authenticate(user=self.user)
         WatchedEntry.objects.bulk_create([
             WatchedEntry(user=self.user, media_id=i, media_type="movie", title=f"Movie {i}")
-            for i in range(120)
+            for i in range(1, 121)
         ])
 
     def test_paginated_response_shape(self):

@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState, useRef } from "react";
-import { Modal, Button, Typography, Alert, Tag, Space } from "antd";
+import { Modal, Button, Typography, Alert, Tag, Space, Spin } from "antd";
 import JSZip from "jszip";
 import { useToast } from "../../hooks/useToast";
 import { getApiError, IMPORT_REFRESH_ERROR } from "../../utils/apiError";
@@ -7,7 +7,7 @@ import { useAppContext } from "../../context/useAppContext";
 import { useListsContext } from "../../context/useListsContext";
 import userApi, {
   addBulkResult, bulkAddListItems, bulkImport, bulkImportDismissed, bulkImportEpisodeProgress, bulkImportFollowed, bulkImportMuted,
-  emptyBulkResult,
+  currentSessionGeneration, emptyBulkResult, isCurrentSession,
   sessionGuard, SessionEndedError,
   type BulkImportResult, type SessionGuard,
 } from "../../api/userApi";
@@ -32,6 +32,12 @@ import { fetchAllPages } from "../../utils/fetchAllPages";
 import type { UserListDTO } from "../../types";
 import { FONT_SIZE } from "../../constants/typography";
 import { useLatestOnly } from "../../hooks/useLatestOnly";
+import {
+  diffBackup, pairBackupLists, pickAll, pickedContents, pickedCount, readAccountSnapshot, restorableRatings,
+  restoredLists,
+  type BackupDiff, type BackupPicks, type SectionKey,
+} from "../../utils/backupDiff";
+import { BackupDiffPanel } from "./BackupDiffPanel";
 
 const { Text } = Typography;
 
@@ -120,6 +126,30 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Only the latest pick's parse is applied.
   const picks = useLatestOnly();
+  // backup-diff: the backup compared with the account as it is now. Without
+  // one (loading or failed), Import restores the whole backup, as before.
+  const [comparison, setComparison] = useState<
+    { status: "loading" } | { status: "error" } | { status: "ready"; diff: BackupDiff; picks: BackupPicks } | null
+  >(null);
+  // Only the latest comparison (a new pick or a Retry replaces it) applies.
+  const comparisons = useLatestOnly();
+
+  const compare = async (read: BackupContents) => {
+    const isLatest = comparisons.start();
+    const generation = currentSessionGeneration();
+    setComparison({ status: "loading" });
+    try {
+      const snapshot = await readAccountSnapshot();
+      if (!isLatest() || !isCurrentSession(generation)) return;
+      const diff = diffBackup(read, snapshot);
+      setComparison({ status: "ready", diff, picks: pickAll(diff) });
+    } catch {
+      if (isLatest() && isCurrentSession(generation)) setComparison({ status: "error" });
+    }
+  };
+
+  const setSectionPicks = (key: SectionKey, next: Set<string>) =>
+    setComparison((prev) => (prev?.status === "ready" ? { ...prev, picks: { ...prev.picks, [key]: next } } : prev));
 
   // Reported to whatever opened this dialog (Edit Profile), so a held restore
   // holds it too: Escape in a held dialog isn't stopped and would close it.
@@ -136,6 +166,8 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
     if (!file) return;
     const isLatest = picks.start();
     setFileName(file.name);
+    comparisons.cancel();
+    setComparison(null);
     setContents(null);
     setParseError(null);
     setResults(null);
@@ -147,7 +179,10 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       checkBackupZipSize(zip);
       const read = await readBackupZip(zip);
       // A later pick (or a close) replaced this one while it was reading.
-      if (isLatest()) setContents(read);
+      if (isLatest()) {
+        setContents(read);
+        void compare(read);
+      }
     } catch (err) {
       if (!isLatest()) return;
       setParseError(
@@ -158,31 +193,32 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
     }
   };
 
-  const importLists = async (lists: BackupContents["lists"], guard: SessionGuard): Promise<SectionResult> => {
+  /** A picked restore passes `picked`: the indexes of the lists to restore and
+   *  the comparison's pairing, so titles land in the lists the panel showed. */
+  const importLists = async (
+    lists: BackupContents["lists"], guard: SessionGuard,
+    picked?: { only: Set<number>; pairing: (number | undefined)[] },
+  ): Promise<SectionResult> => {
     const result: SectionResult = { ...emptyBulkResult(), label: "Lists" };
     guard.check();
     // A fresh read, not the context: it may be stale, and this has to be exact
     // for re-running an import to never create a second list with the same name.
     const existing = await fetchAllPages<UserListDTO>(userApi, "/lists/");
-    // Only lists that existed before this import, each matched at most once:
-    // two backup lists that share a name stay two lists. A restored list keeps
-    // its creation time, so importing the same backup again finds each one's
-    // own copy by that time; otherwise the oldest unmatched one is used.
-    const unmatchedByName = new Map<string, UserListDTO[]>();
-    for (const l of [...existing].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id)) {
-      unmatchedByName.set(l.name, [...(unmatchedByName.get(l.name) ?? []), l]);
-    }
-    const takeExisting = (name: string, createdAt?: string): number | undefined => {
-      const candidates = unmatchedByName.get(name);
-      if (!candidates?.length) return undefined;
-      const sameTime = createdAt ? candidates.findIndex((l) => Date.parse(l.createdAt) === Date.parse(createdAt)) : -1;
-      return candidates.splice(sameTime === -1 ? 0 : sameTime, 1)[0]?.id;
-    };
+    // Only lists that existed before this import, each matched at most once,
+    // by the one rule the comparison uses too (pairBackupLists). A picked
+    // restore keeps the comparison's pairing; a paired list deleted since is
+    // created again.
+    const stillThere = new Set(existing.map((l) => l.id));
+    const paired = picked
+      ? picked.pairing.map((id) => (id !== undefined && stillThere.has(id) ? id : undefined))
+      : pairBackupLists(lists, existing);
     let created = 0;
     // Lists without a createdAt (older backups) are created in reverse, so they
     // keep the backup's order.
-    for (const list of orderForImport(lists, (l) => l.createdAt)) {
-      let listId = takeExisting(list.name, list.createdAt);
+    const indexed = lists.map((list, index) => ({ list, index }));
+    for (const { list, index } of orderForImport(indexed, (e) => e.list.createdAt)) {
+      if (picked && !picked.only.has(index)) continue;
+      let listId = paired[index];
       if (listId === undefined) {
         guard.check(); // outside the try: an ended session isn't one failed list
         try {
@@ -215,6 +251,12 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
 
   const handleSubmit = async () => {
     if (!contents) return;
+    // Only the picked rows when a comparison is shown; else the whole backup.
+    const shown = comparison?.status === "ready" ? comparison : null;
+    const source = shown ? pickedContents(contents, shown.picks) : contents;
+    const listsToRestore = shown
+      ? { only: restoredLists(source, shown.picks), pairing: shown.diff.listPairing }
+      : undefined;
     // Every write checks this: after a sign-out (and a sign-in as someone else
     // in this tab), the rest of the restore must not land in that account.
     const guard = sessionGuard();
@@ -238,7 +280,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
 
     try {
       const postersMissing = await enrichPosterPaths(
-        [...contents.watchlist, ...contents.watched, ...contents.didntFinish, ...contents.lists.flatMap((l) => l.entries)],
+        [...source.watchlist, ...source.watched, ...source.didntFinish, ...source.lists.flatMap((l) => l.entries)],
         (done, total) => setProgress({ done, total }),
         guard,
       );
@@ -246,22 +288,22 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       setProgress(null);
       setPostersMissing(postersMissing);
 
-      if (contents.watchlist.length > 0) {
+      if (source.watchlist.length > 0) {
         await run(
           "Watchlist",
           () => bulkImport(
             "watchlist",
-            contents.watchlist.map((r) => ({ ...mediaFields(r), addedAt: r.addedAt, pinnedAt: r.pinnedAt })),
+            source.watchlist.map((r) => ({ ...mediaFields(r), addedAt: r.addedAt, pinnedAt: r.pinnedAt })),
             { guard },
           ),
           { collection: "watchlist" },
         );
       }
-      if (contents.watched.length > 0) {
+      if (source.watched.length > 0) {
         await run("Watched", () =>
           bulkImport(
             "watched",
-            contents.watched.map((r) => ({
+            source.watched.map((r) => ({
               ...mediaFields(r),
               watchedAt: r.watchedAt,
               watchedTz: r.watchedTz,
@@ -275,18 +317,18 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       }
       // did-not-finish: after the watched history, so a title in both ends
       // watched only (the server skips watched titles for the shelf).
-      if (contents.didntFinish.length > 0) {
+      if (source.didntFinish.length > 0) {
         await run(
           "Didn't finish",
           () => bulkImport(
             "abandoned",
-            contents.didntFinish.map((r) => ({ ...mediaFields(r), abandonedAt: r.abandonedAt })),
+            source.didntFinish.map((r) => ({ ...mediaFields(r), abandonedAt: r.abandonedAt })),
             { guard },
           ),
           { collection: "abandoned" },
         );
       }
-      const ratings = contents.ratings.filter((r) => r.userRating !== undefined);
+      const ratings = restorableRatings(source.ratings);
       if (ratings.length > 0) {
         await run(
           "Ratings",
@@ -306,13 +348,13 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
           { note: "restored locally, not sent to TMDB", collection: "ratings" },
         );
       }
-      if (contents.lists.length > 0) {
-        await run("Lists", () => importLists(contents.lists, guard), { collection: "list" });
+      if (listsToRestore ? listsToRestore.only.size > 0 : source.lists.length > 0) {
+        await run("Lists", () => importLists(source.lists, guard, listsToRestore), { collection: "list" });
       }
-      if (contents.followed.length > 0) {
+      if (source.followed.length > 0) {
         await run("Following", () =>
           bulkImportFollowed(
-            contents.followed.map((p) => ({
+            source.followed.map((p) => ({
               personId: p.personId, name: p.name, profilePath: p.profilePath,
               ...(p.followedAt ? { followedAt: p.followedAt } : {}),
               scope: p.scope ?? "all",
@@ -322,19 +364,19 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
           { collection: "followed" },
         );
       }
-      if (contents.episodeProgress.length > 0) {
-        await run("Episode progress", () => bulkImportEpisodeProgress(contents.episodeProgress, { guard }), {
+      if (source.episodeProgress.length > 0) {
+        await run("Episode progress", () => bulkImportEpisodeProgress(source.episodeProgress, { guard }), {
           collection: "episode_progress",
         });
       }
       // After followed.csv: mutes only matter for follows' news.
-      if (contents.muted.length > 0) {
-        await run("Hidden from notifications", () => bulkImportMuted(contents.muted, { guard }), {
+      if (source.muted.length > 0) {
+        await run("Hidden from notifications", () => bulkImportMuted(source.muted, { guard }), {
           collection: "muted",
         });
       }
-      if (contents.dismissed.length > 0) {
-        await run("Hidden from For You", () => bulkImportDismissed(contents.dismissed, { guard }), {
+      if (source.dismissed.length > 0) {
+        await run("Hidden from For You", () => bulkImportDismissed(source.dismissed, { guard }), {
           collection: "dismissed",
         });
       }
@@ -346,9 +388,9 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       ]);
       // Refetches only if something on screen already uses follows; either
       // way it counts as a follow change, so the notifications refresh.
-      if (contents.followed.length > 0) reloadFollowed?.();
-      if (contents.muted.length > 0) reloadMuted?.();
-      if (contents.dismissed.length > 0) notifyDismissedChanged("restored");
+      if (source.followed.length > 0) reloadFollowed?.();
+      if (source.muted.length > 0) reloadMuted?.();
+      if (source.dismissed.length > 0) notifyDismissedChanged("restored");
 
       setResults(sections);
       const anyFailed = sections.some(sectionFailed);
@@ -372,6 +414,8 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
 
   const handleClose = () => {
     picks.cancel();
+    comparisons.cancel();
+    setComparison(null);
     setContents(null);
     setParseError(null);
     setFileName(null);
@@ -382,6 +426,8 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
   };
 
   const anyFailed = results?.some(sectionFailed);
+  const ready = comparison?.status === "ready" ? comparison : null;
+  const pickedTotal = ready ? pickedCount(ready.diff, ready.picks) : 0;
 
   return (
     <Modal
@@ -395,6 +441,9 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       closable={!loading}
       footer={null}
       destroyOnHidden
+      // Room for the comparison's rows.
+      // antd keeps its own side margins on narrow screens.
+      width={ready && !results ? 720 : undefined}
     >
       <div style={{ marginBottom: 12 }}>
         <Text type="secondary" style={{ fontSize: FONT_SIZE.body }}>
@@ -450,29 +499,61 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
               message="This backup was made by a newer version of CINE DB. Anything this version doesn't recognize is skipped."
             />
           )}
-          <div style={{ marginBottom: 16 }}>
-            <Text style={{ display: "block", marginBottom: 8 }}>Contents:</Text>
-            <Space wrap>
-              <Tag color="blue">{contents.watchlist.length} watchlist items</Tag>
-              <Tag color="green">{contents.watched.length} watched items</Tag>
-              <Tag color="gold">{contents.ratings.length} ratings</Tag>
-              {contents.followed.length > 0 && <Tag color="cyan">{contents.followed.length} followed people</Tag>}
-              {contents.episodeProgress.length > 0 && (
-                <Tag color="geekblue">{contents.episodeProgress.length} shows in progress</Tag>
-              )}
-              {contents.muted.length > 0 && <Tag>{contents.muted.length} hidden from notifications</Tag>}
-              {contents.dismissed.length > 0 && <Tag>{contents.dismissed.length} hidden from For You</Tag>}
-              {contents.lists.map((l, i) => (
-                // Index key: two lists in one backup can share a name.
-                <Tag key={i} color="purple">
-                  {l.name} ({l.entries.length})
-                </Tag>
-              ))}
-            </Space>
-          </div>
+          {comparison?.status === "loading" && (
+            <div style={{ marginBottom: 16 }}>
+              <Spin size="small" />{" "}
+              <Text type="secondary" style={{ fontSize: FONT_SIZE.body }}>Comparing with your library…</Text>
+            </div>
+          )}
+          {comparison?.status === "error" && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message="Couldn't compare this backup with your library."
+              description="Import restores the whole backup. Titles you already have are skipped."
+              action={
+                <Button size="small" onClick={() => void compare(contents)} disabled={loading}>
+                  Retry
+                </Button>
+              }
+            />
+          )}
+          {ready ? (
+            <BackupDiffPanel
+              diff={ready.diff} picks={ready.picks} pickedTotal={pickedTotal} onPicksChange={setSectionPicks}
+            />
+          ) : (
+            <div style={{ marginBottom: 16 }}>
+              <Text style={{ display: "block", marginBottom: 8 }}>Contents:</Text>
+              <Space wrap>
+                <Tag color="blue">{contents.watchlist.length} watchlist items</Tag>
+                <Tag color="green">{contents.watched.length} watched items</Tag>
+                <Tag color="gold">{contents.ratings.length} ratings</Tag>
+                {contents.followed.length > 0 && <Tag color="cyan">{contents.followed.length} followed people</Tag>}
+                {contents.episodeProgress.length > 0 && (
+                  <Tag color="geekblue">{contents.episodeProgress.length} shows in progress</Tag>
+                )}
+                {contents.muted.length > 0 && <Tag>{contents.muted.length} hidden from notifications</Tag>}
+                {contents.dismissed.length > 0 && <Tag>{contents.dismissed.length} hidden from For You</Tag>}
+                {contents.lists.map((l, i) => (
+                  // Index key: two lists in one backup can share a name.
+                  <Tag key={i} color="purple">
+                    {l.name} ({l.entries.length})
+                  </Tag>
+                ))}
+              </Space>
+            </div>
+          )}
           <ImportProgress progress={progress} />
-          <Button type="primary" block loading={loading} onClick={handleSubmit}>
-            Import All
+          <Button
+            type="primary"
+            block
+            loading={loading}
+            disabled={comparison?.status === "loading" || (ready !== null && pickedTotal === 0)}
+            onClick={handleSubmit}
+          >
+            {ready ? `Restore ${pickedTotal} picked` : "Import All"}
           </Button>
         </>
       )}

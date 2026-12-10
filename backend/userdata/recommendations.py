@@ -11,7 +11,7 @@ import numpy as np
 import requests
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.db import IntegrityError, connection, transaction
+from django.db import connection, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.db import Error as DBError
 from django.utils import timezone
@@ -21,11 +21,11 @@ from rest_framework.response import Response
 from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_similarity
 
-from . import genre_families, tmdb_budget, tmdb_client
+from . import genre_families, media_cache, tmdb_budget, tmdb_client
 from .metadata_backfill import backfill_entries
 from .social_views import is_talk_or_news
 from .models import (
-    CACHE_TTL_DAYS, LIKED_ABOVE, AbandonedEntry, DismissedRecommendation, RatingEntry, TMDBMediaCache,
+    LIKED_ABOVE, AbandonedEntry, DismissedRecommendation, RatingEntry, TMDBMediaCache,
     UserRecommendationCache, WatchedEntry,
     WatchlistEntry,
 )
@@ -36,9 +36,6 @@ logger = logging.getLogger(__name__)
 # the oldest cached); the rest wait for later runs. A 50k-title import used to
 # mean ~50k server-key TMDB calls in one refresh.
 MAX_FILL_PER_RUN = 200
-# Cached rows are looked up per media type in chunks of this many ids, not with
-# one OR'd condition per watched title.
-_LOOKUP_CHUNK = 1000
 RECOMMENDATIONS_TTL_HOURS = 12
 # Titles one section shows.
 SECTION_LIMIT = 12
@@ -185,50 +182,21 @@ def _start_refresh_if_needed(user):
     return True
 
 
-def _is_fresh(cached):
-    return cached is not None and cached.cached_at >= timezone.now() - timedelta(days=CACHE_TTL_DAYS)
-
-
 def _fetch_media_details(entry, health=None):
     """Worker-thread half of the cache fill: TMDB HTTP only, no DB. Returns
     the details, empty details when TMDB says the title doesn't exist (a
     settled answer, cached like any other), or None on failure."""
     try:
-        return tmdb_client.get_details_with_cast(entry.media_id, entry.media_type)
-    except (requests.RequestException, KeyError, TypeError, ValueError) as e:
-        if tmdb_client.is_not_found(e):
-            logger.info("TMDB has no %s %s; caching it as empty", entry.media_type, entry.media_id)
-            return {"genre_ids": [], "top_cast": []}
+        details = tmdb_client.fetch_title_details(entry.media_id, entry.media_type)
+    except tmdb_client.DETAILS_ERRORS as e:
         # The type only: the error's text carries the request URL (api_key).
         logger.warning("TMDB cache fetch failed for %s %s: %s", entry.media_type, entry.media_id, type(e).__name__)
         if health is not None:
             health.mark_failed()
         return None
-
-
-def _store_media_cache(entry, details, cached):
-    """Calling-thread half of the cache fill: upsert `details`, else keep `cached`.
-
-    Never cache a failure: writing empty genres/cast here used to replace good
-    data and hide the title for a whole CACHE_TTL_DAYS. With no details, keep
-    any existing (even stale) row; with none, store nothing so the next run
-    retries. A TMDB 404 is not a failure: it arrives as empty details and is
-    stored, so the title isn't refetched every run.
-    """
-    if details is None:
-        return cached
-    try:
-        cached, _ = TMDBMediaCache.objects.update_or_create(
-            media_id=entry.media_id,
-            media_type=entry.media_type,
-            defaults={"genre_ids": details["genre_ids"], "top_cast": details["top_cast"]},
-        )
-    except IntegrityError:
-        # Another process won the race — just read what it wrote
-        cached = TMDBMediaCache.objects.filter(
-            media_id=entry.media_id, media_type=entry.media_type
-        ).first()
-    return cached
+    if details["not_found"]:
+        logger.info("TMDB has no %s %s; caching it as empty", entry.media_type, entry.media_id)
+    return details
 
 
 def _ensure_cached(entry, prefetched=None):
@@ -244,23 +212,9 @@ def _ensure_cached(entry, prefetched=None):
         cached = TMDBMediaCache.objects.filter(
             media_id=entry.media_id, media_type=entry.media_type
         ).first()
-    if _is_fresh(cached):
+    if media_cache.is_fresh(cached):
         return cached
-    return _store_media_cache(entry, _fetch_media_details(entry), cached)
-
-
-def _cached_rows(entries):
-    """{(media_id, media_type): TMDBMediaCache row} for the entries that have one."""
-    ids_by_type = {}
-    for e in entries:
-        ids_by_type.setdefault(e.media_type, set()).add(e.media_id)
-    rows = {}
-    for media_type, ids in ids_by_type.items():
-        ids = sorted(ids)
-        for i in range(0, len(ids), _LOOKUP_CHUNK):
-            for row in TMDBMediaCache.objects.filter(media_type=media_type, media_id__in=ids[i:i + _LOOKUP_CHUNK]):
-                rows[(row.media_id, row.media_type)] = row
-    return rows
+    return media_cache.store_details(entry, _fetch_media_details(entry), cached)
 
 
 @dataclass(frozen=True)
@@ -381,13 +335,13 @@ def _fill_media_cache(entries, health=None):
     """
     if not entries:
         return {}
-    rows = _cached_rows(entries)
+    rows = media_cache.cached_rows(entries)
     missing, stale = [], []
     for e in entries:
         row = rows.get((e.media_id, e.media_type))
         if row is None:
             missing.append(e)
-        elif not _is_fresh(row):
+        elif not media_cache.is_fresh(row):
             stale.append(e)
     # Seeds come from two tables, so ties break on the title, not a pk.
     missing.sort(key=lambda e: (e.seen_at, e.media_type, e.media_id), reverse=True)
@@ -399,7 +353,7 @@ def _fill_media_cache(entries, health=None):
             fetched = list(ex.map(partial(_fetch_media_details, health=health), todo))
         for entry, details in zip(todo, fetched, strict=True):
             key = (entry.media_id, entry.media_type)
-            rows[key] = _store_media_cache(entry, details, rows.get(key))
+            rows[key] = media_cache.store_details(entry, details, rows.get(key))
     return rows
 
 
@@ -814,7 +768,10 @@ def _compute_personalized(user, health=None, data=None) -> list:
     # --- Fill missing genres first (clustering needs them); updates entries in place ---
     # Titles left genre-less by a TMDB failure would skew the clusters, so the
     # result must not replace a good stored one (save_recommendations).
-    if watched and not backfill_entries(watched):
+    # The title-details rows (filled first: one cap, one budget grant per
+    # title) let the backfill copy instead of fetching each title again
+    # (shared-title-metadata).
+    if watched and not backfill_entries(watched, rows=data.rows):
         health.mark_failed()
     # Rated-but-unwatched seeds (taste-seed) have no genre column: theirs come
     # from the title-details cache (SeedData.rows).

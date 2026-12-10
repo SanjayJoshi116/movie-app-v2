@@ -159,7 +159,7 @@ function charLength(s: string): number {
   return Array.from(s).length;
 }
 
-function cutChars(s: string, max: number): string {
+export function cutChars(s: string, max: number): string {
   const chars = Array.from(s);
   return chars.length <= max ? s : chars.slice(0, max).join("");
 }

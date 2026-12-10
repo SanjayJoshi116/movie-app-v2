@@ -320,6 +320,6 @@ class FetchEntryMetadataShapeTests(_Base):
         entry = self._entry()
         for date in (2020, None, ["2020"], {"y": 2020}):
             with patch("userdata.tmdb_client._get", return_value={"genres": [], "release_date": date}):
-                fields, settled = metadata_backfill.fetch_entry_metadata(entry)
-            self.assertEqual(fields["release_year"], metadata_backfill.UNKNOWN_YEAR, date)
-            self.assertFalse(settled)
+                details = metadata_backfill.fetch_entry_metadata(entry)
+            self.assertEqual(details["release_year"], metadata_backfill.UNKNOWN_YEAR, date)
+            self.assertFalse(details["not_found"])

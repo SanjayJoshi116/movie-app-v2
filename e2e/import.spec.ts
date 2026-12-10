@@ -28,22 +28,36 @@ async function backupFile(lists: UserList[] = [FAVES], social?: BackupSocial) {
 type Entry = { mediaId: number; mediaType: string };
 const key = (e: Entry) => `${e.mediaType}-${e.mediaId}`;
 
-/** A create-only server for the bulk endpoints and lists. */
+type Created = Map<string, Record<string, unknown>>;
+
+/** A create-only server for the bulk endpoints and lists. Its reads return
+ *  what it created, as a real server's would, so a second restore's
+ *  comparison sees the first one's rows. */
 function mockImportServer(page: Page, opts: { failWatchlistBulk?: boolean; failWatchedReloadAfterImport?: boolean } = {}) {
-  const created = { watchlist: new Set<string>(), watched: new Set<string>(), ratings: new Set<string>() };
+  const created: Record<"watchlist" | "watched" | "ratings", Created> = {
+    watchlist: new Map(), watched: new Map(), ratings: new Map(),
+  };
   const lists: UserListDTO[] = [];
-  const listItems = new Map<number, Set<string>>();
+  const listItems = new Map<number, Created>();
+  let nextId = 1000;
   const sent = { bulk: [] as string[], listCreates: 0, watchedBodies: [] as Entry[][] };
   let nextListId = 40;
 
-  const bulk = (set: Set<string>, route: Route) => {
-    const entries: Entry[] = route.request().postDataJSON().entries;
+  const bulk = (rows: Created, route: Route) => {
+    const entries: (Entry & Record<string, unknown>)[] = route.request().postDataJSON().entries;
     let added = 0;
-    for (const e of entries) if (!set.has(key(e))) { set.add(key(e)); added++; }
+    for (const e of entries) {
+      if (rows.has(key(e))) continue;
+      rows.set(key(e), { id: nextId++, posterPath: null, voteAverage: 0, ...e });
+      added++;
+    }
     return route.fulfill({ json: { added, skipped: entries.length - added, ignored: 0, overLimit: 0 } });
   };
 
   const ready = (async () => {
+    // backup-diff: the restore dialog reads the account to compare; the base
+    // mocks cover every other section.
+    await page.route("**/api/episode-progress/**", (route) => route.fulfill({ json: paginated([]) }));
     for (const kind of ["watchlist", "watched", "ratings"] as const) {
       await page.route(`**/api/${kind}/**`, (route) => {
         const req = route.request();
@@ -56,8 +70,9 @@ function mockImportServer(page: Page, opts: { failWatchlistBulk?: boolean; failW
         if (kind === "watched" && opts.failWatchedReloadAfterImport && sent.bulk.includes("watched")) {
           return route.fulfill({ status: 500, json: {} });
         }
-        if (kind === "watchlist") return route.fulfill({ json: paginated([LOADED_WATCHLIST_ITEM]) });
-        return route.fulfill({ json: paginated([]) });
+        const rows = [...created[kind].values()];
+        if (kind === "watchlist") return route.fulfill({ json: paginated([LOADED_WATCHLIST_ITEM, ...rows]) });
+        return route.fulfill({ json: paginated(rows) });
       });
     }
     await page.route("**/api/lists/**", (route) => {
@@ -66,7 +81,7 @@ function mockImportServer(page: Page, opts: { failWatchlistBulk?: boolean; failW
       if (req.method() === "POST" && itemsBulk) {
         const id = Number(itemsBulk[1]);
         sent.bulk.push(`list-${id}`);
-        if (!listItems.has(id)) listItems.set(id, new Set());
+        if (!listItems.has(id)) listItems.set(id, new Map());
         return bulk(listItems.get(id)!, route);
       }
       if (req.method() === "POST") {
@@ -79,7 +94,9 @@ function mockImportServer(page: Page, opts: { failWatchlistBulk?: boolean; failW
         lists.push(list);
         return route.fulfill({ status: 201, json: list });
       }
-      return route.fulfill({ json: paginated(lists) });
+      return route.fulfill({
+        json: paginated(lists.map((l) => ({ ...l, items: [...(listItems.get(l.id)?.values() ?? [])] }))),
+      });
     });
   })();
   return { ready, sent, lists };
@@ -100,6 +117,7 @@ async function openProfile(page: Page, isMobile: boolean) {
 
 const dialog = (page: Page, title: string) => page.getByRole("dialog", { name: title });
 const BACKUP = "Import All Data from Backup";
+const RESTORE_BUTTON = /^Restore \d+ picked$/;
 const CSV = "Import Watched from CSV";
 
 test.beforeEach(async ({ page }) => {
@@ -112,7 +130,8 @@ async function importBackup(page: Page, isMobile: boolean, file: Awaited<ReturnT
   await page.getByRole("button", { name: "Import All from Backup" }).click();
   const d = dialog(page, BACKUP);
   await d.locator('input[type="file"]').setInputFiles(file);
-  await d.getByRole("button", { name: "Import All" }).click();
+  // "Restore N picked" once the comparison with the library loads.
+  await d.getByRole("button", { name: RESTORE_BUTTON }).click();
   // A restore paces its poster lookups, and a failed reload waits out the
   // client's 2 s retry-once-on-500: together they can pass the 5 s default.
   await expect(d.locator(".ant-alert")).toContainText(/Import (complete|finished)/, { timeout: 15_000 });
@@ -149,26 +168,52 @@ test("a new list in the backup is created once with its items", async ({ page, i
   await expect(page.locator(".ant-message-error")).toHaveCount(0);
 });
 
-test("importing the same backup twice skips everything the second time", async ({ page, isMobile }) => {
+test("importing the same backup twice finds nothing to restore the second time", async ({ page, isMobile }) => {
   const server = mockImportServer(page);
   await server.ready;
   await page.goto("/watchlist");
   const file = await backupFile();
 
-  let d = await importBackup(page, isMobile, file);
+  const d = await importBackup(page, isMobile, file);
   await expect(d.locator(".ant-alert")).toContainText("Import complete");
   await d.getByRole("button", { name: "Done" }).click();
   await expect(d).toBeHidden();
   await page.locator(".ant-modal").filter({ hasText: "Edit Profile" }).getByRole("button", { name: "Close" }).click();
+  const sentBefore = [...server.sent.bulk];
 
-  d = await importBackup(page, isMobile, file);
-  const result = d.locator(".ant-alert");
-  await expect(result).toContainText("Import complete");
-  await expect(result).toContainText("Watchlist: 0 added, 1 skipped");
-  await expect(result).toContainText("Watched: 0 added, 1 skipped");
-  await expect(result).toContainText("Lists: 0 added, 1 skipped (0 new lists)");
+  await openProfile(page, isMobile);
+  await page.getByRole("button", { name: "Import All from Backup" }).click();
+  const again = dialog(page, BACKUP);
+  await again.locator('input[type="file"]').setInputFiles(file);
+  // The comparison finds everything already there: nothing to send.
+  await expect(again.getByText("Nothing picked to restore.")).toBeVisible();
+  await expect(again.getByRole("button", { name: "Restore 0 picked" })).toBeDisabled();
+  expect(server.sent.bulk).toEqual(sentBefore);
   expect(server.sent.listCreates).toBe(1);
   expect(server.lists).toHaveLength(1);
+});
+
+test("the comparison shows what the library lacks, and an unpicked title isn't restored", async ({ page, isMobile }) => {
+  const server = mockImportServer(page);
+  await server.ready;
+  await page.goto("/watchlist");
+
+  await openProfile(page, isMobile);
+  await page.getByRole("button", { name: "Import All from Backup" }).click();
+  const d = dialog(page, BACKUP);
+  await d.locator('input[type="file"]').setInputFiles(await backupFile());
+
+  // The account's watchlist holds The Matrix, which the backup doesn't.
+  await expect(d.getByText("1 of 1 to restore, 1 added since")).toBeVisible();
+  await d.getByText("Watched", { exact: true }).click();
+  await d.getByRole("checkbox", { name: /Breaking Bad/ }).uncheck();
+  await d.getByRole("button", { name: "Restore 2 picked" }).click();
+  await expect(d.locator(".ant-alert")).toContainText("Import complete", { timeout: 15_000 });
+
+  await expect(d.locator(".ant-alert")).toContainText("Watchlist: 1 added, 0 skipped");
+  await expect(d.locator(".ant-alert")).not.toContainText("Watched:");
+  expect(server.sent.bulk).not.toContain("watched");
+  expect(server.sent.watchedBodies).toEqual([]);
 });
 
 /** Pick `file` twice; the error must be re-rendered by a second read, and the

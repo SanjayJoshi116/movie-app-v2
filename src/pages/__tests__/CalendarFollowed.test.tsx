@@ -75,8 +75,11 @@ it("the media filter applies to followed titles", async () => {
   toggle();
   await screen.findByText("Small Show");
   fireEvent.click(screen.getByText("TV Shows"));
-  await waitFor(() => expect(screen.queryByText("Small Film")).toBeNull());
+  // The switch refetches behind a skeleton, so "Small Film" is gone at once:
+  // wait for the TV list itself, not only for the absence.
+  expect(await screen.findByText("Big Show")).toBeInTheDocument();
   expect(screen.getByText("Small Show")).toBeInTheDocument();
+  expect(screen.queryByText("Small Film")).toBeNull();
 });
 
 it("the title filter and the export include the added titles", async () => {
