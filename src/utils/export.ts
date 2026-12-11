@@ -21,10 +21,16 @@ function escape(v: unknown): string {
  */
 export const CSV_BOM = "﻿";
 
-export function buildCSVString(rows: Record<string, unknown>[]): string {
+export interface CSVOptions {
+  /** Prepend the UTF-8 BOM (default). Off only for files a web importer reads,
+   *  which may take `\uFEFF` as part of the first header (letterboxd-export). */
+  bom?: boolean;
+}
+
+export function buildCSVString(rows: Record<string, unknown>[], { bom = true }: CSVOptions = {}): string {
   if (rows.length === 0) return "";
   const headers = Object.keys(rows[0]!);
-  return CSV_BOM + [headers.join(","), ...rows.map((row) => headers.map((h) => escape(row[h])).join(","))].join("\n");
+  return (bom ? CSV_BOM : "") + [headers.join(","), ...rows.map((row) => headers.map((h) => escape(row[h])).join(","))].join("\n");
 }
 
 /** Import template rows: only the columns parseCSVForImport reads (id, title and the optional type). */
@@ -40,9 +46,9 @@ export function templateRows(type: "movie" | "tv") {
       ];
 }
 
-export function downloadCSV(rows: Record<string, unknown>[], filename: string): void {
+export function downloadCSV(rows: Record<string, unknown>[], filename: string, options?: CSVOptions): void {
   if (rows.length === 0) return;
-  triggerDownload(buildCSVString(rows), filename, "text/csv");
+  triggerDownload(buildCSVString(rows, options), filename, "text/csv");
 }
 
 export async function downloadAllAsZip(

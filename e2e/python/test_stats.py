@@ -20,7 +20,7 @@ class TestStatsEmpty:
         }))
         authed_page.goto("/stats")
         expect(authed_page.get_by_role("heading", name="Your Stats")).to_be_visible(timeout=8_000)
-        expect(authed_page.get_by_text("Start watching movies and TV shows", exact=False)).to_be_visible()
+        expect(authed_page.get_by_text("Your stats fill in as you mark titles watched", exact=False)).to_be_visible()
 
     def test_stats_loading_state_then_content(self, authed_page: Page):
         # Hold the response instead of sleeping in the handler (which blocks
@@ -53,7 +53,7 @@ class TestStatsEmpty:
         expect(authed_page.get_by_role("heading", name="Your Stats")).to_be_visible(timeout=8_000)
         expect(authed_page.get_by_text("Couldn't load your stats")).to_be_visible(timeout=8_000)
         expect(authed_page.get_by_role("button", name="Retry")).to_be_visible()
-        expect(authed_page.get_by_text("Start watching movies and TV shows", exact=False)).to_have_count(0)
+        expect(authed_page.get_by_text("Your stats fill in as you mark titles watched", exact=False)).to_have_count(0)
 
     def test_stats_retry_after_error_loads_stats(self, authed_page: Page):
         # Fail every request until the error state is up (userApi's own 500

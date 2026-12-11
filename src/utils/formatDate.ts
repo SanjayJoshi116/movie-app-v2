@@ -20,22 +20,37 @@ export function localISODate(d: Date): string {
 }
 
 // Fixed locale: dates are formatted the same everywhere (see formatDateDMY).
+// Formatters by zone and options: building one costs far more than using it,
+// and a long watched history is formatted entry by entry ("On this day", exports).
+const formatters = new Map<string, Intl.DateTimeFormat | null>();
+
+/** A cached formatter for the zone (undefined: the device's), or null for a zone the browser doesn't know. */
+function formatterFor(timeZone: string | undefined, extra: Intl.DateTimeFormatOptions = {}): Intl.DateTimeFormat | null {
+  // The device's zone can change while the tab is open (a laptop that
+  // travels); its offset now, cheap to read, keys the device formatter, so a
+  // change builds a new one instead of reusing the old zone's.
+  const zoneKey = timeZone ?? `device:${new Date().getTimezoneOffset()}`;
+  const key = `${zoneKey}|${JSON.stringify(extra)}`;
+  let f = formatters.get(key);
+  if (f === undefined) {
+    try {
+      f = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", ...extra });
+    } catch {
+      f = null;
+    }
+    formatters.set(key, f);
+  }
+  return f;
+}
+
 function partsIn(date: Date, timeZone: string | undefined, extra: Intl.DateTimeFormatOptions = {}) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone, year: "numeric", month: "2-digit", day: "2-digit", ...extra,
-  }).formatToParts(date);
+  const parts = (formatterFor(timeZone, extra) ?? formatterFor(undefined, extra))!.formatToParts(date);
   return (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
 }
 
 /** A usable zone name, or undefined (= the device's own zone). */
 function zoneOrDevice(tz?: string | null): string | undefined {
-  if (!tz) return undefined;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz });
-    return tz;
-  } catch {
-    return undefined;
-  }
+  return tz && formatterFor(tz) ? tz : undefined;
 }
 
 /** `dd-mm-yyyy` of an instant in `tz` (blank/invalid → the device's zone). */
@@ -44,6 +59,16 @@ export function formatDateInTz(iso: string, tz?: string | null): string {
   if (Number.isNaN(date.getTime())) return formatDateDMY(iso);
   const get = partsIn(date, zoneOrDevice(tz));
   return `${get("day")}-${get("month")}-${get("year")}`;
+}
+
+/** `yyyy-mm-dd` of an instant in `tz` (blank/invalid → the device's zone): a
+ *  watch's own day, for files that need ISO dates (letterboxd-export). Never
+ *  the UTC day `toISOString()` gives. Undefined for an unreadable instant. */
+export function isoDateInTz(iso: string, tz?: string | null): string | undefined {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return undefined;
+  const get = partsIn(date, zoneOrDevice(tz));
+  return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
 /** Minutes east of UTC that `tz` (undefined = device) is at `date`. */

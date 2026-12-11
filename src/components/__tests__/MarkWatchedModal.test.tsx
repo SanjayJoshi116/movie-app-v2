@@ -92,3 +92,35 @@ it("a region change keeps the entered runtime and re-picks only the platforms", 
   expect(runtime).toHaveValue("95");
   expect(fetchMovieDetails).toHaveBeenCalledTimes(1);
 });
+
+// watch-date-picker: Today sends no date; Yesterday sends noon of the day before.
+it("sends no watch time for Today", async () => {
+  const onConfirm = jest.fn(() => Promise.resolve());
+  await openDialog(onConfirm);
+  fireEvent.click(okButton());
+  await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+  expect(onConfirm.mock.calls[0]).toEqual([expect.not.objectContaining({ watchedAt: expect.anything() })]);
+});
+
+it("sends noon of yesterday, in the device's zone, for Yesterday", async () => {
+  const onConfirm = jest.fn(() => Promise.resolve());
+  await openDialog(onConfirm);
+  fireEvent.click(screen.getByText("Yesterday"));
+  fireEvent.click(okButton());
+  await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+  const { watchedAt } = (onConfirm.mock.calls[0] as unknown as [{ watchedAt: string }])[0];
+  const sent = new Date(watchedAt);
+  const now = new Date();
+  const expected = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
+  expect(sent.getTime()).toBe(expected.getTime());
+});
+
+it("asks for a day when Pick a date has none", async () => {
+  const onConfirm = jest.fn(() => Promise.resolve());
+  await openDialog(onConfirm);
+  fireEvent.click(screen.getByText("Pick a date"));
+  expect(await screen.findByLabelText("Day")).toBeInTheDocument();
+  fireEvent.click(okButton());
+  expect(await screen.findByText("Pick the day you watched it.")).toBeInTheDocument();
+  expect(onConfirm).not.toHaveBeenCalled();
+});

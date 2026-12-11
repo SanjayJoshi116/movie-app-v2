@@ -368,6 +368,25 @@ class FollowedPerson(models.Model):
         return f"{self.user.username} follows {self.name}"
 
 
+class FollowedCompany(models.Model):
+    """A followed studio (follow-studios): its own model, since the person
+    pipeline (credits, scopes, role labels) is person-shaped."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="followed_companies")
+    company_id = models.IntegerField()
+    name = models.CharField(max_length=500)
+    logo_path = models.CharField(max_length=500, blank=True, null=True)
+    followed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        unique_together = ("user", "company_id")
+        constraints = (models.CheckConstraint(condition=Q(company_id__gt=0), name="followed_company_id_pos"),)
+        indexes = (models.Index(fields=["user", "-followed_at", "-id"], name="followed_co_user_date_idx"),)
+
+    def __str__(self):
+        return f"{self.user.username} follows studio {self.name}"
+
+
 class EpisodeProgress(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="episode_progress")
     show_id = models.IntegerField()

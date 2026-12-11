@@ -14,6 +14,7 @@ jest.mock("../../hooks/useFollowedPeople", () => ({ useFollowedPeople: jest.fn()
 jest.mock("../../components/PersonCard", () => () => null);
 jest.mock("../RecommendationsPage", () => ({ SectionRow: () => null }));
 jest.mock("../../components/MutedTitlesSection", () => ({ MutedTitlesSection: () => null }));
+jest.mock("../../components/FollowedStudiosSection", () => ({ FollowedStudiosSection: () => null }));
 
 const mockRecs = fetchFollowedPeopleRecommendations as jest.Mock;
 const mockFollowed = useFollowedPeople as jest.Mock;

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { formatUserScore } from "../utils/userScore";
 import { Col, Row, Typography, theme } from "antd";
 import CardLink from "./CardLink";
 import { InfoTooltip } from "./InfoTooltip";
@@ -16,8 +17,6 @@ const IN_LINE_BAND = 0.2;
 
 const oneDecimal = (n: number) => n.toFixed(1);
 /** A user rating as given (8 or 7.5), never "8.0". */
-const userScore = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-
 export function habitSentence(avgOffset: number): string {
   if (avgOffset > IN_LINE_BAND) return `You rate ${oneDecimal(avgOffset)} above TMDB on average`;
   if (avgOffset < -IN_LINE_BAND) return `You rate ${oneDecimal(-avgOffset)} below TMDB on average`;
@@ -27,7 +26,7 @@ export function habitSentence(avgOffset: number): string {
 function TakeRow({ item }: { item: RatingHabitItem }) {
   const { token } = theme.useToken();
   const title = mediaLabel(item.title, item.mediaId);
-  const scores = `You ${userScore(item.userRating)} · TMDB ${oneDecimal(item.tmdbRating)}`;
+  const scores = `You ${formatUserScore(item.userRating)} · TMDB ${oneDecimal(item.tmdbRating)}`;
   return (
     <li style={{ listStyle: "none" }}>
       <CardLink to={`/${item.mediaType}/${item.mediaId}`} label={`${title}: ${scores}`} className="hot-take-row">

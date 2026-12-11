@@ -125,6 +125,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-py-${{ runner.os }}-${{ hashFiles('e2e/python/requirements.txt') }}
+      # The runner image's Microsoft apt repo can answer 403, which fails the
+      # apt update behind --with-deps / install-deps. Playwright's libraries
+      # come from Ubuntu's archive, so drop that source first.
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       - if: steps.pw-cache.outputs.cache-hit != 'true'
         run: playwright install --with-deps chromium
       # The cache holds the browser only; its system libraries still need installing.
@@ -179,6 +183,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # The runner image's Microsoft apt repo can answer 403, which fails the
+      # apt update behind --with-deps / install-deps. Playwright's libraries
+      # come from Ubuntu's archive, so drop that source first.
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       - if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
       - if: steps.pw-cache.outputs.cache-hit == 'true'

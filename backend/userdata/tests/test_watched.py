@@ -1,8 +1,10 @@
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -102,3 +104,52 @@ class WatchedClearTests(APITestCase):
         # WatchedEntry would need .delete() back.
         relations = [f for f in WatchedEntry._meta.get_fields() if f.auto_created and not f.concrete]
         self.assertEqual(relations, [])
+
+
+class SingleAddWatchDateTests(APITestCase):
+    """watch-date-picker: the single add accepts a past watchedAt under the
+    bulk import's bounds; missing or null is the current time."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="wanda", password="Xk9#mQ2vTz8p")
+        self.client.force_authenticate(user=self.user)
+
+    def _post(self, **extra):
+        return self.client.post(
+            "/api/watched/", {"mediaId": 550, "mediaType": "movie", "title": "Fight Club", **extra}, format="json"
+        )
+
+    def test_past_time_is_stored(self):
+        res = self._post(watchedAt="2020-05-01T06:30:00Z")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        entry = WatchedEntry.objects.get(user=self.user, media_id=550)
+        self.assertEqual(entry.watched_at, datetime(2020, 5, 1, 6, 30, tzinfo=UTC))
+        self.assertTrue(res.data["watchedAt"].startswith("2020-05-01T06:30:00"))
+
+    def test_future_time_is_refused(self):
+        res = self._post(watchedAt=(timezone.now() + timedelta(days=1)).isoformat())
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("watchedAt", res.data)
+        self.assertFalse(WatchedEntry.objects.filter(user=self.user).exists())
+
+    def test_before_1900_is_refused(self):
+        res = self._post(watchedAt="1899-12-31T12:00:00Z")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("watchedAt", res.data)
+
+    def test_missing_or_null_is_now(self):
+        for extra, media_id in (({}, 1), ({"watchedAt": None}, 2)):
+            before = timezone.now()
+            res = self.client.post(
+                "/api/watched/", {"mediaId": media_id, "mediaType": "movie", "title": "T", **extra}, format="json"
+            )
+            self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+            entry = WatchedEntry.objects.get(user=self.user, media_id=media_id)
+            self.assertGreaterEqual(entry.watched_at, before)
+
+    def test_existing_entry_keeps_its_time(self):
+        self._post(watchedAt="2020-05-01T06:30:00Z")
+        res = self._post(watchedAt="2024-01-01T12:00:00Z")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        entry = WatchedEntry.objects.get(user=self.user, media_id=550)
+        self.assertEqual(entry.watched_at, datetime(2020, 5, 1, 6, 30, tzinfo=UTC))

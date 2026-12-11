@@ -10,6 +10,7 @@ describe("navSection", () => {
   it("maps a sub-page to its section", () => {
     expect(navSection("/lists/3", PATHS)).toBe("/lists");
     expect(navSection("/watched/rate", PATHS)).toBe("/watched");
+    expect(navSection("/watched/ratings", PATHS)).toBe("/watched");
   });
 
   it("leaves detail pages under no entry", () => {

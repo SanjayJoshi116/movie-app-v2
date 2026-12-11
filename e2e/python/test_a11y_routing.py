@@ -88,18 +88,18 @@ class TestNotFoundPage:
         authed_page.get_by_role("link", name="Go to Movies").click()
         expect(authed_page).to_have_url("/movies")
 
-    def test_root_still_lands_on_movies(self, authed_page: Page):
+    def test_root_lands_on_home(self, authed_page: Page):
         mock_tmdb_movies(authed_page)
         authed_page.goto("/")
-        expect(authed_page).to_have_url("/movies")
+        expect(authed_page).to_have_url("/home")
 
 
 class TestSignedInAuthPages:
-    def test_login_redirects_to_movies_without_painting_the_form(self, authed_page: Page):
+    def test_login_redirects_to_home_without_painting_the_form(self, authed_page: Page):
         mock_tmdb_movies(authed_page)
         authed_page.add_init_script(WATCH_FOR_LOGIN_FORM)
         authed_page.goto("/login")
-        expect(authed_page).to_have_url("/movies")
+        expect(authed_page).to_have_url("/home")
         assert authed_page.evaluate("window.__sawLoginForm") is False
 
     def test_back_does_not_return_to_login(self, authed_page: Page):
@@ -108,7 +108,7 @@ class TestSignedInAuthPages:
         authed_page.goto("/people")
         authed_page.route("**/api/tmdb/person/popular**", lambda r: fulfill_json(r, EMPTY_RESPONSE))
         authed_page.goto("/login")
-        expect(authed_page).to_have_url("/movies")
+        expect(authed_page).to_have_url("/home")
         authed_page.go_back()
         expect(authed_page).to_have_url("/people")
 
@@ -116,7 +116,7 @@ class TestSignedInAuthPages:
         mock_tmdb_movies(authed_page)
         for path in ("/register", "/forgot-password"):
             authed_page.goto(path)
-            expect(authed_page).to_have_url("/movies")
+            expect(authed_page).to_have_url("/home")
 
     def test_reset_link_still_works_when_signed_in(self, authed_page: Page):
         authed_page.goto("/reset-password/abc123/token456")

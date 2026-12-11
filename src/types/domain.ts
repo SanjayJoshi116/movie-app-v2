@@ -67,7 +67,9 @@ export interface WatchedEntry {
   releaseYear?: number | null;
 }
 
-export type WatchedInput = Omit<WatchedEntry, "watchedAt" | "watchedTz">;
+/** A new watch. `watchedAt` is set only for a past day picked in Mark as
+ *  Watched (watch-date-picker); without it the server stamps the current time. */
+export type WatchedInput = Omit<WatchedEntry, "watchedAt" | "watchedTz"> & { watchedAt?: string };
 
 export type RatingsMap = Record<string, RatingEntry>;
 
@@ -240,4 +242,13 @@ export interface DismissedRecommendationDTO {
   mediaType: MediaType;
   title: string;
   dismissedAt: string;
+}
+
+/** A followed studio, as `/api/followed-companies/` answers (follow-studios). */
+export interface FollowedCompanyDTO {
+  id: number;
+  companyId: number;
+  name: string;
+  logoPath: string | null;
+  followedAt: string;
 }

@@ -303,7 +303,8 @@ for (const theme of ["dark", "light"] as const) {
     await mockAuthedBase(page);
     await page.setViewportSize({ width: 1366, height: 768 }); // sidebar shown
     await page.goto("/watchlist");
-    const button = page.getByRole("button", { name: "Browse Movies" });
+    // The empty watchlist's primary action (a button-styled link, teaching-empty-states).
+    const button = page.getByRole("link", { name: "Browse popular" });
     await expect(button).toBeVisible();
     const label = button.locator("span").last();
     expect(await contrast(label), "button text").toBeGreaterThanOrEqual(TEXT_MIN);

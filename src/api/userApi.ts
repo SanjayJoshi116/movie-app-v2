@@ -2,7 +2,7 @@ import axios from "axios";
 import { fetchAllPages } from "../utils/fetchAllPages";
 import type { MediaType } from "../types";
 import type {
-  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedUpcomingDTO, MutedTitleDTO, SessionDTO,
+  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedCompanyDTO, FollowedUpcomingDTO, MutedTitleDTO, SessionDTO,
 } from "../types/domain";
 import { deviceTimeZone } from "../utils/formatDate";
 import type { SnapshotFields } from "../utils/librarySnapshot";
@@ -399,6 +399,8 @@ export interface ClearLibraryResult {
   lists: number;
   listItems: number;
   followed: number;
+  /** Followed studios (follow-studios). */
+  followedStudios: number;
   episodeProgress: number;
   /** The "Didn't finish" shelf (did-not-finish). */
   didntFinish: number;
@@ -650,6 +652,21 @@ export function bulkImportFollowed(entries: BulkFollowEntry[], options?: BulkOpt
   return postBulkChunks("/followed-people/bulk/", entries, options);
 }
 
+/** A followed studio in a backup restore (follow-studios). */
+export interface BulkFollowedCompanyEntry {
+  companyId: number;
+  name: string;
+  logoPath?: string | null;
+  followedAt?: string;
+}
+
+/** Restore studio follows, create-only, keeping each follow's time. */
+export function bulkImportFollowedCompanies(
+  entries: BulkFollowedCompanyEntry[], options?: BulkOptions,
+): Promise<BulkImportResult> {
+  return postBulkChunks("/followed-companies/bulk/", entries, options);
+}
+
 /** Restore episode progress, create-only: a show already tracked keeps its position. */
 export function bulkImportEpisodeProgress(
   entries: EpisodeProgressData[],
@@ -802,6 +819,11 @@ export interface EpisodeProgressData {
 export const getAllEpisodeProgress = () =>
   fetchAllPages<EpisodeProgressData>(userApi, "/episode-progress/");
 
+/** The most recently updated shows' progress, one page (personal-home's
+ *  Continue watching). The list is ordered newest update first. */
+export const getRecentEpisodeProgress = (pageSize: number) =>
+  userApi.get<{ results: EpisodeProgressData[] }>("/episode-progress/", { params: { page: 1, page_size: pageSize } });
+
 export const getEpisodeProgress = (showId: number) =>
   userApi.get<EpisodeProgressData | null>(`/episode-progress/${showId}/`);
 
@@ -835,6 +857,17 @@ export const unfollowPerson = (personId: number) =>
 export const setFollowScope = (personId: number, scope: FollowScope) =>
   userApi.patch<FollowedPersonEntry>(`/followed-people/${personId}/`, { scope });
 
+// ─── Followed studios (follow-studios) ────────────────────────────────────────
+
+export const getFollowedCompanies = () =>
+  fetchAllPages<FollowedCompanyDTO>(userApi, "/followed-companies/");
+
+export const followCompany = (companyId: number, name: string, logoPath: string | null) =>
+  userApi.post<FollowedCompanyDTO>("/followed-companies/", { companyId, name, logoPath });
+
+export const unfollowCompany = (companyId: number) =>
+  userApi.delete(`/followed-companies/${companyId}/`);
+
 /** Titles from followed people dated in [from, to] (device days, at most 31), from saved credits only. */
 export const fetchFollowedUpcoming = (from: string, to: string) =>
   userApi.get<FollowedUpcomingDTO>("/followed-people/upcoming/", { params: { from, to } });
@@ -853,6 +886,8 @@ export interface NewReleaseNotification {
   personName: string;
   /** The person's role on the title, within the follow's scope; "" when unknown. Plain text. */
   role: string;
+  /** A followed studio's release (follow-studios): its name; `personName` is then "". */
+  studioName?: string;
   /** Show news: the season it's about, and for "episode" the episode number (never its title: spoilers). */
   season?: number;
   episode?: number;

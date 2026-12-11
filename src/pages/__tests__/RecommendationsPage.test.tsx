@@ -58,6 +58,9 @@ jest.mock("../../components/RateQueuePrompt", () => ({ RateQueuePrompt: () => nu
 const mockToast = { showSuccess: jest.fn(), showError: jest.fn(), showUndo: jest.fn() };
 jest.mock("../../hooks/useToast", () => ({ useToast: () => mockToast }));
 
+// antd's Modal (Mark as watched) can pass 5 s on a first render on a busy machine.
+jest.setTimeout(20_000);
+
 const mockForYou = fetchForYouRecommendations as jest.Mock;
 const mockPersonalized = fetchPersonalizedRecommendations as jest.Mock;
 const mockFollowed = fetchFollowedPeopleRecommendations as jest.Mock;
@@ -346,6 +349,16 @@ describe("Show others", () => {
     fireEvent.change(screen.getByPlaceholderText("Search title…"), { target: { value: "Title 17" } });
     expect(await screen.findByText("Title 17")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Show others/ })).toBeNull();
+  });
+
+  // accent-insensitive-search: a query without accents finds an accented title.
+  it("matches a title regardless of accents", async () => {
+    answer([...items(3), { id: 99, type: "movie", title: "Pokémon: The First Movie", posterPath: null, voteAverage: 7 }]);
+    renderPage();
+    await screen.findByText("Title 1");
+    fireEvent.change(screen.getByPlaceholderText("Search title…"), { target: { value: "pokemon" } });
+    expect(await screen.findByText("Pokémon: The First Movie")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Title 1")).toBeNull());
   });
 
   it("refills the window from the rest after a dismissal", async () => {

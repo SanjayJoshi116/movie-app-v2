@@ -445,7 +445,13 @@ def watched_keys(user, results):
     in `results` ([(FollowedPerson, credits)]): neither notifications nor "New
     from" show them. One query, on the request thread, for those ids only, not
     the whole history (up to 20,000 rows) on every poll."""
-    ids = credit_ids(results)
+    return watched_keys_for(user, credit_ids(results))
+
+
+def watched_keys_for(user, ids):
+    """{(media_id, media_type)} of the user's watched titles among `ids`: one
+    query on those ids only."""
+    ids = set(ids)
     if not ids:
         return set()
     return set(WatchedEntry.objects.filter(user=user, media_id__in=ids).values_list("media_id", "media_type"))

@@ -40,7 +40,7 @@ class TestWatchlistEmpty:
         authed_page.route("**/api/watchlist/**", lambda r: fulfill_json(r, paginated([])))
         authed_page.goto("/watchlist")
         expect(authed_page.get_by_text("My Watchlist (0)")).to_be_visible(timeout=8_000)
-        expect(authed_page.get_by_role("button", name="Browse Movies")).to_be_visible()
+        expect(authed_page.get_by_role("link", name="Browse popular")).to_be_visible()
 
     def test_empty_watchlist_export_csv_hidden(self, authed_page: Page):
         authed_page.route("**/api/watchlist/**", lambda r: fulfill_json(r, paginated([])))
@@ -53,8 +53,8 @@ class TestWatchlistEmpty:
         authed_page.route("**/api/tmdb/discover/movie**", lambda r: fulfill_json(r, {"results": [], "total_pages": 1, "total_results": 0}))
         authed_page.route("**/api/tmdb/trending/**", lambda r: fulfill_json(r, {"results": [], "total_pages": 1, "total_results": 0}))
         authed_page.goto("/watchlist")
-        expect(authed_page.get_by_role("button", name="Browse Movies")).to_be_visible(timeout=8_000)
-        authed_page.get_by_role("button", name="Browse Movies").click()
+        expect(authed_page.get_by_role("link", name="Browse popular")).to_be_visible(timeout=8_000)
+        authed_page.get_by_role("link", name="Browse popular").click()
         expect(authed_page).to_have_url("/movies", timeout=5_000)
 
 

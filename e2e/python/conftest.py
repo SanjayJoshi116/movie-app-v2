@@ -275,7 +275,7 @@ EMPTY_RESPONSE = {"results": [], "total_pages": 1, "total_results": 0, "page": 1
 # ---------------------------------------------------------------------------
 
 # Collection URLs of the paginated list endpoints (not detail/bulk/clear routes).
-PAGINATED_LIST_URL = re.compile(r"/api/(watchlist|watched|ratings|lists|followed-people|episode-progress|abandoned)/(\?|$)")
+PAGINATED_LIST_URL = re.compile(r"/api/(watchlist|watched|ratings|lists|followed-people|followed-companies|episode-progress|abandoned)/(\?|$)")
 
 # Bare-list bodies sent to a paginated endpoint; the autouse fixture below
 # fails the test at teardown. Raising inside a route handler wouldn't reach
@@ -341,6 +341,16 @@ def mock_base_django_routes(page: Page) -> None:
     page.route("**/api/notifications/muted/**", lambda r: fulfill_json(r, paginated([])))
     # Titles hidden from For You: read by Export All and For You's Hidden list.
     page.route("**/api/recommendations/dismissed/**", lambda r: fulfill_json(r, paginated([])))
+    # Home (personal-home): Continue watching's progress page and the For You strip. Empty by default.
+    page.route("**/api/episode-progress/**", lambda r: fulfill_json(r, paginated([])))
+    page.route(
+        "**/api/recommendations/for-you/**",
+        lambda r: fulfill_json(r, {"status": "ready", "sections": [], "detailsPending": 0, "tmdbBudgetSpent": False, "seedCount": 0}),
+    )
+    # Followed studios (follow-studios): the Following page's Studios section and company pages.
+    page.route("**/api/followed-companies/**", lambda r: fulfill_json(r, paginated([])))
+    # Read by an empty Watched or Watchlist page to offer a TMDB import; not connected by default.
+    page.route("**/api/tmdb-auth/status/**", lambda r: fulfill_json(r, {"connected": False, "needsReconnect": False}))
 
 
 def mock_tmdb_movies(page: Page, response=None) -> None:

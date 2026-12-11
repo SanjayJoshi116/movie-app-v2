@@ -1,95 +1,39 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useCallback } from "react";
 import userApi, { currentSessionGeneration, isCurrentSession } from "../api/userApi";
-import { fetchAllPages, LIBRARY_PAGE_SIZE } from "../utils/fetchAllPages";
-import { createInflight } from "../utils/inflight";
-import { guardedReload, type ReloadOptions } from "../utils/guardedReload";
+import { useLibraryCollection, type CollectionLoad } from "./useLibraryCollection";
 import type { RatingEntry, RatingEntryDTO, RatingsMap } from "../types";
 import { titleKey } from "../utils/titleKey";
 import { applySnapshotFields, type SnapshotFields } from "../utils/librarySnapshot";
 
 
+const EMPTY: RatingsMap = {};
+
+function toRatings(rows: RatingEntryDTO[]): CollectionLoad<RatingsMap> {
+  const ids: Record<string, number> = {};
+  const state: RatingsMap = {};
+  rows.forEach((item) => {
+    const k = titleKey(item.mediaId, item.mediaType);
+    ids[k] = item.id;
+    state[k] = {
+      id: item.mediaId,
+      type: item.mediaType,
+      title: item.title,
+      userRating: item.userRating,
+      review: item.review,
+      ratedAt: item.ratedAt,
+    };
+  });
+  return { state, ids };
+}
+
 export function useRatings() {
-  const { isAuthenticated } = useAuth();
-  const [ratings, setRatings] = useState<RatingsMap>({});
-  // The session generation of the last finished load. Until it's this
-  // session's, ratings are loading, so the first render after sign-in never
-  // reads as loaded and empty.
-  const [loadedGen, setLoadedGen] = useState<number | null>(null);
-  const [reloading, setReloading] = useState(false);
-  const isLoading = isAuthenticated && (reloading || loadedGen !== currentSessionGeneration());
-  // The session generation of the last successful load, kept across a failed
-  // reload, so a page can tell "never loaded" apart from "the last reload failed".
-  const [loadedOkGen, setLoadedOkGen] = useState<number | null>(null);
-  const hasLoaded = isAuthenticated && loadedOkGen === currentSessionGeneration();
-  const [error, setError] = useState<unknown>(null);
-  // Bumped as each write settles: a reload that started earlier is rerun.
-  const writeSeq = useRef(0);
-  // Numbers each reload: only the newest one's result and outcome are applied.
-  const reloadSeq = useRef(0);
-  const inflight = useRef(createInflight({ onSettle: () => { writeSeq.current += 1; } }));
-  const dbIdMap = useRef<Record<string, number>>({});
-  const ratingsRef = useRef(ratings);
-  ratingsRef.current = ratings;
-
-  const reload = useCallback(async ({ quiet = false }: ReloadOptions = {}) => {
-    if (!isAuthenticated) return;
-    // A response that lands after sign-out belongs to the previous account.
-    const gen = currentSessionGeneration();
-    if (!quiet) setReloading(true);
-    try {
-      await guardedReload(
-        writeSeq,
-        () => fetchAllPages<RatingEntryDTO>(userApi, "/ratings/", { pageSize: LIBRARY_PAGE_SIZE }),
-        (data) => {
-          if (!isCurrentSession(gen)) return;
-          const map: Record<string, number> = {};
-          const ratingsMap: RatingsMap = {};
-          data.forEach((item) => {
-            const k = titleKey(item.mediaId, item.mediaType);
-            map[k] = item.id;
-            ratingsMap[k] = {
-              id: item.mediaId,
-              type: item.mediaType,
-              title: item.title,
-              userRating: item.userRating,
-              review: item.review,
-              ratedAt: item.ratedAt,
-            };
-          });
-          dbIdMap.current = map;
-          setRatings(ratingsMap);
-          setError(null);
-          setLoadedOkGen(gen);
-        },
-        {
-          reloadSeq,
-          // Only the newest of overlapping reloads ends the loading state.
-          onSettled: () => {
-            if (isCurrentSession(gen)) { setReloading(false); setLoadedGen(gen); }
-          },
-        },
-      );
-    } catch (err) {
-      if (!isCurrentSession(gen)) return;
-      // A background reload keeps the list and stays silent (cross-tab-library-sync).
-      if (quiet) return;
-      // Keep whatever was already loaded; the page decides how to surface it.
-      setError(err);
-      throw err;
-    }
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setRatings({});
-      dbIdMap.current = {};
-      setError(null);
-      setReloading(false);
-      return;
-    }
-    reload().catch(() => { /* recorded in `error` */ });
-  }, [isAuthenticated, reload]);
+  // Load, session and ordering rules live in the shared core
+  // (library-collection-core). Its ref changes together with the state, so
+  // `get` reads a rating saved a moment ago even before React re-renders.
+  const {
+    isAuthenticated, state: ratings, stateRef: ratingsRef, setState: setRatings,
+    dbIdMap, inflight, isLoading, hasLoaded, error, reload,
+  } = useLibraryCollection({ path: "/ratings/", toState: toRatings, empty: EMPTY });
 
   const setRaw = useCallback(async (
     id: number,
@@ -121,11 +65,11 @@ export function useRatings() {
         ratedAt: data.ratedAt,
       },
     }));
-  }, [isAuthenticated]);
+  }, [isAuthenticated, dbIdMap, setRatings]);
 
   const get = useCallback((id: number, type: string): RatingEntry | null =>
     ratingsRef.current[titleKey(id, type)] ?? null,
-  []);
+  [ratingsRef]);
 
   const removeRaw = useCallback(async (id: number, type: string) => {
     if (!isAuthenticated) return;
@@ -141,7 +85,7 @@ export function useRatings() {
       delete next[k];
       return next;
     });
-  }, [isAuthenticated]);
+  }, [isAuthenticated, dbIdMap, setRatings]);
 
   // One in-flight slot per title, like the other library hooks: saving the
   // same rating twice sends one request, and a different save or a remove
@@ -150,12 +94,12 @@ export function useRatings() {
     (id: number, type: string, title: string, userRating: number, review = "") =>
       inflight.current.run(titleKey(id, type), () => setRaw(id, type, title, userRating, review),
         `set:${userRating}:${review}`),
-    [setRaw],
+    [setRaw, inflight],
   );
 
   const remove = useCallback(
     (id: number, type: string) => inflight.current.run(titleKey(id, type), () => removeRaw(id, type), "remove"),
-    [removeRaw],
+    [removeRaw, inflight],
   );
 
   // Refreshed title/poster/score after a detail page's snapshot update
@@ -170,7 +114,7 @@ export function useRatings() {
       // Ratings store only a title: their poster and score are never set.
       return { ...prev, [k]: applySnapshotFields(row, fields) };
     });
-  }, [isAuthenticated]);
+  }, [isAuthenticated, setRatings]);
 
   return { ratings, isLoading, hasLoaded, error, set, get, remove, reload, applySnapshot };
 }

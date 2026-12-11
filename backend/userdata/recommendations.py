@@ -1,5 +1,4 @@
 import logging
-import math
 import random
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -709,12 +708,8 @@ def _compute_for_you(user, health=None, data=None) -> list:
     return sections
 
 
-def _number(value):
-    """A finite number from a TMDB field, else 0: a null or string score in one
-    discover result must not crash the whole compute."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        return 0
-    return value
+# A null or string score in one discover result must not crash the whole compute.
+_number = tmdb_client.finite_number
 
 
 def _add_or_merge_section(sections, section, limit=SECTION_LIMIT):

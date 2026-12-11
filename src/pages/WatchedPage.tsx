@@ -1,17 +1,20 @@
-import { useState, useEffect, useMemo, useContext } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useState, useMemo, useContext } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { AbandonedContext } from "../context/AbandonedContext";
+import { RatingsContext } from "../context/RatingsContext";
 import { motion } from "framer-motion";
 import {
-  Button, Tag, Typography, Empty, Space, Popconfirm, Pagination,
+  Button, Tag, Typography, Empty, Space, Popconfirm, Pagination, Dropdown,
 } from "antd";
 import {
   StarFilled, EyeFilled, EyeOutlined, ClearOutlined, DownloadOutlined, UnorderedListOutlined,
+  UploadOutlined, CloudDownloadOutlined,
 } from "@ant-design/icons";
 import { useAppContext } from "../context/useAppContext";
 import { useWatchedContext } from "../context/WatchedContext";
 import { useToast } from "../hooks/useToast";
 import { downloadCSV } from "../utils/export";
+import { downloadLetterboxd, hasLetterboxdRows } from "../utils/letterboxdExport";
 import { getApiError } from "../utils/apiError";
 import { mediaLabel } from "../utils/mediaLabel";
 import { formatWatchedDate } from "../utils/formatDate";
@@ -20,6 +23,10 @@ import LibraryItemCard from "../components/LibraryItemCard";
 import SkeletonCard from "../components/SkeletonCard";
 import { LoadError } from "../components/LoadError";
 import { RateQueuePrompt } from "../components/RateQueuePrompt";
+import { StartEmpty } from "../components/StartEmpty";
+import CSVUploadModal from "../components/CSVUploadModal";
+import TmdbImportModal from "../components/TmdbImportModal";
+import { useTmdbConnected } from "../hooks/useTmdbConnected";
 import MediaGrid from "../components/MediaGrid";
 import { ConfirmIconButton } from "../components/ConfirmIconButton";
 import FilterBar from "../components/FilterBar";
@@ -31,11 +38,10 @@ import { mediaTypeOf, useLibraryFilters } from "../hooks/useLibraryFilters";
 import { FONT_SIZE } from "../constants/typography";
 import { pageVariants, WATCHED_GREEN } from "../constants/ui";
 import type { WatchedEntry } from "../types";
-import { parseIntParam } from "../utils/queryParams";
+import { PAGE_SIZES, useLibraryPagination } from "../hooks/useLibraryPagination";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useScrollBehavior } from "../hooks/useScrollBehavior";
 
-const PAGE_SIZES = [12, 24, 48, 96] as const;
 
 const SORT_FNS: Record<string, (a: WatchedEntry, b: WatchedEntry) => number> = {
   "watched-desc": (a, b) => (b.watchedAt ?? "").localeCompare(a.watchedAt ?? ""),
@@ -47,12 +53,16 @@ function WatchedPage() {
   const scrollBehavior = useScrollBehavior();
   usePageTitle("Watched");
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
   const { watchedList, removeFromWatched, clearAllWatched, getRating, allRatings } = useAppContext();
   const { isLoading, hasLoaded, error: loadError, reload, removeMany } = useWatchedContext();
+  // The count only once ratings have loaded, as with the shelf below.
+  const ratingsLoaded = useContext(RatingsContext)?.hasLoaded ?? false;
   const { showSuccess, showError } = useToast();
   const [clearing, setClearing] = useState(false);
   const [saveListOpen, setSaveListOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState<"csv" | "tmdb" | null>(null);
+  // Asked only while the history is loaded and empty (teaching-empty-states).
+  const tmdbConnected = useTmdbConnected(hasLoaded && watchedList.length === 0);
   // Read directly: page tests render without the shelf's provider.
   const shelf = useContext(AbandonedContext);
   // The count only once the shelf has loaded: "(0)" while loading or after a
@@ -77,37 +87,10 @@ function WatchedPage() {
       getType: mediaTypeOf,
     });
 
-  // A hand-edited ?page=-2 or ?pageSize=1.5 falls back instead of slicing oddly.
-  const page = parseIntParam(searchParams.get("page"), { fallback: 1, min: 1 });
-  const pageSize = parseIntParam(searchParams.get("pageSize"), { fallback: 48, allowed: PAGE_SIZES });
-
-  const setPageState = (p: number, ps: number) => {
-    setSearchParams(prev => {
-      const next = new URLSearchParams(prev);
-      if (p === 1) next.delete("page"); else next.set("page", String(p));
-      if (ps === 48) next.delete("pageSize"); else next.set("pageSize", String(ps));
-      return next;
-    }, { replace: true });
-  };
-
-  // Unmarking (or filtering away) the last items on the last page would leave
-  // a blank grid; move back to the last page that still has items. Only once
-  // loaded, so a ?page=3 deep link isn't clamped against the initial empty list.
-  // A failed reload that kept the list still clamps (hasLoaded stays true).
-  const lastPage = Math.max(1, Math.ceil(filtered.length / pageSize));
-  useEffect(() => {
-    if (!isLoading && hasLoaded && page > lastPage) setPageState(lastPage, pageSize);
-  }, [isLoading, hasLoaded, page, lastPage, pageSize]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const buildFromUrl = () => {
-    const p = new URLSearchParams();
-    if (page > 1) p.set("page", String(page));
-    if (pageSize !== 48) p.set("pageSize", String(pageSize));
-    const qs = p.toString();
-    return qs ? `/watched?${qs}` : "/watched";
-  };
-
-  const paginated = useMemo(() => filtered.slice((page - 1) * pageSize, page * pageSize), [filtered, page, pageSize]);
+  // ?page/?pageSize (useLibraryPagination). A failed reload that kept the
+  // list still clamps (hasLoaded stays true).
+  const { page, pageSize, paginated, resetPage, changePage, fromUrl } =
+    useLibraryPagination(filtered, { ready: !isLoading && hasLoaded, basePath: "/watched" });
   // Select mode (library-bulk-actions): the selection is this page's cards,
   // cleared by any change of search, filters, sort or page.
   const select = useSelectMode(paginated, [search, sortKey, typeFilter, page, pageSize].join("|"));
@@ -130,6 +113,9 @@ function WatchedPage() {
     downloadCSV(rows, "watched.csv");
   };
 
+  // letterboxd-export: watched movies, plus movies rated but not watched.
+  const canExportLetterboxd = useMemo(() => hasLetterboxdRows(watchedList, allRatings), [watchedList, allRatings]);
+
   return (
     <motion.div
       variants={pageVariants}
@@ -145,9 +131,23 @@ function WatchedPage() {
         </Typography.Title>
         {watchedList.length > 0 && (
           <Space wrap>
-            <Button icon={<DownloadOutlined />} onClick={handleExport} size="small">
-              Export CSV
-            </Button>
+            <Dropdown
+              trigger={["click"]}
+              menu={{
+                items: [
+                  { key: "csv", label: "CSV (this app)" },
+                  { key: "letterboxd", label: "Letterboxd (movies)", disabled: !canExportLetterboxd },
+                ],
+                onClick: ({ key }) => {
+                  if (key === "csv") handleExport();
+                  else downloadLetterboxd(watchedList, allRatings);
+                },
+              }}
+            >
+              <Button icon={<DownloadOutlined />} size="small">
+                Export
+              </Button>
+            </Dropdown>
             {/* Every title the current filters and sort select, across all pages (list-tools). */}
             <Button
               icon={<UnorderedListOutlined />}
@@ -192,13 +192,17 @@ function WatchedPage() {
       )}
 
       {/* did-not-finish: the shelf of titles started and abandoned, kept apart from this history. */}
-      {shelf && (
-        <Typography.Paragraph style={{ marginBottom: 12 }}>
+      {/* ratings-page: every rating, watched or not. */}
+      <Space size={16} wrap style={{ marginBottom: 12 }}>
+        <Link to="/watched/ratings">
+          {ratingsLoaded ? `Ratings (${Object.keys(allRatings).length})` : "Ratings"}
+        </Link>
+        {shelf && (
           <Link to="/watched/didnt-finish">
             {abandonedCount === undefined ? "Didn't finish" : `Didn't finish (${abandonedCount})`}
           </Link>
-        </Typography.Paragraph>
-      )}
+        )}
+      </Space>
 
       <RateQueuePrompt minCount={1} variant="watched" />
 
@@ -206,13 +210,13 @@ function WatchedPage() {
         <FilterBar
           search={{
             value: search,
-            onChange: (v) => { setSearch(v); setPageState(1, pageSize); },
+            onChange: (v) => { setSearch(v); resetPage(); },
             id: "watched-search",
             placeholder: "Search title…",
           }}
           sort={{
             value: sortKey,
-            onChange: (v) => { setSortKey(v); setPageState(1, pageSize); },
+            onChange: (v) => { setSortKey(v); resetPage(); },
             maxWidth: 180,
             options: [
               { label: "Watched (newest)", value: "watched-desc" },
@@ -221,12 +225,12 @@ function WatchedPage() {
               { label: "My Rating ↓", value: "my-rating-desc" },
             ],
           }}
-          typeFilter={{ value: typeFilter, onChange: (v) => { setTypeFilter(v); setPageState(1, pageSize); } }}
+          typeFilter={{ value: typeFilter, onChange: (v) => { setTypeFilter(v); resetPage(); } }}
           extra={<InfoTooltip title="TMDB Rating is the public community score; My Rating is your personal rating." />}
           showClear={!isDefault}
           onClear={() => {
             resetFilters();
-            setPageState(1, pageSize);
+            resetPage();
           }}
         />
       )}
@@ -236,13 +240,17 @@ function WatchedPage() {
       ) : watchedList.length === 0 && loadError ? (
         <LoadError title="Couldn't load your watched history" onRetry={() => { reload().catch(() => {}); }} />
       ) : watchedList.length === 0 ? (
-        <Empty
-          image={<EyeOutlined style={{ fontSize: 48, color: WATCHED_GREEN }} />}
-          description="Nothing marked as watched yet. Browse movies and TV shows and click the eye icon."
-          style={{ padding: "60px 0" }}
-        >
-          <Button type="primary" onClick={() => navigate("/movies")}>Browse Movies</Button>
-        </Empty>
+        <StartEmpty
+          icon={<EyeOutlined style={{ fontSize: 48, color: WATCHED_GREEN }} />}
+          description="Nothing marked as watched yet. Mark titles as you browse, or bring your history with you."
+          actions={[
+            { key: "browse", label: "Browse movies", href: "/movies" },
+            { key: "csv", label: "Import from CSV", icon: <UploadOutlined />, onClick: () => setImportOpen("csv") },
+            ...(tmdbConnected
+              ? [{ key: "tmdb", label: "Import from TMDB", icon: <CloudDownloadOutlined />, onClick: () => setImportOpen("tmdb") }]
+              : []),
+          ]}
+        />
       ) : filtered.length === 0 ? (
         <Empty
           description={search.trim() ? `No results for "${search}"` : "No items match your filters."}
@@ -272,7 +280,7 @@ function WatchedPage() {
                   selected={select.active && select.isSelected(item)}
                   onSelect={(shift) => select.selection.toggle(titleKey(item.id, item.type), { shift })}
                   onOpen={() =>
-                    navigate(item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`, { state: { from: buildFromUrl() } })
+                    navigate(item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`, { state: { from: fromUrl } })
                   }
                   tags={
                     <>
@@ -321,7 +329,7 @@ function WatchedPage() {
                 showSizeChanger
                 pageSizeOptions={[...PAGE_SIZES]}
                 onChange={(p, ps) => {
-                  setPageState(ps !== pageSize ? 1 : p, ps);
+                  changePage(p, ps);
                   window.scrollTo({ top: 0, behavior: scrollBehavior });
                 }}
                 showTotal={(total) => `${total} titles`}
@@ -330,6 +338,9 @@ function WatchedPage() {
           )}
         </>
       )}
+      {/* teaching-empty-states: the empty page's imports, mounted only while open. */}
+      {importOpen === "csv" && <CSVUploadModal open onClose={() => setImportOpen(null)} />}
+      {importOpen === "tmdb" && <TmdbImportModal open onClose={() => setImportOpen(null)} />}
       {/* Mounted only while open: it reads the lists context. */}
       {saveListOpen && (
         <SaveAsListDialog

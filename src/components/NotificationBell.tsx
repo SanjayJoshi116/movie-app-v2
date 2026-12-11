@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { notificationPath, releaseSource } from "../utils/notificationItem";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Dropdown, Typography, Empty, Tooltip } from "antd";
 import type { DropdownProps } from "antd";
@@ -18,7 +19,7 @@ import { FONT_SIZE } from "../constants/typography";
 function itemLine(item: NewReleaseNotification): string {
   if (item.kind === "episode") return `S${item.season}E${item.episode} is out · ${formatDateDMY(item.releaseDate)}`;
   if (item.kind === "season") return `Season ${item.season} starts ${formatDateDMY(item.releaseDate)}`;
-  return `New from ${item.personName}${item.role ? ` · ${item.role}` : ""} · ${formatDateDMY(item.releaseDate)}`;
+  return `${releaseSource(item)}${item.role ? ` · ${item.role}` : ""} · ${formatDateDMY(item.releaseDate)}`;
 }
 
 const THUMB_STYLE = { width: 32, height: 48, aspectRatio: "2 / 3", borderRadius: 4, flexShrink: 0, objectFit: "cover" as const };
@@ -63,14 +64,9 @@ function NotificationBell({ buttonClassName, placement = "topLeft", autoAdjustOv
     }
   };
 
-  const itemPath = (item: (typeof items)[number]) =>
-    item.type === "movie" ? `/movie/${item.id}`
-      // Show news opens the show on that season (the Episode Guide reads ?season).
-      : item.kind !== "release" ? `/tv/${item.id}?season=${item.season}` : `/tv/${item.id}`;
-
   const openItem = (item: (typeof items)[number]) => {
     setOpenState(false);
-    navigate(itemPath(item));
+    navigate(notificationPath(item));
   };
 
   return (
@@ -107,7 +103,7 @@ function NotificationBell({ buttonClassName, placement = "topLeft", autoAdjustOv
               // A real link: Ctrl/middle-click opens the title in a new tab. The
               // mute button sits beside it, since a button can't nest in a link.
               <div key={itemKey(item)} style={{ display: "flex", alignItems: "center" }}>
-              <CardLink to={itemPath(item)} onNavigate={() => openItem(item)} style={{ flex: 1, minWidth: 0 }}>
+              <CardLink to={notificationPath(item)} onNavigate={() => openItem(item)} style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", gap: 10, padding: 8, borderRadius: 6, alignItems: "center" }}>
                   {item.posterPath ? (
                     <img src={`${POSTER_THUMB_URL}${item.posterPath}`} alt="" style={THUMB_STYLE} />

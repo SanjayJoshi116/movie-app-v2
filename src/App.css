@@ -824,6 +824,192 @@ body:not(.dark-theme) .accent-figure {
   color: #7d5f00;
 }
 
+/* Company page (company-keyword-pages): logos are mostly dark marks on
+   transparency, so they sit on a light plate in both themes. */
+.discover-logo {
+  max-height: 48px;
+  max-width: 160px;
+  object-fit: contain;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+/* Followed studios' logos on the Following page (follow-studios): the
+   company page's light plate, smaller. */
+.studio-logo-sm {
+  max-height: 24px;
+  max-width: 64px;
+  object-fit: contain;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+/* Collection page (collection-pages): a wide backdrop strip above the title. */
+.collection-backdrop {
+  width: 100%;
+  max-height: 280px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 12px;
+  display: block;
+}
+
+/* Home (personal-home): strips of poster tiles that scroll sideways in CSS,
+   snapping to a tile; the page never measures its width. */
+.home-strips {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.home-strip-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.home-strip-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  padding-bottom: 6px;
+}
+
+.home-strip-tile {
+  flex: 0 0 96px;
+  width: 96px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: inherit;
+}
+
+.home-strip-poster {
+  width: 96px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+  display: block;
+}
+
+.home-strip-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.home-strip-tile .home-strip-note {
+  font-size: 12px;
+}
+
+@media (max-width: 767px) {
+  .home-strip-tile,
+  .home-strip-poster {
+    width: 84px;
+  }
+
+  .home-strip-tile {
+    flex-basis: 84px;
+  }
+}
+
+/* Ratings page (ratings-page): one row per rating, the user's score as the
+   row's anchor figure. Border colors come from the theme token inline; the
+   phone layout moves the scores and date under the title. */
+.ratings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid;
+}
+
+.ratings-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto auto;
+  grid-template-areas: "score main meta actions";
+  align-items: center;
+  gap: 4px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid;
+}
+
+.ratings-score {
+  grid-area: score;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ratings-main {
+  grid-area: main;
+  min-width: 0;
+}
+
+.ratings-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ratings-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.ratings-main .ratings-review {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.ratings-meta {
+  grid-area: meta;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.ratings-actions {
+  grid-area: actions;
+  display: flex;
+}
+
+@media (max-width: 767px) {
+  .ratings-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "score main actions"
+      "score meta actions";
+  }
+
+  .ratings-score {
+    font-size: 22px;
+  }
+
+  .ratings-meta {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
 /* A lit marquee on the account pages only, not a glowing logo on every page. */
 body.dark-theme .auth-stage .wordmark.ant-typography {
   text-shadow: 0 0 24px rgba(245, 197, 24, 0.35);

@@ -12,13 +12,16 @@ from rest_framework.throttling import UserRateThrottle
 
 from . import library_limits
 from .bulk_import import bulk_import, timestamp_or_now
-from .models import MEDIA_TYPES, EpisodeProgress, FollowedPerson, MutedTitle, NotificationCheckpoint, WatchedEntry
+from .company_news import cached_companies, fetch_companies
+from .models import (
+    MEDIA_TYPES, EpisodeProgress, FollowedCompany, FollowedPerson, MutedTitle, NotificationCheckpoint, WatchedEntry,
+)
 from .pagination import DefaultPagination
 from .serializers import BulkMutedTitleSerializer, MutedTitleSerializer
 from .show_news import SHOW_NEWS_MAX_SHOWS, cached_shows, fetch_shows
 from .social_views import (
     _fetch_followed_people_credits, cached_recent_credits, credit_date, credit_ids, credit_item, credits_in_scope,
-    muted_keys, parse_day, person_name, watched_keys,
+    muted_keys, parse_day, person_name, watched_keys_for,
 )
 from .timezones import local_today, request_tz
 
@@ -27,8 +30,8 @@ MAX_ITEMS = 30
 # One poll fetches at most this many uncached people, so a huge cold follow
 # list is covered over ceil(n / 40) polls instead of in one request.
 NOTIFICATIONS_MAX_FETCH = 40
-# Wall-clock cap on one poll's TMDB fetches, person credits then show news
-# sharing one deadline. Must stay well under gunicorn's --timeout
+# Wall-clock cap on one poll's TMDB fetches, person credits, then show news,
+# then studio news (follow-studios), sharing one deadline. Must stay well under gunicorn's --timeout
 # (docker-entrypoint.sh); test_notifications pins the margin.
 NOTIFICATIONS_BUDGET_SECONDS = 15
 # Notifications remembered by mark-seen (a 30-day window holds far fewer).
@@ -37,6 +40,10 @@ MAX_SEEN_ITEMS = 500
 
 class NotificationsThrottle(UserRateThrottle):
     scope = "notifications"
+
+
+# Releases one followed studio adds to the bell at most (newest first).
+STUDIO_ITEMS_MAX = 3
 
 
 def _seen_keys(seen_items):
@@ -113,16 +120,59 @@ def _show_items(rows, facts, today):
     return items
 
 
-def _muted(user, results, show_rows):
-    """The user's muted keys among the poll's credits and tracked shows."""
-    return muted_keys(user, credit_ids(results) | {r.show_id for r in show_rows})
+def _hidden_keys(user, ids):
+    """Watched and muted keys among `ids`: two queries on those ids only."""
+    ids = set(ids)
+    return watched_keys_for(user, ids) | muted_keys(user, ids)
 
 
-def _all_items(results, today, hidden, show_rows, facts, limit=MAX_ITEMS):
-    """Release items and show news together, newest first, at most `limit`.
-    `hidden`: watched and muted keys; a muted show has no show news either."""
+def _studios(user):
+    return list(FollowedCompany.objects.filter(user=user).order_by("-followed_at", "-id"))
+
+
+def _studio_ids(news):
+    return {item["id"] for items in news.values() for item in items}
+
+
+def _studio_items(studios, news, today, hidden, taken, per_studio=STUDIO_ITEMS_MAX):
+    """[(item, key)] of followed studios' releases in the window (follow-studios),
+    one per title, each studio's newest `per_studio` (None: all), so one big
+    studio can't push everything else out of the bell: a title already in
+    `taken` (shown for a person, who adds a role) or hidden is left out. Keys
+    are a release's (id, media_type), so a title seen through a person is seen
+    for the studio too."""
+    cutoff = today - timedelta(days=NEW_RELEASE_WINDOW_DAYS)
+    items = []
+    for fc in studios:
+        mine, mine_keys = [], set()
+        for it in news.get(fc.company_id, []):
+            day = parse_day(it.get("release_date"))
+            if day is None or day > today or day < cutoff:
+                continue
+            key = (it["id"], it["media_type"])
+            if key in hidden or key in taken or key in mine_keys:
+                continue
+            mine_keys.add(key)
+            mine.append(({
+                "kind": "release", "id": it["id"], "type": it["media_type"], "title": it["title"],
+                "posterPath": it["poster_path"], "voteAverage": it["vote_average"], "role": "",
+                "releaseDate": day.isoformat(), "personName": "", "studioName": fc.name,
+            }, key))
+        mine.sort(key=lambda pair: pair[0]["releaseDate"], reverse=True)
+        for pair in mine if per_studio is None else mine[:per_studio]:
+            taken.add(pair[1])
+            items.append(pair)
+    return items
+
+
+def _all_items(results, today, hidden, show_rows, facts, studios, news, limit=MAX_ITEMS):
+    """Release items, show news and studio news together, newest first, at
+    most `limit`. `hidden`: watched and muted keys; a muted show has no show
+    news either."""
     show_rows = [r for r in show_rows if (r.show_id, "tv") not in hidden]
-    items = _window_items(results, today, hidden, limit=None) + _show_items(show_rows, facts, today)
+    releases = _window_items(results, today, hidden, limit=None)
+    taken = {key for _item, key in releases}
+    items = releases + _show_items(show_rows, facts, today) + _studio_items(studios, news, today, hidden, taken)
     items.sort(key=lambda pair: pair[0]["releaseDate"], reverse=True)
     return items if limit is None else items[:limit]
 
@@ -146,10 +196,14 @@ def new_release_notifications(request):
         summary_only=True, deadline=deadline,
     )
     show_rows = _tracked_shows(request.user)
-    hidden = watched_keys(request.user, results) | _muted(request.user, results, show_rows)
+    hidden = _hidden_keys(request.user, credit_ids(results) | {r.show_id for r in show_rows})
     # No TMDB fetches for muted shows' news.
     show_rows = [r for r in show_rows if (r.show_id, "tv") not in hidden]
     facts = fetch_shows([r.show_id for r in show_rows], deadline) if show_rows else {}
+    # Studios last, in what's left of the same deadline (follow-studios).
+    studios = _studios(request.user)
+    news = fetch_companies([fc.company_id for fc in studios], deadline) if studios else {}
+    hidden |= _hidden_keys(request.user, _studio_ids(news))
     # "Today" and the last-check day are the requesting device's, not the server's.
     today = local_today(request)
 
@@ -167,7 +221,7 @@ def new_release_notifications(request):
             return key not in seen
 
     items = [{**item, "isUnread": is_unread(item, key)}
-             for item, key in _all_items(results, today, hidden, show_rows, facts)]
+             for item, key in _all_items(results, today, hidden, show_rows, facts, studios, news)]
     unread_count = sum(1 for i in items if i["isUnread"])
 
     return Response({"items": items, "unreadCount": unread_count})
@@ -182,20 +236,27 @@ def mark_notifications_seen(request):
     # One not among them later, a title TMDB adds late included, is unread
     # whatever its date. Titles in the window hidden only because they're
     # watched are recorded too (after the shown ones), so unmarking one later
-    # doesn't bring it back as unread. Show news is recorded from saved show
+    # doesn't bring it back as unread, studio titles included. Show news is recorded from saved show
     # facts only, never TMDB.
     today = local_today(request)
     followed = list(FollowedPerson.objects.filter(user=request.user))
     summaries = cached_recent_credits([fp.person_id for fp in followed])
     results = [(fp, summaries.get(fp.person_id, [])) for fp in followed]
-    watched = watched_keys(request.user, results)
     show_rows = _tracked_shows(request.user)
     facts = cached_shows([r.show_id for r in show_rows]) if show_rows else {}
+    # Studio news from the cache only, like show facts.
+    studios = _studios(request.user)
+    news = cached_companies([fc.company_id for fc in studios]) if studios else {}
+    # One watched and one muted query over every source's ids.
+    ids = credit_ids(results) | {r.show_id for r in show_rows} | _studio_ids(news)
+    watched = watched_keys_for(request.user, ids)
     # Muted titles are never shown, so never recorded.
     shown = [key for _item, key in _all_items(
-        results, today, watched | _muted(request.user, results, show_rows), show_rows, facts,
+        results, today, watched | muted_keys(request.user, ids), show_rows, facts, studios, news,
     )]
-    hidden = [key for _item, key in _window_items(results, today, set(), limit=None) if key in watched]
+    window = _window_items(results, today, set(), limit=None)
+    window += _studio_items(studios, news, today, set(), set(), per_studio=None)
+    hidden = list(dict.fromkeys(key for _item, key in window if key in watched))
     recorded = shown + hidden
     recorded_set = set(recorded)
     with transaction.atomic():

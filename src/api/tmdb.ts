@@ -4,6 +4,8 @@ import type {
   TMDBMovieSummary,
   TMDBMovieDetailResponse,
   TMDBCollection,
+  TMDBCompany,
+  TMDBKeyword,
   TMDBTVSummary,
   TMDBTVDetailResponse,
   TMDBSeasonDetail,
@@ -100,6 +102,7 @@ function sharedGet<T>(url: string, config?: AxiosRequestConfig): Promise<AxiosRe
   const key = api.getUri({ url, params: config?.params });
   let pending = inflight.get(key);
   if (!pending) {
+    // eslint-disable-next-line no-restricted-syntax -- the one shared GET every fetcher goes through
     pending = api.get(url, config).finally(() => inflight.delete(key));
     inflight.set(key, pending);
   }
@@ -133,7 +136,7 @@ export const fetchMovieDetails = (
   sharedGet(`/movie/${id}`, {
     params: {
       append_to_response:
-        "credits,images,videos,recommendations,reviews,similar,watch/providers,release_dates",
+        "credits,images,videos,recommendations,reviews,similar,watch/providers,release_dates,keywords",
     },
   });
 
@@ -178,7 +181,7 @@ export const fetchTVDetails = (
     // Everything the TV detail page shows, in one request (TMDB allows 20 parts).
     params: {
       append_to_response:
-        "external_ids,similar,recommendations,videos,aggregate_credits,images,reviews,watch/providers",
+        "external_ids,similar,recommendations,videos,aggregate_credits,images,reviews,watch/providers,keywords",
     },
   });
 
@@ -187,6 +190,12 @@ export const fetchTVSeason = (
   seasonNumber: number,
 ): Promise<AxiosResponse<TMDBSeasonDetail>> =>
   sharedGet(`/tv/${tvId}/season/${seasonNumber}`);
+
+// ─── Companies and keywords (company-keyword-pages) ──────────────────────────
+
+export const fetchCompany = (id: number): Promise<AxiosResponse<TMDBCompany>> => sharedGet(`/company/${id}`);
+
+export const fetchKeyword = (id: number): Promise<AxiosResponse<TMDBKeyword>> => sharedGet(`/keyword/${id}`);
 
 // ─── People ───────────────────────────────────────────────────────────────────
 

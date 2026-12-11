@@ -10,6 +10,7 @@ import FilterBar from "../components/FilterBar";
 import { useLibraryFilters } from "../hooks/useLibraryFilters";
 import { SectionRow } from "./RecommendationsPage";
 import { MutedTitlesSection } from "../components/MutedTitlesSection";
+import { FollowedStudiosSection } from "../components/FollowedStudiosSection";
 import { pageVariants, RATING_GOLD } from "../constants/ui";
 import { LoadError } from "../components/LoadError";
 import { personLabel } from "../utils/personLabel";
@@ -145,6 +146,8 @@ function FollowingPage() {
           )}
         </>
       )}
+      {/* follow-studios: its own load state, shown with no people followed too. */}
+      <FollowedStudiosSection />
       {/* Shown with no follows too: mutes outlive the follows they came from. */}
       <MutedTitlesSection />
     </motion.div>

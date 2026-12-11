@@ -455,6 +455,18 @@ class TmdbProxyDetailTrimTests(APITestCase):
         # TMDB's own answer isn't mutated.
         self.assertEqual(len(body["credits"]["cast"]), 75)
 
+    def test_keywords_are_capped_in_both_shapes(self, mock_get):
+        # company-keyword-pages: movie keywords under "keywords", TV under "results".
+        words = [{"id": i, "name": f"k{i}"} for i in range(1, 31)]
+        _respond(mock_get, body={"id": 550, "title": "Fight Club", "keywords": {"id": 550, "keywords": words}})
+        movie = self.client.get("/api/tmdb/movie/550?append_to_response=keywords").json()
+        self.assertEqual([k["id"] for k in movie["keywords"]["keywords"]], list(range(1, 21)))
+        self.assertEqual(movie["keywords"]["id"], 550)
+
+        _respond(mock_get, body={"id": 1396, "name": "Breaking Bad", "keywords": {"results": words}})
+        tv = self.client.get("/api/tmdb/tv/1396?append_to_response=keywords").json()
+        self.assertEqual(len(tv["keywords"]["results"]), 20)
+
     def test_tv_detail_is_trimmed_and_cached_trimmed(self, mock_get):
         body = {
             "id": 1396,

@@ -80,6 +80,9 @@ _UNCACHEABLE_PATH = re.compile(r"^(?:account|authentication)(?:/|$)")
 # crew or images must raise these.
 DETAIL_CAST_LIMIT = 15
 DETAIL_BACKDROP_LIMIT = 10
+# Keywords shown on the detail pages (company-keyword-pages); movie answers
+# list them under "keywords", TV answers under "results".
+DETAIL_KEYWORD_LIMIT = 20
 _DETAIL_PATH = re.compile(r"^(?:movie|tv)/\d+$")
 
 
@@ -114,6 +117,7 @@ _DETAIL_TRIMS = {
     "images": {"backdrops": DETAIL_BACKDROP_LIMIT, "posters": 0, "logos": 0},
     "credits": {"cast": DETAIL_CAST_LIMIT},
     "aggregate_credits": {"cast": DETAIL_CAST_LIMIT, "crew": 0},
+    "keywords": {"keywords": DETAIL_KEYWORD_LIMIT, "results": DETAIL_KEYWORD_LIMIT},
 }
 
 

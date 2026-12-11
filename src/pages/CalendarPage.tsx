@@ -19,6 +19,7 @@ import { localISODate } from "../utils/formatDate";
 import { downloadBlob } from "../utils/export";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useScrollBehavior } from "../hooks/useScrollBehavior";
+import { matchesQuery } from "../utils/foldText";
 
 const SS_SEARCH = "calendar_search";
 // "From people you follow" (calendar-followed-people): per tab session, off by default.
@@ -171,10 +172,9 @@ function CalendarPage() {
   }, [popular, followedItems, mediaFilter]);
 
   const filteredGroups = useMemo<DateGroup[]>(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return groups;
+    if (!search.trim()) return groups;
     return groups
-      .map((g) => ({ ...g, items: g.items.filter((i) => i.title.toLowerCase().includes(q)) }))
+      .map((g) => ({ ...g, items: g.items.filter((i) => matchesQuery(i.title, search)) }))
       .filter((g) => g.items.length > 0);
   }, [groups, search]);
 

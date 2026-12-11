@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { LinkTags } from "./LinkTags";
+import { keywordLinks, studioLinks } from "../utils/detailLinks";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -38,9 +40,7 @@ import { goBack } from "../utils/goBack";
 import { pickRegion, regionName } from "../utils/region";
 import { useRegion } from "../hooks/useRegion";
 import { arrayOr, isRecord } from "../utils/appended";
-import { fetchCollection } from "../api/tmdb";
-import { collectionTitles, type ListToolTitle } from "../utils/listTools";
-import { SaveAsListDialog } from "./lists/SaveAsListDialog";
+import { LinkButton } from "./LinkButton";
 
 // USD amounts: grouped the US way whatever the browser locale (no "1.000.000 $").
 const USD_AMOUNT = new Intl.NumberFormat("en-US");
@@ -97,9 +97,6 @@ const MovieDetails = ({ movie }: Props) => {
   // for this visit (routes are keyed on the pathname).
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [nudgeDismissed, setNudgeDismissed] = useState(false);
-  // "Save collection as list" (list-tools): loaded on click, saved through the dialog.
-  const [collection, setCollection] = useState<{ name: string; titles: ListToolTitle[] } | null>(null);
-  const [loadingCollection, setLoadingCollection] = useState(false);
 
   const {
     id, title, overview, release_date, poster_path, backdrop_path, genres, runtime,
@@ -129,22 +126,8 @@ const MovieDetails = ({ movie }: Props) => {
     ? movie.belongs_to_collection
     : null;
 
-  const openCollection = async () => {
-    if (!collectionRef || loadingCollection) return;
-    setLoadingCollection(true);
-    try {
-      const { data } = await fetchCollection(collectionRef.id);
-      const titles = isRecord(data) ? collectionTitles(data.parts) : [];
-      // Nothing to save is a failed load: no list is created.
-      if (titles.length === 0) throw new Error("empty collection");
-      const name = isRecord(data) && typeof data.name === "string" && data.name.trim() ? data.name : collectionRef.name;
-      setCollection({ name: name || "Collection", titles });
-    } catch (err) {
-      showError(getApiError(err, "Couldn't load this collection. Please try again."));
-    } finally {
-      setLoadingCollection(false);
-    }
-  };
+  const studios = studioLinks(movie.production_companies);
+  const keywords = keywordLinks(movie.keywords);
 
   return (
     <div>
@@ -241,10 +224,11 @@ const MovieDetails = ({ movie }: Props) => {
                   mediaId={id} mediaType="movie" title={title} posterPath={poster_path}
                   voteAverage={vote_average ?? 0} watched={watched}
                 />
+                {/* collection-pages: the franchise, its progress and "Save collection as list". */}
                 {collectionRef && (
-                  <Button icon={<UnorderedListOutlined />} onClick={openCollection} loading={loadingCollection}>
-                    Save collection as list
-                  </Button>
+                  <LinkButton icon={<UnorderedListOutlined />} to={`/collection/${collectionRef.id}`}>
+                    {collectionRef.name?.trim() ? `Part of ${collectionRef.name.trim()}` : "Part of its collection"}
+                  </LinkButton>
                 )}
               </div>
 
@@ -280,6 +264,13 @@ const MovieDetails = ({ movie }: Props) => {
                 <Descriptions.Item label="Language">{original_language?.toUpperCase()}</Descriptions.Item>
                 <Descriptions.Item label={<>Certification<InfoTooltip title={`Content rating for ${regionName(region)} (the US rating, marked "(US)", when TMDB has none for it).`} /></>}>{renderCertifications(certifications, region)}</Descriptions.Item>
                 {directors && <Descriptions.Item label="Director">{directors}</Descriptions.Item>}
+                {/* company-keyword-pages: from the same detail answer; a missing list hides its row. */}
+                {studios.length > 0 && (
+                  <Descriptions.Item label="Studios" span={2}><LinkTags links={studios} to={(id) => `/company/${id}`} /></Descriptions.Item>
+                )}
+                {keywords.length > 0 && (
+                  <Descriptions.Item label="Keywords" span={2}><LinkTags links={keywords} to={(id) => `/keyword/${id}`} /></Descriptions.Item>
+                )}
                 {revenue ? <Descriptions.Item label="Revenue (USD)">${USD_AMOUNT.format(revenue)}</Descriptions.Item> : null}
               </Descriptions>
 
@@ -331,17 +322,6 @@ const MovieDetails = ({ movie }: Props) => {
         posterPath={poster_path}
         voteAverage={vote_average}
       />
-
-      {/* Mounted only while open: it reads the lists context. */}
-      {collection && (
-        <SaveAsListDialog
-          open
-          onClose={() => setCollection(null)}
-          heading="Save collection as list"
-          defaultName={collection.name}
-          titles={collection.titles}
-        />
-      )}
 
       <MarkWatchedModal
         open={showMarkWatchedModal}

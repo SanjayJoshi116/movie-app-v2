@@ -91,6 +91,17 @@ export async function mockAppApi(page: Page) {
   await page.route("**/api/notifications/muted/**", (route) => route.fulfill({ json: paginated([]) }));
   // Titles hidden from For You: read by Export All and For You's Hidden list.
   await page.route("**/api/recommendations/dismissed/**", (route) => route.fulfill({ json: paginated([]) }));
+  // Home (personal-home): Continue watching's progress page and the For You strip. Empty by default.
+  await page.route("**/api/episode-progress/**", (route) => route.fulfill({ json: paginated([]) }));
+  await page.route("**/api/recommendations/for-you/**", (route) =>
+    route.fulfill({ json: { status: "ready", sections: [], detailsPending: 0, tmdbBudgetSpent: false, seedCount: 0 } })
+  );
+  // Followed studios (follow-studios): the Following page's Studios section and company pages.
+  await page.route("**/api/followed-companies/**", (route) => route.fulfill({ json: paginated([]) }));
+  // Read by an empty Watched or Watchlist page to offer a TMDB import; not connected by default.
+  await page.route("**/api/tmdb-auth/status/**", (route) =>
+    route.fulfill({ json: { connected: false, needsReconnect: false } })
+  );
 }
 
 /** The stored-copy refresh a detail page sends when it opens a library title

@@ -49,7 +49,7 @@ class TestLoginPage:
             "Invalid username or password.", timeout=8_000
         )
 
-    def test_login_success_redirects_to_movies(self, page: Page):
+    def test_login_success_redirects_to_home(self, page: Page):
         page.route("**/api/auth/login/", lambda r: fulfill_json(r, {
             "access": MOCK_TOKENS["access"],
             "refresh": MOCK_TOKENS["refresh"],
@@ -64,7 +64,7 @@ class TestLoginPage:
         page.get_by_label("Username").fill("testuser")
         page.get_by_label("Password").fill("testpass")
         page.get_by_role("button", name="Sign In").click()
-        expect(page).to_have_url("/movies", timeout=10_000)
+        expect(page).to_have_url("/home", timeout=10_000)
 
     def test_login_empty_username_shows_validation(self, page: Page):
         page.goto("/login")
@@ -89,12 +89,12 @@ class TestLoginPage:
         page.get_by_role("button", name="Sign In").click()
         expect(page.locator(".ant-message-notice-content")).to_be_visible(timeout=8_000)
 
-    def test_login_already_authenticated_redirects_to_movies(self, page: Page):
+    def test_login_already_authenticated_redirects_to_home(self, page: Page):
         """Signed-in users skip /login (see test_a11y_routing for the no-flash check)."""
         seed_auth(page)
         mock_base_django_routes(page)
         page.goto("/login")
-        expect(page).to_have_url("/movies")
+        expect(page).to_have_url("/home")
 
 
 # ---------------------------------------------------------------------------

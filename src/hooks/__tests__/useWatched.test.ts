@@ -319,3 +319,31 @@ describe("quiet reload", () => {
     expect(result.current.error).not.toBeNull();
   });
 });
+
+// watch-date-picker: a past watch time is sent and placed by its date.
+describe("useWatched with a picked watch date", () => {
+  it("sends watchedAt and places the entry among older watches", async () => {
+    mockGet.mockResolvedValueOnce({ data: [
+      { id: 1, mediaId: 10, mediaType: "movie", title: "Newest", posterPath: null, voteAverage: 0, watchedAt: "2026-12-01T12:00:00Z", watchedTz: "" },
+      { id: 2, mediaId: 11, mediaType: "movie", title: "Oldest", posterPath: null, voteAverage: 0, watchedAt: "2024-01-01T12:00:00Z", watchedTz: "" },
+    ] });
+    mockPost.mockResolvedValueOnce({ data: { id: 3, watchedAt: "2025-06-15T06:30:00Z", watchedTz: "Asia/Kolkata" } });
+    const { result } = renderHook(() => useWatched(), { wrapper });
+    await waitFor(() => expect(result.current.watchedList).toHaveLength(2));
+
+    await act(async () => {
+      await result.current.add(makeEntry({ id: 12, title: "Picked", watchedAt: "2025-06-15T06:30:00.000Z" }));
+    });
+
+    expect(mockPost).toHaveBeenCalledWith("/watched/", expect.objectContaining({ watchedAt: "2025-06-15T06:30:00.000Z" }));
+    expect(result.current.watchedList.map((i) => i.id)).toEqual([10, 12, 11]);
+    expect(result.current.watchedList[1]!.watchedTz).toBe("Asia/Kolkata");
+  });
+
+  it("sends no watchedAt for a watch logged now", async () => {
+    const { result } = renderHook(() => useWatched(), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => { await result.current.add(makeEntry({ id: 20 })); });
+    expect(mockPost.mock.calls[0][1]).not.toHaveProperty("watchedAt");
+  });
+});

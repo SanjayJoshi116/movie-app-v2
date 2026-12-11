@@ -1,9 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useCallback } from "react";
 import userApi, { currentSessionGeneration, isCurrentSession } from "../api/userApi";
-import { fetchAllPages, LIBRARY_PAGE_SIZE } from "../utils/fetchAllPages";
-import { createInflight } from "../utils/inflight";
-import { guardedReload, type ReloadOptions } from "../utils/guardedReload";
+import { useLibraryCollection, type CollectionLoad } from "./useLibraryCollection";
 import type { WatchedEntry, WatchedEntryDTO, WatchedInput } from "../types";
 import { titleKey } from "../utils/titleKey";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
@@ -29,84 +26,32 @@ function toWatchedEntry(item: WatchedEntryDTO): WatchedEntry {
 }
 
 
+/** `entry` placed before the first entry that isn't newer: newest first, and a
+ *  new entry ahead of an equal time, like the server's (-watched_at, -id). */
+export function insertByWatchedAt(list: WatchedEntry[], entry: WatchedEntry): WatchedEntry[] {
+  const at = Date.parse(entry.watchedAt);
+  const index = Number.isNaN(at) ? 0 : list.findIndex((i) => !(Date.parse(i.watchedAt) > at));
+  if (index === -1) return [...list, entry];
+  return [...list.slice(0, index), entry, ...list.slice(index)];
+}
+
+const EMPTY: WatchedEntry[] = [];
+
+function toWatched(rows: WatchedEntryDTO[]): CollectionLoad<WatchedEntry[]> {
+  const ids: Record<string, number> = {};
+  const state = rows.map((item) => {
+    ids[titleKey(item.mediaId, item.mediaType)] = item.id;
+    return toWatchedEntry(item);
+  });
+  return { state, ids };
+}
+
 export function useWatched() {
-  const { isAuthenticated } = useAuth();
-  const [watchedList, setWatchedListState] = useState<WatchedEntry[]>([]);
-  // The session generation of the last finished load. Until it's this
-  // session's, the collection is loading, so the first render after sign-in
-  // never reads as loaded and empty.
-  const [loadedGen, setLoadedGen] = useState<number | null>(null);
-  const [reloading, setReloading] = useState(false);
-  const isLoading = isAuthenticated && (reloading || loadedGen !== currentSessionGeneration());
-  // The session generation of the last successful load. A failed reload after
-  // one keeps the list (and this), so a page can tell "never loaded" apart
-  // from "the last reload failed".
-  const [loadedOkGen, setLoadedOkGen] = useState<number | null>(null);
-  const hasLoaded = isAuthenticated && loadedOkGen === currentSessionGeneration();
-  const [error, setError] = useState<unknown>(null);
-  // Bumped as each write settles: a reload that started earlier is rerun.
-  const writeSeq = useRef(0);
-  // Numbers each reload: only the newest one's result and outcome are applied.
-  const reloadSeq = useRef(0);
-  const inflight = useRef(createInflight({ onSettle: () => { writeSeq.current += 1; } }));
-  const dbIdMap = useRef<Record<string, number>>({});
-  const watchedRef = useRef(watchedList);
-  // Writes can run queued behind one another (a clear, then an add) before
-  // React re-renders, so the ref changes together with the state, not on render.
-  const setWatchedList = useCallback((next: WatchedEntry[] | ((prev: WatchedEntry[]) => WatchedEntry[])) => {
-    watchedRef.current = typeof next === "function" ? next(watchedRef.current) : next;
-    setWatchedListState(watchedRef.current);
-  }, []);
-
-  const reload = useCallback(async ({ quiet = false }: ReloadOptions = {}) => {
-    if (!isAuthenticated) return;
-    // A response that lands after sign-out belongs to the previous account.
-    const gen = currentSessionGeneration();
-    if (!quiet) setReloading(true);
-    try {
-      await guardedReload(
-        writeSeq,
-        () => fetchAllPages<WatchedEntryDTO>(userApi, "/watched/", { pageSize: LIBRARY_PAGE_SIZE }),
-        (data) => {
-          if (!isCurrentSession(gen)) return;
-          const map: Record<string, number> = {};
-          const entries = data.map((item) => {
-            map[titleKey(item.mediaId, item.mediaType)] = item.id;
-            return toWatchedEntry(item);
-          });
-          dbIdMap.current = map;
-          setWatchedList(entries);
-          setError(null);
-          setLoadedOkGen(gen);
-        },
-        {
-          reloadSeq,
-          // Only the newest of overlapping reloads ends the loading state.
-          onSettled: () => {
-            if (isCurrentSession(gen)) { setReloading(false); setLoadedGen(gen); }
-          },
-        },
-      );
-    } catch (err) {
-      if (!isCurrentSession(gen)) return;
-      // A background reload keeps the list and stays silent (cross-tab-library-sync).
-      if (quiet) return;
-      // Keep whatever was already loaded; the page decides how to surface it.
-      setError(err);
-      throw err;
-    }
-  }, [isAuthenticated, setWatchedList]);
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setWatchedList([]);
-      dbIdMap.current = {};
-      setError(null);
-      setReloading(false);
-      return;
-    }
-    reload().catch(() => { /* recorded in `error` */ });
-  }, [isAuthenticated, reload, setWatchedList]);
+  // Load, session and ordering rules live in the shared core (library-collection-core).
+  const {
+    isAuthenticated, state: watchedList, stateRef: watchedRef, setState: setWatchedList,
+    dbIdMap, inflight, isLoading, hasLoaded, error, reload,
+  } = useLibraryCollection({ path: "/watched/", toState: toWatched, empty: EMPTY });
 
   const addRaw = useCallback(async (entry: WatchedInput) => {
     if (!isAuthenticated) return;
@@ -122,16 +67,18 @@ export function useWatched() {
       platform: entry.platform,
       originalLanguage: entry.originalLanguage,
       releaseYear: entry.releaseYear,
+      ...(entry.watchedAt ? { watchedAt: entry.watchedAt } : {}),
     });
     if (!isCurrentSession(gen)) return;
     dbIdMap.current[titleKey(entry.id, entry.type)] = data.id;
     setWatchedList((prev) => {
       if (prev.some((i) => i.id === entry.id && i.type === entry.type)) return prev;
-      // Newest first, matching the API order (-watched_at) — Home's Recently
-      // Watched strip takes the first 8.
-      return [{ ...entry, watchedAt: data.watchedAt, watchedTz: data.watchedTz ?? "" }, ...prev];
+      // Placed where the API order (-watched_at, -id) puts it: at the front
+      // for a watch logged now (Home's Recently Watched strip takes the first
+      // 8), among earlier watches for a past day (watch-date-picker).
+      return insertByWatchedAt(prev, { ...entry, watchedAt: data.watchedAt, watchedTz: data.watchedTz ?? "" });
     });
-  }, [isAuthenticated, setWatchedList]);
+  }, [isAuthenticated, setWatchedList, dbIdMap, watchedRef]);
 
   const removeRaw = useCallback(async (id: number, type: string) => {
     if (!isAuthenticated) return;
@@ -142,29 +89,29 @@ export function useWatched() {
     if (!isCurrentSession(gen)) return;
     delete dbIdMap.current[titleKey(id, type)];
     setWatchedList((prev) => prev.filter((i) => !(i.id === id && i.type === type)));
-  }, [isAuthenticated, setWatchedList]);
+  }, [isAuthenticated, setWatchedList, dbIdMap]);
 
   const isWatched = useCallback((id: number, type: string): boolean =>
     watchedRef.current.some((i) => i.id === id && i.type === type),
-  []);
+  [watchedRef]);
 
   // Every write for one title shares an in-flight slot: a double-click settles
   // with the first request, and a different action (unmark while the mark is
   // pending) runs after it with its own outcome.
   const add = useCallback((entry: WatchedInput) =>
     inflight.current.run(titleKey(entry.id, entry.type), () => addRaw(entry), "add"),
-  [addRaw]);
+  [addRaw, inflight]);
 
   const remove = useCallback((id: number, type: string) =>
     inflight.current.run(titleKey(id, type), () => removeRaw(id, type), "remove"),
-  [removeRaw]);
+  [removeRaw, inflight]);
 
   const toggle = useCallback((entry: WatchedInput) =>
     inflight.current.run(titleKey(entry.id, entry.type), () =>
       watchedRef.current.some((i) => i.id === entry.id && i.type === entry.type)
         ? removeRaw(entry.id, entry.type)
         : addRaw(entry), "toggle"),
-  [removeRaw, addRaw]);
+  [removeRaw, addRaw, inflight, watchedRef]);
 
   // Waits for this collection's pending item writes, and writes started
   // meanwhile wait for it, so the screen follows the order the user acted in.
@@ -175,7 +122,7 @@ export function useWatched() {
     if (!isCurrentSession(gen)) return;
     dbIdMap.current = {};
     setWatchedList([]);
-  }), [isAuthenticated, setWatchedList]);
+  }), [isAuthenticated, setWatchedList, dbIdMap, inflight]);
 
   // Several titles in one request per 500 (library-bulk-actions). Ordered like
   // a clear: waits for pending item writes, and writes started meanwhile wait.
@@ -183,7 +130,7 @@ export function useWatched() {
     inflight.current.runExclusive(() => removeManyTitles("watched", titles, (keys) => {
       keys.forEach((k) => { delete dbIdMap.current[k]; });
       setWatchedList((prev) => prev.filter((i) => !keys.has(titleKey(i.id, i.type))));
-    }), removeManyAction(titles)), [setWatchedList]);
+    }), removeManyAction(titles)), [setWatchedList, dbIdMap, inflight]);
 
   // Refreshed title/poster/score after a detail page's snapshot update
   // succeeded (library-snapshots). The caller checks the session; no inflight

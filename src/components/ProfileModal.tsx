@@ -20,6 +20,7 @@ import { useWatchedContext } from "../context/WatchedContext";
 import { useRatingsContext } from "../context/RatingsContext";
 import { useListsContext } from "../context/useListsContext";
 import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
+import { FollowedCompaniesContext } from "../context/FollowedCompaniesContext";
 import { AbandonedContext } from "../context/AbandonedContext";
 import CSVUploadModal from "./CSVUploadModal";
 import CSVImportAllModal from "./lists/CSVImportAllModal";
@@ -35,7 +36,7 @@ import { MutedTitlesContext } from "../context/MutedTitlesContext";
 import { downloadAllAsZip } from "../utils/export";
 import {
   getTMDBAuthStatus, type TMDBAuthStatus, getTMDBRequestToken, disconnectTMDB, uploadAvatar, removeAvatar,
-  getFollowedPeople, getAllEpisodeProgress, getMutedTitles, getDismissedRecommendations, clearLibrary, deleteAccount, currentSessionGeneration, isCurrentSession,
+  getFollowedPeople, getFollowedCompanies, getAllEpisodeProgress, getMutedTitles, getDismissedRecommendations, clearLibrary, deleteAccount, currentSessionGeneration, isCurrentSession,
   sendVerificationEmail,
   type ClearLibraryResult,
 } from "../api/userApi";
@@ -63,7 +64,7 @@ const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 /** Backup parts read at export time, named in the "couldn't load" message. */
 const SOCIAL_PARTS = {
   followed: "followed people", progress: "episode progress", muted: "titles hidden from notifications",
-  dismissed: "titles hidden from For You",
+  dismissed: "titles hidden from For You", studios: "followed studios",
 };
 
 /** "Removed 120 watched, 3 lists (14 items)…" from a clear's counts. */
@@ -74,6 +75,7 @@ function clearSummary(r: ClearLibraryResult): string {
     r.ratings && `${r.ratings} ${r.ratings === 1 ? "rating" : "ratings"}`,
     r.lists && `${r.lists} ${r.lists === 1 ? "list" : "lists"} (${r.listItems} ${r.listItems === 1 ? "item" : "items"})`,
     r.followed && `${r.followed} followed ${r.followed === 1 ? "person" : "people"}`,
+    r.followedStudios && `${r.followedStudios} followed ${r.followedStudios === 1 ? "studio" : "studios"}`,
     r.episodeProgress && `episode progress for ${r.episodeProgress} ${r.episodeProgress === 1 ? "show" : "shows"}`,
     r.didntFinish && `${r.didntFinish} from Didn't finish`,
     r.muted && `${r.muted} hidden from notifications`,
@@ -97,6 +99,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   // Straight from the context, like the import dialog: useFollowedPeople()
   // would start the provider's lazy fetch on every Profile open.
   const reloadFollowed = useContext(FollowedPeopleContext)?.reload;
+  const reloadFollowedStudios = useContext(FollowedCompaniesContext)?.reload;
   // Read without starting the lazy list fetch; reload refetches only if it was shown.
   const reloadMuted = useContext(MutedTitlesContext)?.reload;
   // Read directly: this dialog's tests render without the shelf's provider.
@@ -158,19 +161,21 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
       // Follows and episode progress have no always-loaded context (the
       // followed-people provider is lazy on purpose): read them now, and
       // refuse to write a backup without them, like the parts above.
-      const [followed, progress, muted, dismissed] = await Promise.allSettled([
+      const [followed, progress, muted, dismissed, studios] = await Promise.allSettled([
         getFollowedPeople(), getAllEpisodeProgress(), getMutedTitles(), getDismissedRecommendations(),
+        getFollowedCompanies(),
       ]);
       const socialFailed = [
         ...(followed.status === "rejected" ? [SOCIAL_PARTS.followed] : []),
         ...(progress.status === "rejected" ? [SOCIAL_PARTS.progress] : []),
         ...(muted.status === "rejected" ? [SOCIAL_PARTS.muted] : []),
         ...(dismissed.status === "rejected" ? [SOCIAL_PARTS.dismissed] : []),
+        ...(studios.status === "rejected" ? [SOCIAL_PARTS.studios] : []),
       ];
       // Spelled out per part (not socialFailed.length) so TS narrows each to fulfilled.
       if (
         followed.status === "rejected" || progress.status === "rejected" || muted.status === "rejected"
-        || dismissed.status === "rejected"
+        || dismissed.status === "rejected" || studios.status === "rejected"
       ) {
         setExportBlocked(socialFailed);
         return;
@@ -191,6 +196,9 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
           })),
           dismissed: dismissed.value.map((d) => ({
             mediaId: d.mediaId, mediaType: d.mediaType, title: d.title, dismissedAt: d.dismissedAt,
+          })),
+          followedStudios: studios.value.map((c) => ({
+            companyId: c.companyId, name: c.name, logoPath: c.logoPath, followedAt: c.followedAt,
           })),
         },
       );
@@ -272,6 +280,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         pending?.catch(() => { /* recorded in that context's `error` */ }),
       );
       reloadMuted?.();
+      reloadFollowedStudios?.();
       notifyDismissedChanged("cleared");
       notifyEpisodeProgressChanged();
     } catch (err) {
@@ -637,8 +646,8 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
 
       {sectionHeader(<ClearOutlined />, "Clear my library")}
       <Typography.Text type="secondary" style={dangerText}>
-        Removes your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people, episode
-        progress and titles hidden from notifications or For You. Your account,
+        Removes your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people and
+        studios, episode progress and titles hidden from notifications or For You. Your account,
         profile, photo and TMDB connection stay.
       </Typography.Text>
       <Input.Password
@@ -655,8 +664,8 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         title="Clear your whole library?"
         description={
           <div style={{ maxWidth: 280 }}>
-            Your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people, episode progress and
-            titles hidden from notifications or For You are removed; your
+            Your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people and studios, episode
+            progress and titles hidden from notifications or For You are removed; your
             account stays. This cannot be undone. Ratings already sent to TMDB stay on TMDB.
           </div>
         }

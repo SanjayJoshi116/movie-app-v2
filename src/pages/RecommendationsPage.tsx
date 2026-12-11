@@ -40,6 +40,7 @@ import { useDismissedRecommendations } from "../hooks/useDismissedRecommendation
 import { HiddenRecommendations } from "../components/HiddenRecommendations";
 import { mediaLabel } from "../utils/mediaLabel";
 import { titleKey } from "../utils/titleKey";
+import { matchesQuery } from "../utils/foldText";
 
 const SS_SEARCH = "foryou_search";
 const SS_TYPE_FILTER = "foryou_type_filter";
@@ -324,9 +325,8 @@ function RecommendationsPage() {
   useEffect(() => { sessionStorage.setItem(SS_TYPE_FILTER, typeFilter); }, [typeFilter]);
 
   const filterItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return (items: PersonalizedRecItem[]) =>
-      items.filter((i) => (typeFilter === "all" || i.type === typeFilter) && (!q || i.title.toLowerCase().includes(q)));
+      items.filter((i) => (typeFilter === "all" || i.type === typeFilter) && matchesQuery(i.title, search));
   }, [search, typeFilter]);
 
   const [cache] = useState<RecCache | null>(readRecCache);

@@ -78,19 +78,19 @@ The Watched and Watchlist pages SHALL offer "Save as list", which creates a list
 - **THEN** the first 2,000 are saved and the summary says 500 didn't fit the 2,000-title limit
 
 ### Requirement: A movie's collection can be saved as a list
-A movie detail page SHALL offer "Save collection as list" when the movie belongs to a TMDB collection. It SHALL create a list named after the collection holding the collection's movies in release order (undated movies last). A failure to load the collection SHALL be reported and SHALL create no list.
+A collection page SHALL offer "Save collection as list". It SHALL create a list named after the collection holding the collection's movies in release order (undated movies last). A failure to load the collection SHALL be reported and SHALL create no list. A movie detail page SHALL NOT offer the action itself; it SHALL link to the collection page instead when the movie belongs to a TMDB collection.
 
 #### Scenario: Save a series
-- **WHEN** the user saves the collection of a movie that belongs to a five-film series
+- **WHEN** the user saves a five-film collection from its collection page
 - **THEN** a new list named after the collection holds the five films, oldest first
 
 #### Scenario: Movie without a collection
 - **WHEN** the movie belongs to no collection
-- **THEN** the action is not shown
+- **THEN** its detail page shows no collection link
 
 #### Scenario: Collection unavailable
 - **WHEN** loading the collection fails
-- **THEN** an error is shown and no list is created
+- **THEN** the collection page shows an error and no list can be created from it
 
 ### Requirement: List tools report what they did
 Every list tool SHALL report, after it finishes, how many titles were added, how many were already in the list, and how many didn't fit a limit. When adding titles fails after the list was created, the message SHALL name the created list and say that some titles were not added; the list SHALL be kept. A list tool's dialog SHALL hold (no close) while it runs, and the run SHALL end without writing to another account if the user signs out meanwhile.

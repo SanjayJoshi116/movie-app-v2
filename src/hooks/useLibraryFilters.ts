@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import type { MediaType } from "../types";
 import { pickKey } from "../utils/queryParams";
+import { matchesQuery } from "../utils/foldText";
 
 const TYPE_FILTERS = ["all", "movie", "tv"] as const;
 export type LibraryTypeFilter = (typeof TYPE_FILTERS)[number];
@@ -14,6 +15,10 @@ interface Options<T> {
   extraFilter?: (item: T) => boolean;
   /** Defaults to reading `.title` — override for items whose display/search field is named differently (e.g. List.name). */
   getTitle?: (item: T) => string;
+  /** What the search matches against; defaults to the title. Several fields
+   *  match separately, so each keeps its own fold cache entry (the Ratings
+   *  page: title and review). Must be stable. */
+  getSearchText?: (item: T) => string | readonly string[];
   /**
    * Omit entirely for items with no movie/tv distinction (e.g. List, Person) — the type filter then becomes a no-op.
    * A page that renders the type select must pass it (`mediaTypeOf` for items with a `.type`), or the select
@@ -32,7 +37,7 @@ export const mediaTypeOf = (item: { type: MediaType }): MediaType => item.type;
  * persisted filters reset on upgrade.
  */
 export function useLibraryFilters<T>({
-  keyPrefix, items, sortFns, defaultSort, extraFilter, getTitle, getType,
+  keyPrefix, items, sortFns, defaultSort, extraFilter, getTitle, getSearchText, getType,
 }: Options<T>) {
   const ssSearch = `${keyPrefix}_search`;
   const ssSort = `${keyPrefix}_sort`;
@@ -52,6 +57,7 @@ export function useLibraryFilters<T>({
 
   const filtered = useMemo(() => {
     const resolveTitle = getTitle ?? ((i: T) => (i as unknown as { title: string }).title);
+    const searchText = getSearchText ?? resolveTitle;
     let result = [...items];
     if (getType && typeFilter !== "all") {
       result = result.filter((i) => getType(i) === typeFilter);
@@ -60,14 +66,17 @@ export function useLibraryFilters<T>({
       result = result.filter(extraFilter);
     }
     if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      result = result.filter((i) => resolveTitle(i).toLowerCase().includes(q));
+      // Accents and case ignored (accent-insensitive-search).
+      result = result.filter((i) => {
+        const text = searchText(i);
+        return typeof text === "string" ? matchesQuery(text, search) : text.some((t) => matchesQuery(t, search));
+      });
     }
     const sortFn = sortFns[sortKey] ?? sortFns[defaultSort];
     result.sort(sortFn);
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, search, sortKey, typeFilter, extraFilter, getTitle, getType, sortFns, defaultSort]);
+  }, [items, search, sortKey, typeFilter, extraFilter, getTitle, getSearchText, getType, sortFns, defaultSort]);
 
   const isDefault = search.trim() === "" && sortKey === defaultSort && typeFilter === "all";
 

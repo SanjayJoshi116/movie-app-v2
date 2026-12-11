@@ -61,7 +61,9 @@ test.describe("Login page", () => {
 
   test("the browser tab is titled CINE DB, like the manifest", async ({ page }) => {
     await page.goto("/login");
-    await expect(page).toHaveTitle("CINE DB");
+    // The page adds its own name in front ("Sign In · CINE DB", usePageTitle);
+    // the app name, as in the manifest, ends it.
+    await expect(page).toHaveTitle(/(^| · )CINE DB$/);
   });
 
   test("manifest and meta description name CINE DB, with no CRA leftovers (app-identity)", async ({ page, request }) => {
@@ -146,7 +148,7 @@ test.describe("Login page", () => {
     await page.getByLabel("Password").fill("testpass");
     await page.getByRole("button", { name: "Sign In" }).click();
 
-    await expect(page).toHaveURL("/movies");
+    await expect(page).toHaveURL("/home");
   });
 
   test("shows the rate-limit message on 429", async ({ page }) => {

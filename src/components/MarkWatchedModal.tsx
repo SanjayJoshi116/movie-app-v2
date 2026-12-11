@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Form, InputNumber, Select, Input, Spin } from "antd";
+import { Modal, Form, InputNumber, Select, Input, Spin, Segmented, DatePicker } from "antd";
 import { fetchMovieDetails, fetchTVDetails } from "../api/tmdb";
 import type {
   MediaType, TMDBMovieDetailResponse, TMDBProvider, TMDBProviderRegion, TMDBTVDetailResponse, TMDBWatchProviderResponse,
 } from "../types";
 import { arrayOr, objectOr } from "../utils/appended";
 import { prefillRuntime } from "../utils/watchRuntime";
+import { isUnpickableDay, watchedAtFor, WHEN_OPTIONS, type WatchedWhen } from "../utils/watchDate";
 import { pickRegion } from "../utils/region";
 import { useRegion } from "../hooks/useRegion";
 
@@ -22,6 +23,8 @@ interface Props {
 }
 
 export interface WatchDetails {
+  /** A past watch time (noon local of the picked day); absent = now. */
+  watchedAt?: string;
   runtimeMinutes?: number;
   platform?: string;
   originalLanguage?: string;
@@ -37,6 +40,7 @@ export function MarkWatchedModal({ open, mediaId, mediaType, onCancel, onConfirm
   const [form] = Form.useForm();
   const userRegion = useRegion();
   const [platform, setPlatform] = useState<string | undefined>(undefined);
+  const watchedWhen = Form.useWatch<WatchedWhen | undefined>("watchedWhen", form);
   const [loading, setLoading] = useState(false);
   // A save in flight: the dialog can't close and a second confirm is ignored.
   const [saving, setSaving] = useState(false);
@@ -96,9 +100,11 @@ export function MarkWatchedModal({ open, mediaId, mediaType, onCancel, onConfirm
     const values = await form.validateFields().catch(() => null);
     if (!values) return;
     const resolvedPlatform = values.platform === OTHER_VALUE ? values.otherPlatform?.trim() : values.platform;
+    const watchedAt = watchedAtFor(values.watchedWhen ?? "today", values.watchedDay);
     setSaving(true);
     try {
       await onConfirm({
+        ...(watchedAt ? { watchedAt } : {}),
         runtimeMinutes: values.runtimeMinutes ?? undefined,
         platform: resolvedPlatform || undefined,
         ...metaRef.current,
@@ -127,7 +133,26 @@ export function MarkWatchedModal({ open, mediaId, mediaType, onCancel, onConfirm
       destroyOnHidden
     >
       <Spin spinning={loading}>
-        <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
+        <Form form={form} layout="vertical" style={{ marginTop: 16 }} initialValues={{ watchedWhen: "today" }}>
+          <Form.Item name="watchedWhen" label="Date watched">
+            <Segmented<WatchedWhen> options={WHEN_OPTIONS} block />
+          </Form.Item>
+          {watchedWhen === "pick" && (
+            <Form.Item
+              name="watchedDay"
+              label="Day"
+              htmlFor="mark-watched-day"
+              rules={[{ required: true, message: "Pick the day you watched it." }]}
+            >
+              <DatePicker
+                id="mark-watched-day"
+                format="DD-MM-YYYY"
+                disabledDate={isUnpickableDay}
+                style={{ width: "100%" }}
+                placeholder="dd-mm-yyyy"
+              />
+            </Form.Item>
+          )}
           <Form.Item name="runtimeMinutes" label="Runtime (minutes)">
             {/* Editable: a whole-series prefill is an estimate, and TMDB often has none. */}
             <InputNumber min={0} max={2147483647} precision={0} style={{ width: "100%" }} placeholder={loading ? "Fetching…" : "Minutes (optional)"} />

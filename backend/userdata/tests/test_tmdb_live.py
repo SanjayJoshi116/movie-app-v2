@@ -44,8 +44,8 @@ DISCOVER_TS = REPO / "src" / "constants" / "discover.ts"
 # ── What the frontend sends (each value cites its source) ────────────────────
 
 # src/api/tmdb.ts fetchMovieDetails / fetchTVDetails (checked by the drift tests)
-MOVIE_APPEND = "credits,images,videos,recommendations,reviews,similar,watch/providers,release_dates"
-TV_APPEND = "external_ids,similar,recommendations,videos,aggregate_credits,images,reviews,watch/providers"
+MOVIE_APPEND = "credits,images,videos,recommendations,reviews,similar,watch/providers,release_dates,keywords"
+TV_APPEND = "external_ids,similar,recommendations,videos,aggregate_credits,images,reviews,watch/providers,keywords"
 # src/pages/AnimePage.tsx ANIME_KEYWORD (checked by the drift tests)
 ANIME_KEYWORD = 210024
 # src/constants/discover.ts sort floors, used by filtersToTMDBParams (checked by the drift tests)
@@ -63,6 +63,9 @@ CALENDAR_MAX_PAGES = 3
 MOVIE_ID = 550  # Fight Club
 TV_ID = 1396  # Breaking Bad: has season 0 (specials)
 COLLECTION_MOVIE_ID = 155  # The Dark Knight: in a collection
+# company-keyword-pages: a studio and a keyword with titles of both kinds.
+COMPANY_ID = 41077  # A24
+KEYWORD_ID = 4379  # time loop
 ACTOR_ID = 287  # Brad Pitt: acting credits
 DIRECTOR_ID = 525  # Christopher Nolan: crew-heavy (backlog 36 adds a crew check)
 CREATOR_ID = 66633  # Vince Gilligan: created TV_ID (follow-role-scopes)
@@ -436,8 +439,9 @@ class TestLiveFrontendShapes:
                              {"certification": (str, REQ), "type": (int, REQ)})
 
     def test_movie_collection(self):
-        # list-tools: "Save collection as list" reads belongs_to_collection from
-        # the (trimmed) detail answer, then /collection/{id}'s parts.
+        # list-tools / collection-pages: the movie page links to the collection
+        # from belongs_to_collection (the trimmed detail answer); the collection
+        # page reads /collection/{id}'s parts and their release dates.
         path = f"movie/{COLLECTION_MOVIE_ID}"
         data = proxy_get("Collection", path, {"append_to_response": MOVIE_APPEND})
         ref = data.get("belongs_to_collection")
@@ -446,10 +450,34 @@ class TestLiveFrontendShapes:
         })
         cpath = f"collection/{ref['id']}"
         collection = proxy_get("Collection", cpath)
-        assert_shape("Collection", cpath, collection, {"id": (int, REQ), "name": (str, REQ), "parts": (list, REQ)})
+        # collection-pages: the page also reads the overview and backdrop.
+        assert_shape("Collection", cpath, collection, {
+            "id": (int, REQ), "name": (str, REQ), "parts": (list, REQ),
+            "overview": (str, OPT), "backdrop_path": (str, NULLABLE),
+        })
         assert_items("Collection", f"{cpath} parts", collection["parts"], {
             "id": (int, REQ), "title": (str, REQ), "poster_path": (str, NULLABLE),
             "vote_average": (NUMBER, REQ), "release_date": (str, OPT),
+        })
+
+    def test_company_and_keyword(self):
+        # company-keyword-pages: the page header, and the detail answers' keywords part.
+        assert_shape("Company page", f"company/{COMPANY_ID}", proxy_get("Company page", f"company/{COMPANY_ID}"), {
+            "id": (int, REQ), "name": (str, REQ), "logo_path": (str, NULLABLE),
+        })
+        assert_shape("Keyword page", f"keyword/{KEYWORD_ID}", proxy_get("Keyword page", f"keyword/{KEYWORD_ID}"), {
+            "id": (int, REQ), "name": (str, REQ),
+        })
+        movie = proxy_get("Keywords", f"movie/{MOVIE_ID}", {"append_to_response": MOVIE_APPEND})
+        assert_shape("Keywords", f"movie/{MOVIE_ID} keywords", movie.get("keywords"), {"keywords": (list, REQ)})
+        named = {"id": (int, REQ), "name": (str, REQ)}
+        assert_items("Keywords", f"movie/{MOVIE_ID} keywords", movie["keywords"]["keywords"], named)
+        assert len(movie["keywords"]["keywords"]) <= 20, "the proxy caps keywords at 20"
+        tv = proxy_get("Keywords", f"tv/{TV_ID}", {"append_to_response": TV_APPEND})
+        assert_shape("Keywords", f"tv/{TV_ID} keywords", tv.get("keywords"), {"results": (list, REQ)})
+        assert_items("Keywords", f"tv/{TV_ID} keywords", tv["keywords"]["results"], named)
+        assert_items("Studios", f"movie/{MOVIE_ID} production_companies", movie["production_companies"], {
+            "id": (int, REQ), "name": (str, REQ), "logo_path": (str, NULLABLE),
         })
 
     def test_tv_detail(self):
@@ -530,6 +558,21 @@ class TestLiveFrontendShapes:
 @pytest.mark.usefixtures("quiet_upstream_logs")
 class TestLiveBackendShapes:
     pytestmark = live
+
+    def test_studio_news_discover(self):
+        # follow-studios: the bell's two discover calls per studio, in the date window.
+        from userdata.company_news import _fetch_company
+        items = backend_call("Studio news", _fetch_company, COMPANY_ID)
+        assert isinstance(items, list), "Studio news: not a list"
+        for item in items:
+            assert set(item) == {"id", "media_type", "title", "poster_path", "vote_average", "release_date"}, item
+            assert item["media_type"] in ("movie", "tv") and isinstance(item["id"], int), item
+        # A wider window shows the query itself returns the studio's titles.
+        data = backend_call("Studio news", tmdb_client._get, "/discover/movie", {
+            "with_companies": COMPANY_ID, "sort_by": "popularity.desc", "page": 1,
+            "primary_release_date.gte": "2015-01-01",
+        })
+        assert tmdb_client.result_list(data, "results"), "Studio news discover/movie: no results"
 
     def test_recommendation_title_details(self):
         # recommendations._fetch_media_details and metadata_backfill.fetch_entry_metadata
@@ -666,6 +709,15 @@ class TestLiveQuerySanity:
             if page >= data["total_pages"]:
                 break
         assert len(days) >= 3, f"Calendar discover/movie: releases on only {sorted(days)} of {start}..{end}"
+
+    def test_company_and_keyword_discover_return_titles(self):
+        # company-keyword-pages: each page's grid is discover with one param.
+        for media_type in ("movie", "tv"):
+            for param, value in (("with_companies", COMPANY_ID), ("with_keywords", KEYWORD_ID)):
+                path = f"discover/{media_type}"
+                params = {**_sort_params(media_type, "popularity.desc"), param: value, "page": 1}
+                data = proxy_get("Discover page", path, params)
+                assert data["results"], f"Discover page {path} {param}={value}: no results"
 
     def test_rating_sort_respects_its_floor(self):
         floor = SORT_FLOORS["RATING_SORT_MIN_VOTES"]

@@ -17,6 +17,7 @@ LIMITS = {
     "lists": (200, "You can have at most {:,} lists."),
     "list_items": (2_000, "A list is limited to {:,} titles."),
     "followed": (1_000, "You can follow at most {:,} people."),
+    "followed_companies": (200, "You can follow at most {:,} studios."),
     "episode_progress": (20_000, "Episode progress is limited to {:,} shows."),
     "watchlist_pins": (50, "You can pin at most {:,} titles."),
     "abandoned": (20_000, "Your Didn't finish shelf is limited to {:,} titles."),

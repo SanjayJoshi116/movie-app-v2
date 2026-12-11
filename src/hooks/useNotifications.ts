@@ -8,6 +8,7 @@ import {
 import type { NewReleaseNotification } from "../api/userApi";
 import { useAuth } from "../context/AuthContext";
 import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
+import { FollowedCompaniesContext } from "../context/FollowedCompaniesContext";
 import { isPageVisible } from "../utils/pageVisibility";
 
 const POLL_INTERVAL_MS = 3 * 60 * 1000;
@@ -112,7 +113,9 @@ function useNotificationsState() {
   // not at the next 3-minute tick. Debounced, so a burst of follows is one
   // request and stays under the notifications rate limit. Read straight from
   // the context, because useFollowedPeople() would start that provider's lazy fetch.
-  const followChanges = useContext(FollowedPeopleContext)?.changes ?? 0;
+  // Studio follows (follow-studios) count too: both counters only grow, so their sum does.
+  const followChanges = (useContext(FollowedPeopleContext)?.changes ?? 0)
+    + (useContext(FollowedCompaniesContext)?.changes ?? 0);
   const seenFollowChanges = useRef(followChanges);
   useEffect(() => {
     if (followChanges === seenFollowChanges.current) return;

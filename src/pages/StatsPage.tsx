@@ -14,6 +14,8 @@ import {
   EditOutlined,
   UnorderedListOutlined,
   BookOutlined,
+  BarChartOutlined,
+  UploadOutlined,
 } from "@ant-design/icons";
 import { InfoTooltip } from "../components/InfoTooltip";
 import { HotTakes } from "../components/HotTakes";
@@ -36,6 +38,8 @@ import { fetchStats, type StatsData } from "../api/userApi";
 import { POSTER_URL, pageVariants, RATING_GOLD, WATCHED_GREEN, ON_GOLD_TEXT } from "../constants/ui";
 import { PosterPlaceholder } from "../components/PosterPlaceholder";
 import { LoadError } from "../components/LoadError";
+import { StartEmpty } from "../components/StartEmpty";
+import CSVUploadModal from "../components/CSVUploadModal";
 import { TmdbBudgetNote, statsBudgetText } from "../components/TmdbBudgetNote";
 import { formatDateDMY } from "../utils/formatDate";
 import { pickKey } from "../utils/queryParams";
@@ -361,6 +365,9 @@ function StatsPage() {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  // teaching-empty-states: the empty page's watched-history import.
+  const [importOpen, setImportOpen] = useState(false);
+  const { token } = theme.useToken();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeStatsTab = pickKey(searchParams.get("tab"), ["top-rated", "recent"], "top-rated");
 
@@ -396,7 +403,19 @@ function StatsPage() {
     return (
       <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit" transition={{ duration: 0.2 }}>
         <Title level={2} style={{ marginBottom: 24 }}>Your Stats</Title>
-        <Empty description="Start watching movies and TV shows to see your stats here." />
+        <StartEmpty
+          icon={<BarChartOutlined style={{ fontSize: 48, color: token.colorTextTertiary }} />}
+          description="Your stats fill in as you mark titles watched. Rate a few to start, or bring your history with you."
+          actions={[
+            { key: "rate", label: "Rate a few titles", icon: <StarOutlined />, href: "/welcome" },
+            { key: "csv", label: "Import watched history", icon: <UploadOutlined />, onClick: () => setImportOpen(true) },
+            { key: "browse", label: "Browse movies", href: "/movies" },
+          ]}
+        />
+        {/* Mounted only while open; closing it reloads the stats for what came in. */}
+        {importOpen && (
+          <CSVUploadModal open onClose={() => { setImportOpen(false); setReloadKey((k) => k + 1); }} />
+        )}
       </motion.div>
     );
   }

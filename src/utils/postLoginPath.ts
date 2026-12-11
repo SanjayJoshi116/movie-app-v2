@@ -3,7 +3,7 @@ import { matchPath } from "react-router-dom";
 /** Pages meant for signed-out users; a signed-in user is sent on from them. */
 const AUTH_ONLY_PATHS = ["/login", "/register", "/forgot-password"];
 
-const DEFAULT_PATH = "/movies";
+const DEFAULT_PATH = "/home";
 
 /** Whether a pathname opens one of the signed-out-only pages, matched the
  *  way <Routes> matches (case-insensitive, trailing slash ignored): an exact

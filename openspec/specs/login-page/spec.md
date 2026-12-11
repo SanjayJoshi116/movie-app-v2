@@ -77,7 +77,7 @@ the request settles (success or failure).
 When an unauthenticated user is sent to the login page from a protected page,
 a successful login SHALL return them to that page's full original location:
 path, query string and hash. When there is no original location, the user
-SHALL land on the default browse page.
+SHALL land on the Home page.
 
 #### Scenario: Query string kept
 - **WHEN** a signed-out user opens `/search?tab=people`, is redirected to login and signs in
@@ -85,7 +85,7 @@ SHALL land on the default browse page.
 
 #### Scenario: Direct login
 - **WHEN** the user opens `/login` directly and signs in
-- **THEN** the user lands on `/movies`
+- **THEN** the user lands on `/home`
 
 ### Requirement: Sign-in page presents the CINE DB identity
 The sign-in page SHALL show the CINE DB name as a wordmark and a one-line tagline above the sign-in form, in both the dark and the light theme. All text on the page SHALL meet a contrast ratio of at least 4.5:1 against the background behind it, and the page SHALL fit a 320px-wide viewport without horizontal scrolling. On a phone whose screen is at least 568px tall, the page SHALL NOT scroll vertically, with the browser's address bar shown. Decorative motion on the page SHALL NOT play when the user has asked for reduced motion. The form's field labels, button name and links SHALL stay as they are.

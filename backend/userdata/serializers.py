@@ -270,11 +270,43 @@ class AbandonedEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
         read_only_fields = ("id", "abandonedAt")
 
 
+BULK_TIMESTAMP_SKEW = timedelta(minutes=5)
+
+
+def _validate_not_future(value):
+    # A small margin for client/server clock skew; backups carry server times anyway.
+    if value > timezone.now() + BULK_TIMESTAMP_SKEW:
+        raise serializers.ValidationError("Can't be in the future.")
+
+
+# Nobody logged a watch, rating or list add before this. Near year 1 a time
+# can't even be shown in a zone behind UTC (astimezone raises OverflowError).
+EARLIEST_TIMESTAMP = datetime(1900, 1, 1, tzinfo=UTC)
+
+
+def _validate_not_before_1900(value):
+    if value < EARLIEST_TIMESTAMP:
+        raise serializers.ValidationError("Timestamps before 1900 aren't supported.")
+
+
+def _past_timestamp():
+    return serializers.DateTimeField(
+        required=False, allow_null=True, validators=[_validate_not_future, _validate_not_before_1900]
+    )
+
+
 class WatchedEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
     # Optional, as in bulk: a TMDB item can lack either; stored as None / 0.
     posterPath = serializers.CharField(source="poster_path", allow_null=True, required=False, max_length=500)
     voteAverage = FiniteFloatField(source="vote_average", required=False, min_value=0, max_value=10)
-    watchedAt = serializers.DateTimeField(source="watched_at", read_only=True)
+    # Optional on a single add (watch-date-picker): a past watch logged from
+    # Mark as Watched, under the bulk import's bounds. Missing or null is now.
+    watchedAt = serializers.DateTimeField(
+        source="watched_at",
+        required=False,
+        allow_null=True,
+        validators=[_validate_not_future, _validate_not_before_1900],
+    )
     watchedTz = serializers.CharField(source="watched_tz", read_only=True)
     originalLanguage = serializers.CharField(
         source="original_language", allow_null=True, allow_blank=True, required=False, max_length=10
@@ -303,7 +335,7 @@ class WatchedEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
             "runtimeMinutes",
             "platform",
         )
-        read_only_fields = ("id", "watchedAt", "watchedTz")
+        read_only_fields = ("id", "watchedTz")
 
 
 # The model columns are TextFields; these caps bound writes only, so rows
@@ -337,31 +369,6 @@ class UserListItemSerializer(MediaIdentityMixin, serializers.ModelSerializer):
         model = UserListItem
         fields = ("id", "mediaId", "mediaType", "title", "posterPath", "voteAverage", "addedAt")
         read_only_fields = ("id", "addedAt")
-
-
-BULK_TIMESTAMP_SKEW = timedelta(minutes=5)
-
-
-def _validate_not_future(value):
-    # A small margin for client/server clock skew; backups carry server times anyway.
-    if value > timezone.now() + BULK_TIMESTAMP_SKEW:
-        raise serializers.ValidationError("Can't be in the future.")
-
-
-# Nobody logged a watch, rating or list add before this. Near year 1 a time
-# can't even be shown in a zone behind UTC (astimezone raises OverflowError).
-EARLIEST_TIMESTAMP = datetime(1900, 1, 1, tzinfo=UTC)
-
-
-def _validate_not_before_1900(value):
-    if value < EARLIEST_TIMESTAMP:
-        raise serializers.ValidationError("Timestamps before 1900 aren't supported.")
-
-
-def _past_timestamp():
-    return serializers.DateTimeField(
-        required=False, allow_null=True, validators=[_validate_not_future, _validate_not_before_1900]
-    )
 
 
 class BulkEntrySerializer(serializers.Serializer):
@@ -528,6 +535,18 @@ class BulkFollowedPersonSerializer(serializers.Serializer):
     profilePath = serializers.CharField(max_length=500, allow_null=True, allow_blank=True, required=False)
     followedAt = _past_timestamp()
     scope = serializers.ChoiceField(choices=FollowedPerson.SCOPE_CHOICES, default=FollowedPerson.SCOPE_ALL)
+
+
+class FollowCompanyInputSerializer(serializers.Serializer):
+    """follow-studios: one studio follow."""
+
+    companyId = serializers.IntegerField(min_value=1, max_value=INT32_MAX)
+    name = serializers.CharField(max_length=500, allow_blank=True, default="")
+    logoPath = serializers.CharField(max_length=500, allow_null=True, allow_blank=True, required=False)
+
+
+class BulkFollowedCompanySerializer(FollowCompanyInputSerializer):
+    followedAt = _past_timestamp()
 
 
 class BulkEpisodeProgressSerializer(serializers.Serializer):

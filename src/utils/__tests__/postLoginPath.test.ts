@@ -11,12 +11,12 @@ describe("postLoginPath", () => {
     expect(postLoginPath({ from: { pathname: "/stats" } })).toBe("/stats");
   });
 
-  it.each([null, undefined, {}, { from: null }])("falls back to /movies for state %p", (state) => {
-    expect(postLoginPath(state)).toBe("/movies");
+  it.each([null, undefined, {}, { from: null }])("falls back to /home for state %p", (state) => {
+    expect(postLoginPath(state)).toBe("/home");
   });
 
   it.each(["/login", "/register", "/forgot-password"])("ignores an auth page (%s) as from, to avoid a loop", (pathname) => {
-    expect(postLoginPath({ from: { pathname, search: "?x=1" } })).toBe("/movies");
+    expect(postLoginPath({ from: { pathname, search: "?x=1" } })).toBe("/home");
   });
 });
 
@@ -28,7 +28,7 @@ describe("loginRedirectState", () => {
   });
   it("drops it after a sign-out in this tab", () => {
     expect(loginRedirectState(from, true)).toBeNull();
-    expect(postLoginPath(loginRedirectState(from, true))).toBe("/movies");
+    expect(postLoginPath(loginRedirectState(from, true))).toBe("/home");
   });
 });
 

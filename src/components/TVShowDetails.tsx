@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { LinkTags } from "./LinkTags";
+import { keywordLinks, studioLinks } from "../utils/detailLinks";
 import { useNavigate, useLocation } from "react-router-dom";
 import EpisodeGuide from "./EpisodeGuide";
 import { motion } from "framer-motion";
@@ -124,6 +126,9 @@ const TVShowDetails = ({ tvShow }: Props) => {
     return typeof count === "number" && count > 0 ? count : null;
   };
   const editorMax = getMaxEpisodes(epSeason);
+
+  const studios = studioLinks(tvShow.production_companies);
+  const keywords = keywordLinks(tvShow.keywords);
 
   return (
     <div>
@@ -268,6 +273,13 @@ const TVShowDetails = ({ tvShow }: Props) => {
                       View on IMDb
                     </a>
                   </Descriptions.Item>
+                )}
+                {/* company-keyword-pages: from the same detail answer; a missing list hides its row. */}
+                {studios.length > 0 && (
+                  <Descriptions.Item label="Studios" span={2}><LinkTags links={studios} to={(id) => `/company/${id}`} /></Descriptions.Item>
+                )}
+                {keywords.length > 0 && (
+                  <Descriptions.Item label="Keywords" span={2}><LinkTags links={keywords} to={(id) => `/keyword/${id}`} /></Descriptions.Item>
                 )}
               </Descriptions>
 

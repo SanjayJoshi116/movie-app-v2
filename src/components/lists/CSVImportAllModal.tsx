@@ -6,12 +6,14 @@ import { getApiError, IMPORT_REFRESH_ERROR } from "../../utils/apiError";
 import { useAppContext } from "../../context/useAppContext";
 import { useListsContext } from "../../context/useListsContext";
 import userApi, {
-  addBulkResult, bulkAddListItems, bulkImport, bulkImportDismissed, bulkImportEpisodeProgress, bulkImportFollowed, bulkImportMuted,
+  addBulkResult, bulkAddListItems, bulkImport, bulkImportDismissed, bulkImportEpisodeProgress, bulkImportFollowed,
+  bulkImportFollowedCompanies, bulkImportMuted,
   currentSessionGeneration, emptyBulkResult, isCurrentSession,
   sessionGuard, SessionEndedError,
   type BulkImportResult, type SessionGuard,
 } from "../../api/userApi";
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
+import { FollowedCompaniesContext } from "../../context/FollowedCompaniesContext";
 import { AbandonedContext } from "../../context/AbandonedContext";
 import { MutedTitlesContext } from "../../context/MutedTitlesContext";
 import { notifyDismissedChanged } from "../../hooks/useDismissedRecommendations";
@@ -114,6 +116,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
   // fetched /followed-people/.
   const reloadFollowed = useContext(FollowedPeopleContext)?.reload;
   const reloadMuted = useContext(MutedTitlesContext)?.reload;
+  const reloadFollowedStudios = useContext(FollowedCompaniesContext)?.reload;
   // Read directly: the dialog's tests render without the shelf's provider.
   const reloadAbandoned = useContext(AbandonedContext)?.reload;
   const [contents, setContents] = useState<BackupContents | null>(null);
@@ -364,6 +367,19 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
           { collection: "followed" },
         );
       }
+      // follow-studios: after followed.csv, like the person follows.
+      if (source.followedStudios.length > 0) {
+        await run("Followed studios", () =>
+          bulkImportFollowedCompanies(
+            source.followedStudios.map((c) => ({
+              companyId: c.companyId, name: c.name, logoPath: c.logoPath,
+              ...(c.followedAt ? { followedAt: c.followedAt } : {}),
+            })),
+            { guard },
+          ),
+          { collection: "followed_companies" },
+        );
+      }
       if (source.episodeProgress.length > 0) {
         await run("Episode progress", () => bulkImportEpisodeProgress(source.episodeProgress, { guard }), {
           collection: "episode_progress",
@@ -390,6 +406,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       // way it counts as a follow change, so the notifications refresh.
       if (source.followed.length > 0) reloadFollowed?.();
       if (source.muted.length > 0) reloadMuted?.();
+      if (source.followedStudios.length > 0) reloadFollowedStudios?.();
       if (source.dismissed.length > 0) notifyDismissedChanged("restored");
 
       setResults(sections);
@@ -531,6 +548,9 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
                 <Tag color="green">{contents.watched.length} watched items</Tag>
                 <Tag color="gold">{contents.ratings.length} ratings</Tag>
                 {contents.followed.length > 0 && <Tag color="cyan">{contents.followed.length} followed people</Tag>}
+                {contents.followedStudios.length > 0 && (
+                  <Tag color="cyan">{contents.followedStudios.length} followed {contents.followedStudios.length === 1 ? "studio" : "studios"}</Tag>
+                )}
                 {contents.episodeProgress.length > 0 && (
                   <Tag color="geekblue">{contents.episodeProgress.length} shows in progress</Tag>
                 )}

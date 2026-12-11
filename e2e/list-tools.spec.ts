@@ -103,6 +103,9 @@ test("Save collection as list saves the series oldest first", async ({ page }) =
     ] },
   }));
   await page.goto("/movie/100");
+  // collection-pages: the movie page links to the collection, which saves it.
+  await page.getByRole("link", { name: "Part of Trilogy" }).click();
+  await expect(page).toHaveURL("/collection/50");
   await page.getByRole("button", { name: "Save collection as list" }).click();
   await expect(page.locator("#save-list-name")).toHaveValue("Trilogy Collection");
   await page.getByRole("button", { name: /save list/i }).click();
@@ -119,9 +122,9 @@ test("a collection that fails to load creates no list", async ({ page }) => {
     json: movieDetail({ belongs_to_collection: { id: 50, name: "Trilogy", poster_path: null, backdrop_path: null } }),
   }));
   await page.route("**/api/tmdb/collection/50**", (route) => route.fulfill({ status: 500, json: {} }));
-  await page.goto("/movie/100");
-  await page.getByRole("button", { name: "Save collection as list" }).click();
-  await expect(page.getByText("Couldn't load this collection. Please try again.")).toBeVisible();
+  await page.goto("/collection/50");
+  await expect(page.getByText("Couldn't load collection")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save collection as list" })).toHaveCount(0);
   expect(created).toBe(false);
   expect(bulks).toHaveLength(0);
 });

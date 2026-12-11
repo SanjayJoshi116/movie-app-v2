@@ -5,6 +5,46 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-11
+
+The F3 page ideas from `ideas.md` (68, 204, 197 with 4, 199, 202, 49), built as six OpenSpec changes: `ratings-page`, `teaching-empty-states`, `personal-home`, `collection-pages`, `company-keyword-pages` and `follow-studios` (archived 2026-12-11, specs synced: new `personal-home`, `collection-pages`, `discover-pages` and `company-follows`; requirements added to `ratings`, `load-states`, `title-details`, `notifications`, `data-backup` and `library-reset`; `login-page` and `user-lists` changed). One migration (`0046_followed_company`). A `/security-review` of the whole diff found nothing; `/simplify` and `/code-review` are still open as backlog item 75.
+
+### Added
+- **Home** (`personal-home`, ideas 197 and 4). `/home` is where `/` and sign-in land: strips for Continue watching (up to 6 shows with progress that aren't marked watched, with their episode), To rate, New from people you follow (the bell's items), From your watchlist (pins first), For You (the first stored section) and On this day (titles watched on this date in earlier years, by each watch's logged day). Each strip hides when empty and fails on its own with Retry; only Continue watching and For You make requests, and only once the library has loaded, so a new account sees ways to start instead. No sidebar row: the CINE DB wordmark links to Home, which is first in the phone More drawer. Registration still lands on `/welcome`, and a sign-in sent from a page still returns there.
+- **Ratings page** (`ratings-page`, idea 68). `/watched/ratings`, linked from Watched, lists every rating, watched or not: your score, TMDB's when the library knows it, the date rated and the start of the review. Search covers titles and review text (`useLibraryFilters`' new `getSearchText`), with a type filter, sorting and pagination; Edit opens the rating dialog and Delete confirms first, through the existing rating writes. Pagination for Watched, Watchlist and Ratings moved into `useLibraryPagination`.
+- **Collection pages** (`collection-pages`, idea 199). `/collection/:id` shows a franchise in release order with seen marks, "upcoming" on unreleased parts and "N of M seen"; "Add unseen to watchlist" adds every released part not watched or listed in one bulk write. The movie page links there ("Part of …"), and "Save collection as list" moved to it.
+- **Studios and keywords** (`company-keyword-pages`, idea 202). Movie and TV pages show their production companies (up to 6) and keywords (up to 20, a new `keywords` part of the same detail request, trimmed by the proxy). `/company/:id` and `/keyword/:id` list matching titles through TMDB discover with a Movies/TV switch and the usual sorts (both kept in the address), infinite scroll, Back restore and "Save these results as a list".
+- **Follow a studio** (`follow-studios`, idea 49). Follow / Following on a company page; the Following page lists followed studios with Unfollow (`FollowedCompany`, `/api/followed-companies/`, 200 per account). The bell adds "From <studio>" items for releases from 32 days ago to 2 days ahead (two discover calls per uncached studio, at most 10 studios per poll, cached 6 h in its own `company_news` alias, at most 3 items per studio, none a followed person already brings), inside the existing poll deadline. Followed studios join the backup (`followed_studios.csv`), the library clear, the Danger Zone text and cross-tab sync.
+- **Empty states that teach** (`teaching-empty-states`, idea 204). Empty Watched, Watchlist, Lists and Stats pages offer their fastest ways to start (`StartEmpty`): browse, import a CSV, restore a backup, rate a few titles, and Import from TMDB once a status check says the account is connected; the import dialogs open in place.
+
+### Changed
+- The show-news and studio-news bell sources share one per-id fetch loop with late results kept (`deadline_fetch.DeadlineFetcher`).
+- The sign-in default and `/` open `/home` instead of `/movies`.
+
+### Docs
+- README (Home, Ratings page, collection, studio and keyword pages, followed studios, API rows), features.txt, CLAUDE.md, ARCHITECTURE.
+- `ideas.md` 68, 204, 197, 4, 199, 202 and 49 marked built in 0.45.0 and moved under Done; 198 (settings page) and 203 (Stats tabs) moved next to the ideas they wait on (18, 19) and the F3 section moved under Done; backlog item 75 opened for the review.
+
+## [0.44.0] - 2026-12-11
+
+The F2 hooks & utils ideas from `ideas.md` (63, 189, 186, 187, 188, 64), built as five OpenSpec changes: `watch-date-picker`, `accent-insensitive-search`, `convention-guards`, `library-collection-core` and `letterboxd-export` (archived 2026-12-11, specs synced: requirements added to `mark-watched`, `library-filters`, `ci-pipeline` and `data-backup`; `library-collection-core` changes no behavior). No migration. The single watched add accepts an optional past `watchedAt`.
+
+### Added
+- **Date watched** (`watch-date-picker`, idea 63). Mark as Watched offers Today (the default, the server stamps now), Yesterday or a picked day (no future days, nothing before 1900). A past day is sent as noon of that day in the device's zone, so it reads as that day everywhere; `POST /api/watched/` takes an optional `watchedAt` under the bulk import's bounds, and the entry is placed by its date in the watched list at once.
+- **Export for Letterboxd** (`letterboxd-export`, idea 64). Watched's "Export CSV" became an Export menu: "CSV (this app)" (unchanged) and "Letterboxd (movies)", with Letterboxd's import columns (`tmdbID`, `Title`, `Year`, `WatchedDate`, `Rating10`, `Review`): watched movies with their logged day and rating, plus rated movies not watched; series left out, written without a byte order mark. Not yet tried against a real Letterboxd import.
+- **Accent-insensitive search** (`accent-insensitive-search`, idea 189). Every in-app text filter (library pages, Lists, Following, For You, the Calendar, the Add to List picker) matches through `matchesQuery()` (`src/utils/foldText.ts`): accents and case ignored, plus ø, æ, œ, ß, ł, đ and ı, so "amelie" finds "Amélie".
+- **Convention guards** (`convention-guards`, ideas 186 and 187). The ESLint config moved to `.eslintrc.js`, whose `no-restricted-syntax` rules fail on a UTC date slice, `navigate(-1)` outside `goBack`, a TMDB `api.get` outside `sharedGet` and a hex color outside the theme files. Property-based tests with `fast-check` (pinned, fixed seed) check the CSV round trip, `cutChars`, `normalizeWatchedAt` and `parseId`.
+
+### Changed
+- **One library collection core** (`library-collection-core`, idea 188). `useWatched`, `useWatchlist`, `useRatings` and `useAbandoned` share their load machinery through `useLibraryCollection` (session generations, loading/loaded/error, `guardedReload`, quiet reloads, the sign-out reset, a ref-backed setter) and keep their own writes; their public shape is unchanged.
+
+### Fixed
+- Tests: mocks set in `beforeAll` or at module level were emptied by CRA's `resetMocks` (a `Date.now` mock returned `undefined`, which also hid the property test's first counterexample), lookups by exact button name missed antd's icon labels, and several new e2e specs had an unmocked snapshot refresh or ambiguous locators.
+
+### Docs
+- README (Export menu, accent-insensitive search, lint guards, test lists), features.txt, CLAUDE.md (the `resetMocks` and icon-label test rules).
+- `ideas.md` 63, 189, 186, 187, 188 and 64 marked built in 0.44.0 and moved under Done.
+
 ## [0.43.0] - 2026-12-11
 
 The F1 API, auth & session ideas from `ideas.md` (174, 61), built as two OpenSpec changes: `request-timeouts` and `cross-tab-library-sync` (archived 2026-12-11, specs synced: one requirement added to `load-states`, new `cross-tab-sync`). No migration or API change. The changed and new Jest and pytest files pass; the pre-commit review (`/simplify`, `/code-review`, `/security-review`) is still open as backlog item 74, and the new two-tab e2e spec runs only in CI.

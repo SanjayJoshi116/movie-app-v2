@@ -8,6 +8,7 @@ const FULL = {
   ratings: "ratings are full",
   list: "list is full",
   followed: "follow limit reached",
+  followed_companies: "studio follow limit reached",
   episode_progress: "episode progress is full",
   abandoned: "Didn't finish shelf is full",
   muted: "hidden-titles limit reached",

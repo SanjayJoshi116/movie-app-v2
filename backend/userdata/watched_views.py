@@ -41,6 +41,8 @@ def watched_list(request):
                 "vote_average": serializer.validated_data.get("vote_average", 0),
                 "runtime_minutes": serializer.validated_data.get("runtime_minutes"),
                 "platform": serializer.validated_data.get("platform"),
+                # watch-date-picker: a past day picked in Mark as Watched, else now.
+                "watched_at": timestamp_or_now(serializer.validated_data.get("watched_at")),
                 "original_language": serializer.validated_data.get("original_language"),
                 "release_year": serializer.validated_data.get("release_year"),
                 # The logging device's zone fixes this watch's day everywhere.

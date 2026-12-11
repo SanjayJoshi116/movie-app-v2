@@ -29,7 +29,7 @@ test.describe("Watchlist", () => {
     await page.goto("/watchlist");
     await expect(page.getByText("My Watchlist (0)")).toBeVisible();
     await expect(page.getByText("Your watchlist is empty")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Browse Movies" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Browse popular" })).toBeVisible();
   });
 
   test("watchlist with items shows count and cards", async ({ page }) => {

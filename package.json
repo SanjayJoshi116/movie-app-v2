@@ -1,6 +1,6 @@
 {
   "name": "movie-app",
-  "version": "0.43.0",
+  "version": "0.45.0",
   "private": true,
   "proxy": "http://127.0.0.1:8000",
   "engines": {
@@ -30,24 +30,6 @@
     "test": "react-scripts test",
     "eject": "react-scripts eject"
   },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ],
-    "overrides": [
-      {
-        "files": [
-          "e2e/**/*.ts"
-        ],
-        "rules": {
-          "testing-library/prefer-screen-queries": "off",
-          "jest/valid-expect": "off",
-          "jest/valid-title": "off"
-        }
-      }
-    ]
-  },
   "browserslist": {
     "production": [
       ">0.2%",
@@ -75,6 +57,7 @@
     "@types/react-dom": "^18.3.1",
     "caniuse-lite": "^1.0.30001781",
     "concurrently": "^9.2.5",
+    "fast-check": "3.23.2",
     "kill-port": "^2.0.1",
     "typescript": "^5.9.3",
     "wait-on": "9.1.0"

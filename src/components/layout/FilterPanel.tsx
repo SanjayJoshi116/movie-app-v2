@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SORT_OPTIONS } from "../../constants/discover";
 import {
   Drawer,
   Form,
@@ -42,13 +43,6 @@ const LANGUAGES: Language[] = [
   { code: "pt", name: "Portuguese" },
 ];
 
-const SORT_OPTIONS: Array<{ value: SortOption; label: string }> = [
-  { value: "popularity.desc", label: "Popularity" },
-  { value: "vote_average.desc", label: "Rating (High to Low)" },
-  { value: "primary_release_date.desc", label: "Release Date (Newest)" },
-  { value: "primary_release_date.asc", label: "Release Date (Oldest)" },
-  { value: "original_title.asc", label: "Title (A–Z)" },
-];
 
 const DEFAULT_FILTERS: FilterValues = {
   yearFrom: "",

@@ -1,6 +1,8 @@
 """
 Watched list page tests: empty state, items, sort, search, remove, clear all, pagination.
 """
+import re
+
 from playwright.sync_api import Page, expect
 
 from conftest import paginated, fulfill_json, MOCK_WATCHED_ITEM
@@ -40,7 +42,7 @@ class TestWatchedEmpty:
         authed_page.route("**/api/watched/**", lambda r: fulfill_json(r, paginated([])))
         authed_page.goto("/watched")
         expect(authed_page.get_by_text("Watched (0)")).to_be_visible(timeout=8_000)
-        expect(authed_page.get_by_role("button", name="Browse Movies")).to_be_visible()
+        expect(authed_page.get_by_role("link", name="Browse movies")).to_be_visible()
 
     def test_empty_watched_no_clear_all_button(self, authed_page: Page):
         authed_page.route("**/api/watchlist/**", lambda r: fulfill_json(r, paginated([])))
@@ -81,7 +83,8 @@ class TestWatchedWithItems:
         authed_page.route("**/api/watched/**", lambda r: fulfill_json(r, paginated([MOCK_WATCHED_ITEM])))
         authed_page.goto("/watched")
         expect(authed_page.get_by_text("Watched (1)")).to_be_visible(timeout=8_000)
-        expect(authed_page.get_by_role("button", name="Export CSV")).to_be_visible()
+        # The download icon adds its label ("download Export").
+        expect(authed_page.get_by_role("button", name=re.compile(r"(^| )Export$"))).to_be_visible()
 
     def test_watched_sort_controls_visible(self, authed_page: Page):
         authed_page.route("**/api/watchlist/**", lambda r: fulfill_json(r, paginated([])))

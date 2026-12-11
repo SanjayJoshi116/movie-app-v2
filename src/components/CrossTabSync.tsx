@@ -7,6 +7,7 @@ import { AbandonedContext } from "../context/AbandonedContext";
 import { ListsContext } from "../context/ListsContext";
 import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
 import { MutedTitlesContext } from "../context/MutedTitlesContext";
+import { FollowedCompaniesContext } from "../context/FollowedCompaniesContext";
 import { NotificationsContext } from "../hooks/useNotifications";
 import { notifyEpisodeProgressChanged } from "../hooks/useEpisodeProgress";
 import { notifyDismissedChanged } from "../hooks/useDismissedRecommendations";
@@ -34,6 +35,7 @@ export function CrossTabSync() {
   const abandoned = useContext(AbandonedContext);
   const lists = useContext(ListsContext);
   const followed = useContext(FollowedPeopleContext);
+  const followedStudios = useContext(FollowedCompaniesContext);
   const muted = useContext(MutedTitlesContext);
   const notifications = useContext(NotificationsContext);
 
@@ -46,6 +48,7 @@ export function CrossTabSync() {
     abandoned: () => abandoned?.reload({ quiet: true }),
     lists: () => lists?.reloadLists({ quiet: true }),
     followed: () => followed?.quietReload(),
+    followedStudios: () => followedStudios?.quietReload(),
     muted: () => muted?.quietReload(),
     dismissed: () => notifyDismissedChanged("restored"),
     episodeProgress: () => notifyEpisodeProgressChanged(),

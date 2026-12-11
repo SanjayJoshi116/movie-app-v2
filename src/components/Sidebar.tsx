@@ -104,7 +104,8 @@ const Sidebar = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props) 
     >
       {/* Logo */}
       <div style={{ padding: "0 20px 12px" }}>
-        <Link to="/movies" style={{ textDecoration: "none" }}>
+        {/* personal-home: the wordmark opens Home, which has no menu row. */}
+        <Link to="/home" aria-label="CINE DB home" style={{ textDecoration: "none" }}>
           <Wordmark level={3} className="sidebar-logo-full sidebar-wordmark" />
           <Typography.Title
             level={3}

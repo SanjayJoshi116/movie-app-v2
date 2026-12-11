@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Avatar, Badge, Button, Drawer, Divider, Tooltip } from "antd";
 import {
+  HomeOutlined,
   VideoCameraOutlined,
   PlaySquareOutlined,
   BookOutlined,
@@ -63,6 +64,8 @@ const BottomNav = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props
   ];
 
   const moreItems = [
+    // personal-home: the start page, first in the drawer (no core slot to spare).
+    { path: "/home", icon: <HomeOutlined />, label: "Home" },
     { path: "/watched", icon: <EyeOutlined />, label: "Watched", badge: watchedList.length },
     { path: "/anime", icon: <FireOutlined />, label: "Anime" },
     { path: "/people", icon: <UserOutlined />, label: "People" },

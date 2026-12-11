@@ -300,12 +300,25 @@ SHOW_STATUS_CACHE_PRODUCTION = {
     "LOCATION": "show_status_cache",
     "OPTIONS": {"MAX_ENTRIES": 20_000},
 }
+# Followed studios' recent releases for the bell (company_news.py): one small
+# row per studio, shared by every user following it.
+COMPANY_NEWS_CACHE_DEV = {
+    "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    "LOCATION": "company-news",
+    "OPTIONS": {"MAX_ENTRIES": 2000},
+}
+COMPANY_NEWS_CACHE_PRODUCTION = {
+    "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+    "LOCATION": "company_news_cache",
+    "OPTIONS": {"MAX_ENTRIES": 10_000},
+}
 if DEBUG:
     CACHES = {
         "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
         "tmdb": TMDB_CACHE_DEV,
         "person_credits": PERSON_CREDITS_CACHE_DEV,
         "show_status": SHOW_STATUS_CACHE_DEV,
+        "company_news": COMPANY_NEWS_CACHE_DEV,
     }
 else:
     CACHES = {
@@ -313,6 +326,7 @@ else:
         "tmdb": TMDB_CACHE_PRODUCTION,
         "person_credits": PERSON_CREDITS_CACHE_PRODUCTION,
         "show_status": SHOW_STATUS_CACHE_PRODUCTION,
+        "company_news": COMPANY_NEWS_CACHE_PRODUCTION,
     }
 
 SIMPLE_JWT = {

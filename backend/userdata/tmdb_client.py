@@ -1,4 +1,5 @@
 import logging
+import math
 import os
 import threading
 import time
@@ -171,6 +172,14 @@ def discover(media_type, with_genres, page=1, extra=None):
         params["with_genres"] = with_genres
     params.update(extra or {})
     return result_list(_get(f"/discover/{media_type}", params), "results")
+
+
+def finite_number(value):
+    """A finite number from a TMDB field, else 0: a null or string score in one
+    result must not crash the code reading it."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return 0
+    return value
 
 
 def result_list(data, key):

@@ -5,6 +5,19 @@ export interface TMDBGenre {
   name: string;
 }
 
+/** `/company/{id}` (company-keyword-pages). */
+export interface TMDBCompany {
+  id: number;
+  name: string;
+  logo_path: string | null;
+}
+
+/** `/keyword/{id}` (company-keyword-pages). */
+export interface TMDBKeyword {
+  id: number;
+  name: string;
+}
+
 export interface TMDBProductionCompany {
   id: number;
   name: string;
@@ -163,6 +176,8 @@ export interface TMDBCollection {
 
 export interface TMDBMovieDetail extends Omit<TMDBMovieSummary, "genre_ids"> {
   belongs_to_collection?: TMDBCollectionRef | null;
+  /** The appended `keywords` part: `{ keywords: [...] }` (company-keyword-pages). Read through `keywordLinks`. */
+  keywords?: unknown;
   genres: TMDBGenre[];
   runtime: number | null;
   status: string;
@@ -260,6 +275,8 @@ export interface TMDBNetwork {
 }
 
 export interface TMDBTVDetail extends Omit<TMDBTVSummary, "genre_ids"> {
+  /** The appended `keywords` part: `{ results: [...] }` (company-keyword-pages). Read through `keywordLinks`. */
+  keywords?: unknown;
   genres: TMDBGenre[];
   number_of_seasons: number;
   number_of_episodes: number;

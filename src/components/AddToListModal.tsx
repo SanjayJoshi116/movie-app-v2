@@ -7,6 +7,7 @@ import { getApiError } from "../utils/apiError";
 import { FONT_SIZE } from "../constants/typography";
 import { LoadError } from "./LoadError";
 import type { MediaType } from "../types";
+import { matchesQuery } from "../utils/foldText";
 
 interface Props {
   open: boolean;
@@ -34,9 +35,8 @@ export function AddToListModal({ open, onClose, mediaId, mediaType, title, poste
   }, [open]);
 
   const filteredLists = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return lists;
-    return lists.filter((l) => l.name.toLowerCase().includes(q));
+    if (!search.trim()) return lists;
+    return lists.filter((l) => matchesQuery(l.name, search));
   }, [lists, search]);
 
   const handleCreate = async () => {

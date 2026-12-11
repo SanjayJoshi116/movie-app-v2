@@ -38,13 +38,15 @@ whitespace removed.
 - **THEN** "The Matrix" is listed
 
 ### Requirement: Newly watched titles appear first
-A title marked as watched SHALL appear at the front of the watched list
-straight away, matching the server's newest-first order. Home's Recently
-Watched strip SHALL show it without a reload.
+A title marked as watched SHALL appear in the watched list straight away, placed where the server's newest-first order (by watch time) puts it: at the front when logged as Today, and among earlier watches when logged with an earlier date. Home's Recently Watched strip SHALL show it without a reload when it is among the newest watches.
 
 #### Scenario: Mark watched then open Home
 - **WHEN** the user has 20 watched movies, marks another movie watched, and opens Movies
 - **THEN** that movie is the first poster in Recently Watched
+
+#### Scenario: Marked with an earlier date
+- **WHEN** the user's newest watch is from 2026-12-01 and they mark a movie watched with the date 2025-06-15
+- **THEN** that movie is listed after every watch newer than 2025-06-15 on the Watched page sorted newest first, without a reload
 
 ### Requirement: The Watchlist paginates
 The Watchlist SHALL show its titles a page at a time, with the page and page size in the address like Watched, so reload and Back keep them. Changing the search, sort or a filter SHALL return to the first page. When the current page has no items, because titles were removed or a filter narrowed the results, the page SHALL move to the last page that has items. That move SHALL wait until everything the active filters depend on has loaded (the watched history, when the Watched/Unwatched filter is on), including any reload of that data in progress, and SHALL NOT happen while that data failed to load. A failed reload of the watchlist itself that kept the loaded titles on screen SHALL NOT stop the move.
@@ -90,3 +92,22 @@ A library page that restores a filter choice saved earlier in the session (the t
 #### Scenario: Unknown saved watched filter
 - **WHEN** the session holds an unknown value for the Watchlist's watched filter and the user opens the Watchlist
 - **THEN** the filter reads "All" and every watchlist title is shown
+
+### Requirement: Library search ignores accents
+Every in-app text filter over titles or names already loaded (Watched, Watchlist, a list's items, Lists, Following, For You, the Release Calendar, and the Add to List picker) SHALL match regardless of letter case and accents: a query and a title SHALL match when they are equal after removing diacritics, folding letters that have no decomposition (ø→o, æ→ae, œ→oe, ß→ss, ł→l, đ→d, ı→i), and lower-casing. A query that contains accents SHALL still match the accented title.
+
+#### Scenario: Query without accents
+- **WHEN** the Watched page holds "Amélie" and the user searches `amelie`
+- **THEN** "Amélie" is listed
+
+#### Scenario: Letter without a decomposition
+- **WHEN** the Watchlist holds "Søstrene" and the user searches `sostrene`
+- **THEN** "Søstrene" is listed
+
+#### Scenario: Query with accents
+- **WHEN** For You shows "Pokémon: The First Movie" and the user filters with `Pokémon`
+- **THEN** that title is listed
+
+#### Scenario: No false match
+- **WHEN** the Watched page holds "Amélie" and the user searches `amelia`
+- **THEN** "Amélie" is not listed

@@ -19,6 +19,8 @@ describe("collectionsForWrite", () => {
     ["post", "/abandoned/bulk/", ["abandoned"]],
     ["post", "/lists/7/items/bulk/", ["lists"]],
     ["patch", "/followed-people/9/", ["followed", "notifications"]],
+    ["post", "/followed-companies/", ["followedStudios", "notifications"]],
+    ["delete", "/followed-companies/41077/", ["followedStudios", "notifications"]],
     ["post", "/episode-progress/1396/", ["episodeProgress", "notifications"]],
     ["post", "/notifications/mark-seen/", ["notifications"]],
     ["delete", "/notifications/muted/movie/5/", ["muted", "notifications"]],

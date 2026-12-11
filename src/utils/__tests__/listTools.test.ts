@@ -1,5 +1,5 @@
 import { bulkAddListItems, emptyBulkResult, SessionEndedError, type SessionGuard } from "../../api/userApi";
-import { allTitlesIn, collectionTitles, listToolSummary, saveTitlesAsList, type ListToolTitle } from "../listTools";
+import { allTitlesIn, collectionParts, isUpcomingPart, listToolSummary, saveTitlesAsList, type ListToolTitle } from "../listTools";
 import type { UserList } from "../../types";
 
 jest.mock("../../api/userApi", () => {
@@ -96,7 +96,7 @@ describe("allTitlesIn", () => {
   });
 });
 
-describe("collectionTitles", () => {
+describe("collectionParts titles", () => {
   it("orders parts by release date, undated last, and drops bad entries", () => {
     const parts = [
       { id: 3, title: "Third", release_date: "2010-01-01", poster_path: "/3.jpg", vote_average: 7 },
@@ -106,7 +106,7 @@ describe("collectionTitles", () => {
       null,
       { id: 2, title: " ", release_date: "2003-01-01" },
     ];
-    expect(collectionTitles(parts)).toEqual([
+    expect(collectionParts(parts).map((p) => p.title)).toEqual([
       { id: 1, type: "movie", title: "First", posterPath: null, voteAverage: 0 },
       { id: 2, type: "movie", title: "Untitled (#2)", posterPath: null, voteAverage: 0 },
       { id: 3, type: "movie", title: "Third", posterPath: "/3.jpg", voteAverage: 7 },
@@ -115,6 +115,28 @@ describe("collectionTitles", () => {
   });
 
   it("is empty for a missing parts list", () => {
-    expect(collectionTitles(undefined)).toEqual([]);
+    expect(collectionParts(undefined)).toEqual([]);
+  });
+});
+
+// collection-pages: the page reads parts with their dates, in the list tool's order.
+describe("collectionParts", () => {
+  const parts = [
+    { id: 3, title: "Third", release_date: "", poster_path: null, vote_average: 7 },
+    { id: 2, title: "Second", release_date: "2027-05-01", poster_path: null, vote_average: 0 },
+    { id: 1, title: "First", release_date: "1999-03-31", poster_path: "/p.jpg", vote_average: 8.7 },
+    { id: "x", title: "Bad" },
+  ];
+
+  it("keeps release dates in the list tool's order, undated last", () => {
+    expect(collectionParts(parts).map((p) => [p.title.id, p.releaseDate])).toEqual([[1, "1999-03-31"], [2, "2027-05-01"], [3, ""]]);
+  });
+
+  it("counts a part dated after today, or undated, as upcoming", () => {
+    const [first, second, third] = collectionParts(parts);
+    expect(isUpcomingPart(first!, "2026-12-11")).toBe(false);
+    expect(isUpcomingPart(second!, "2026-12-11")).toBe(true);
+    expect(isUpcomingPart(third!, "2026-12-11")).toBe(true);
+    expect(isUpcomingPart(second!, "2027-05-01")).toBe(false);
   });
 });

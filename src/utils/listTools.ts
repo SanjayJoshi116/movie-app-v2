@@ -92,17 +92,24 @@ export function listToolSummary(listName: string, result: BulkImportResult): { k
   return { kind, text: `"${listName}": ${parts.join(", ")}.` };
 }
 
+export interface CollectionPart {
+  title: ListToolTitle;
+  /** TMDB's `release_date`, "" when unknown. */
+  releaseDate: string;
+}
+
 /**
- * A TMDB collection's parts as list titles, oldest first, undated last. Only
- * entries with an integer id are kept; a blank title shows through
- * `mediaLabel`; a bad score is 0.
+ * A TMDB collection's parts, oldest first, undated last (collection-pages).
+ * Only entries with an integer id are kept; a blank title shows through
+ * `mediaLabel`; a bad score is 0. The collection page and the list tool both
+ * read parts through here, so they agree on order and validity.
  */
-export function collectionTitles(parts: unknown): ListToolTitle[] {
-  const dated = arrayOr<unknown>(parts)
+export function collectionParts(parts: unknown): CollectionPart[] {
+  return arrayOr<unknown>(parts)
     .filter(isRecord)
     .filter((p): p is Record<string, unknown> & { id: number } => Number.isInteger(p.id) && (p.id as number) > 0)
     .map((p) => ({
-      date: typeof p.release_date === "string" ? p.release_date : "",
+      releaseDate: typeof p.release_date === "string" ? p.release_date : "",
       title: {
         id: p.id,
         type: "movie" as const,
@@ -111,8 +118,11 @@ export function collectionTitles(parts: unknown): ListToolTitle[] {
         voteAverage: typeof p.vote_average === "number" && Number.isFinite(p.vote_average)
           && p.vote_average >= 0 && p.vote_average <= 10 ? p.vote_average : 0,
       },
-    }));
-  return dated
-    .sort((a, b) => (a.date && b.date ? a.date.localeCompare(b.date) : a.date ? -1 : b.date ? 1 : 0))
-    .map((d) => d.title);
+    }))
+    .sort((a, b) => (a.releaseDate && b.releaseDate
+      ? a.releaseDate.localeCompare(b.releaseDate)
+      : a.releaseDate ? -1 : b.releaseDate ? 1 : 0));
 }
+
+/** A part not out yet on the device's `today` (yyyy-mm-dd): dated later, or undated. */
+export const isUpcomingPart = (part: CollectionPart, today: string) => !part.releaseDate || part.releaseDate > today;

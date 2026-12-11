@@ -49,7 +49,7 @@ it("shows neither cards nor the empty state while nothing is loaded", () => {
   mockLists.mockReturnValue(state({ lists: [], isLoading: true }));
   renderPage();
   expect(screen.queryByText("Favorites")).toBeNull();
-  expect(screen.queryByText(/No custom lists yet/)).toBeNull();
+  expect(screen.queryByText(/No lists yet/)).toBeNull();
 });
 
 it("Cancel in the delete confirm doesn't open the list", async () => {

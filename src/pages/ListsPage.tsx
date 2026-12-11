@@ -16,6 +16,7 @@ import { formatDateInTz } from "../utils/formatDate";
 import { InfoTooltip } from "../components/InfoTooltip";
 import { FONT_SIZE } from "../constants/typography";
 import CSVListImportModal from "../components/lists/CSVListImportModal";
+import { StartEmpty } from "../components/StartEmpty";
 import FilterBar from "../components/FilterBar";
 import { POSTER_URL, pageVariants, RATING_GOLD } from "../constants/ui";
 import { useToast } from "../hooks/useToast";
@@ -122,15 +123,19 @@ function ListsPage() {
       ) : lists.length === 0 && loadError ? (
         <LoadError title="Couldn't load your lists" onRetry={() => { reloadLists().catch(() => {}); }} />
       ) : lists.length === 0 ? (
-        <Empty
-          image={<UnorderedListOutlined style={{ fontSize: 48, color: RATING_GOLD }} />}
-          description="No custom lists yet. Create your first list to organize your favorites."
-          style={{ padding: "60px 0" }}
-        >
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateModalOpen(true)}>
-            Create a List
-          </Button>
-        </Empty>
+        <StartEmpty
+          icon={<UnorderedListOutlined className="accent-figure" style={{ fontSize: 48 }} />}
+          description="No lists yet. Make one for a theme, a marathon or a friend's recommendations."
+          actions={[
+            { key: "create", label: "Create a list", icon: <PlusOutlined />, onClick: () => setCreateModalOpen(true) },
+            { key: "import", label: "Import a list from CSV", icon: <UploadOutlined />, onClick: () => setImportListOpen(true) },
+          ]}
+          hint={
+            <Typography.Text type="secondary">
+              A movie in a collection can also save the whole collection as a list from its page.
+            </Typography.Text>
+          }
+        />
       ) : filteredLists.length === 0 ? (
         <Empty
           description={search.trim() ? `No lists match "${search}".` : "No lists match your filters."}

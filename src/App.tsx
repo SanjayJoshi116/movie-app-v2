@@ -30,6 +30,10 @@ const RecommendationsPage = lazy(() => import("./pages/RecommendationsPage"));
 const WatchedPage = lazy(() => import("./pages/WatchedPage"));
 const RateQueuePage = lazy(() => import("./pages/RateQueuePage"));
 const DidNotFinishPage = lazy(() => import("./pages/DidNotFinishPage"));
+const RatingsPage = lazy(() => import("./pages/RatingsPage"));
+const PersonalHomePage = lazy(() => import("./pages/PersonalHomePage"));
+const CollectionPage = lazy(() => import("./pages/CollectionPage"));
+const DiscoverByPage = lazy(() => import("./pages/DiscoverByPage"));
 const WelcomePage = lazy(() => import("./pages/WelcomePage"));
 const AnimePage = lazy(() => import("./pages/AnimePage"));
 const CalendarPage = lazy(() => import("./pages/CalendarPage"));
@@ -179,7 +183,8 @@ function AppInner() {
                 fresh detail/person page for each id, so the previous subject
                 never shows (or titles the tab) under the new address. */}
             <Routes location={location} key={location.pathname}>
-              <Route path="/" element={<Navigate to="/movies" replace />} />
+              <Route path="/" element={<Navigate to="/home" replace />} />
+              <Route path="/home" element={<ErrorBoundary><PersonalHomePage /></ErrorBoundary>} />
               <Route
                 path="/movies"
                 element={
@@ -227,6 +232,10 @@ function AppInner() {
               <Route path="/watched" element={<ErrorBoundary><WatchedPage /></ErrorBoundary>} />
               <Route path="/watched/rate" element={<ErrorBoundary><RateQueuePage /></ErrorBoundary>} />
               <Route path="/watched/didnt-finish" element={<ErrorBoundary><DidNotFinishPage /></ErrorBoundary>} />
+              <Route path="/watched/ratings" element={<ErrorBoundary><RatingsPage /></ErrorBoundary>} />
+              <Route path="/collection/:id" element={<ErrorBoundary><CollectionPage /></ErrorBoundary>} />
+              <Route path="/company/:id" element={<ErrorBoundary><DiscoverByPage kind="company" /></ErrorBoundary>} />
+              <Route path="/keyword/:id" element={<ErrorBoundary><DiscoverByPage kind="keyword" /></ErrorBoundary>} />
               <Route path="/recommendations" element={<ErrorBoundary><RecommendationsPage /></ErrorBoundary>} />
               <Route path="/welcome" element={<ErrorBoundary><WelcomePage /></ErrorBoundary>} />
               <Route path="/calendar" element={<ErrorBoundary><CalendarPage /></ErrorBoundary>} />

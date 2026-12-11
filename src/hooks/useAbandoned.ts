@@ -1,13 +1,28 @@
-import { useState, useEffect, useRef, useCallback, useContext, useMemo } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useEffect, useCallback, useContext, useMemo } from "react";
 import { WatchedContext } from "../context/WatchedContext";
 import userApi, { currentSessionGeneration, isCurrentSession } from "../api/userApi";
-import { fetchAllPages, LIBRARY_PAGE_SIZE } from "../utils/fetchAllPages";
-import { createInflight } from "../utils/inflight";
-import { guardedReload, type ReloadOptions } from "../utils/guardedReload";
+import { useLibraryCollection, type CollectionLoad } from "./useLibraryCollection";
 import type { AbandonedEntry, AbandonedEntryDTO, AbandonedInput } from "../types";
 import { titleKey } from "../utils/titleKey";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
+
+const EMPTY: AbandonedEntry[] = [];
+
+function toAbandoned(rows: AbandonedEntryDTO[]): CollectionLoad<AbandonedEntry[]> {
+  const ids: Record<string, number> = {};
+  const state = rows.map((item): AbandonedEntry => {
+    ids[titleKey(item.mediaId, item.mediaType)] = item.id;
+    return {
+      id: item.mediaId,
+      type: item.mediaType,
+      title: item.title,
+      posterPath: item.posterPath,
+      voteAverage: item.voteAverage,
+      abandonedAt: item.abandonedAt,
+    };
+  });
+  return { state, ids };
+}
 
 /**
  * The "Didn't finish" shelf (did-not-finish): titles started and abandoned.
@@ -20,27 +35,14 @@ import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapsh
  * bulk or import) empties it from the shelf at once, without a reload.
  */
 export function useAbandoned() {
-  const { isAuthenticated } = useAuth();
   // Read directly: tests that render a page without the watched provider
   // still get a shelf (nothing is hidden then).
   const watchedCtx = useContext(WatchedContext);
-  const [stored, setStoredState] = useState<AbandonedEntry[]>([]);
-  const [loadedGen, setLoadedGen] = useState<number | null>(null);
-  const [reloading, setReloading] = useState(false);
-  const isLoading = isAuthenticated && (reloading || loadedGen !== currentSessionGeneration());
-  const [loadedOkGen, setLoadedOkGen] = useState<number | null>(null);
-  const hasLoaded = isAuthenticated && loadedOkGen === currentSessionGeneration();
-  const [error, setError] = useState<unknown>(null);
-  const writeSeq = useRef(0);
-  const reloadSeq = useRef(0);
-  const inflight = useRef(createInflight({ onSettle: () => { writeSeq.current += 1; } }));
-  const dbIdMap = useRef<Record<string, number>>({});
-  const storedRef = useRef(stored);
-  const setStored = useCallback((next: AbandonedEntry[] | ((prev: AbandonedEntry[]) => AbandonedEntry[])) => {
-    storedRef.current = typeof next === "function" ? next(storedRef.current) : next;
-    setStoredState(storedRef.current);
-  }, []);
-
+  // Load, session and ordering rules live in the shared core (library-collection-core).
+  const {
+    isAuthenticated, state: stored, stateRef: storedRef, setState: setStored,
+    dbIdMap, inflight, isLoading, hasLoaded, error, reload,
+  } = useLibraryCollection({ path: "/abandoned/", toState: toAbandoned, empty: EMPTY });
   const watchedList = watchedCtx?.watchedList;
   // Most shelves are empty: skip the watched scan, and keep `stored`'s
   // identity when nothing is hidden, so consumers don't re-render.
@@ -62,61 +64,7 @@ export function useAbandoned() {
       if (!shown.has(k)) delete dbIdMap.current[k];
     }
     setStored(abandoned);
-  }, [abandoned, stored, setStored]);
-
-  const reload = useCallback(async ({ quiet = false }: ReloadOptions = {}) => {
-    if (!isAuthenticated) return;
-    const gen = currentSessionGeneration();
-    if (!quiet) setReloading(true);
-    try {
-      await guardedReload(
-        writeSeq,
-        () => fetchAllPages<AbandonedEntryDTO>(userApi, "/abandoned/", { pageSize: LIBRARY_PAGE_SIZE }),
-        (data) => {
-          if (!isCurrentSession(gen)) return;
-          const map: Record<string, number> = {};
-          const entries: AbandonedEntry[] = data.map((item) => {
-            map[titleKey(item.mediaId, item.mediaType)] = item.id;
-            return {
-              id: item.mediaId,
-              type: item.mediaType,
-              title: item.title,
-              posterPath: item.posterPath,
-              voteAverage: item.voteAverage,
-              abandonedAt: item.abandonedAt,
-            };
-          });
-          dbIdMap.current = map;
-          setStored(entries);
-          setError(null);
-          setLoadedOkGen(gen);
-        },
-        {
-          reloadSeq,
-          onSettled: () => {
-            if (isCurrentSession(gen)) { setReloading(false); setLoadedGen(gen); }
-          },
-        },
-      );
-    } catch (err) {
-      if (!isCurrentSession(gen)) return;
-      // A background reload keeps the list and stays silent (cross-tab-library-sync).
-      if (quiet) return;
-      setError(err);
-      throw err;
-    }
-  }, [isAuthenticated, setStored]);
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setStored([]);
-      dbIdMap.current = {};
-      setError(null);
-      setReloading(false);
-      return;
-    }
-    reload().catch(() => { /* recorded in `error` */ });
-  }, [isAuthenticated, reload, setStored]);
+  }, [abandoned, stored, setStored, dbIdMap]);
 
   const addRaw = useCallback(async (entry: AbandonedInput) => {
     if (!isAuthenticated) return;
@@ -135,7 +83,7 @@ export function useAbandoned() {
       if (prev.some((i) => i.id === entry.id && i.type === entry.type)) return prev;
       return [{ ...entry, abandonedAt: data.abandonedAt }, ...prev];
     });
-  }, [isAuthenticated, setStored]);
+  }, [isAuthenticated, setStored, dbIdMap, storedRef]);
 
   const removeRaw = useCallback(async (id: number, type: string) => {
     if (!isAuthenticated) return;
@@ -146,15 +94,15 @@ export function useAbandoned() {
     if (!isCurrentSession(gen)) return;
     delete dbIdMap.current[titleKey(id, type)];
     setStored((prev) => prev.filter((i) => !(i.id === id && i.type === type)));
-  }, [isAuthenticated, setStored]);
+  }, [isAuthenticated, setStored, dbIdMap]);
 
   const add = useCallback((entry: AbandonedInput) =>
     inflight.current.run(titleKey(entry.id, entry.type), () => addRaw(entry), "add"),
-  [addRaw]);
+  [addRaw, inflight]);
 
   const remove = useCallback((id: number, type: string) =>
     inflight.current.run(titleKey(id, type), () => removeRaw(id, type), "remove"),
-  [removeRaw]);
+  [removeRaw, inflight]);
 
   // Refreshed title/poster/score after a detail page's snapshot update
   // succeeded (library-snapshots). The caller checks the session.

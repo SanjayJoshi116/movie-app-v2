@@ -1,0 +1,60 @@
+## Purpose
+
+A signed-in start page that gathers what the app already knows about the user (shows in progress, titles to rate, news, watchlist, recommendations, anniversaries) into short strips that link onward.
+
+## ADDED Requirements
+
+### Requirement: Home is the signed-in start page
+The app SHALL provide a Home page at `/home` for signed-in users. Opening `/` while signed in SHALL go to `/home`. The sidebar's CINE DB wordmark SHALL link to `/home`, and the phone navigation's More drawer SHALL list Home first. Home SHALL add no row to the sidebar menu.
+
+#### Scenario: Opening the root
+- **WHEN** a signed-in user opens `/`
+- **THEN** the address becomes `/home` and the Home page is shown
+
+#### Scenario: Wordmark
+- **WHEN** a signed-in user on the Stats page activates the sidebar's CINE DB wordmark
+- **THEN** the Home page opens
+
+### Requirement: Home shows strips that link onward
+The Home page SHALL show, in this order, the strips that have something to show:
+- Continue watching: up to 6 shows the user has episode progress for and hasn't marked watched, most recently updated first, each showing its tracked season and episode and linking to that show's page;
+- To rate: the number of watched titles without a rating, linking to the rate queue, shown only when that number is above 0;
+- New from people you follow: the items the notification bell currently holds, each linking to its title;
+- From your watchlist: pinned titles first, newest pin first, then the most recently added titles, up to 8 in all;
+- For You: up to 8 titles from the first stored recommendation section, with a link to the For You page;
+- On this day: titles watched on today's month and day in an earlier year, where the watch's day is taken in the time zone it was logged in, each labelled with how many years ago.
+A strip with nothing to show SHALL NOT be rendered. When every strip is empty, the page SHALL offer ways to start (browse movies, rate titles on the welcome page).
+
+#### Scenario: Show in progress
+- **WHEN** the user tracks "Severance" at season 2 episode 5 and hasn't marked it watched
+- **THEN** Continue watching shows "Severance" with "S2 E5" and links to its page
+
+#### Scenario: Finished show left out
+- **WHEN** the user has progress on a show that is marked watched
+- **THEN** that show is not in Continue watching
+
+#### Scenario: Nothing to rate
+- **WHEN** every watched title has a rating
+- **THEN** no To rate strip is shown
+
+#### Scenario: On this day
+- **WHEN** today is 2026-12-11 and the user watched "Heat" on 2023-12-11 in their logged zone
+- **THEN** On this day lists "Heat" labelled "3 years ago"
+
+#### Scenario: New account
+- **WHEN** a user with an empty library opens Home
+- **THEN** no strip is shown and the page offers browsing movies and rating titles
+
+### Requirement: A failing strip doesn't affect the others
+Each strip that loads its own data SHALL show its own loading placeholder and, on failure, its own error with Retry, while the other strips render normally. A strip SHALL NOT show data from a previous account after sign-out.
+
+#### Scenario: Recommendations fail
+- **WHEN** the recommendations request fails and the other strips load
+- **THEN** the For You strip shows an error with Retry and every other strip shows its titles
+
+### Requirement: Home makes no recommendation compute of its own
+Home SHALL read the stored recommendations the way the For You page does and SHALL NOT request a new computation beyond what that read already triggers. When no stored recommendations are available yet, the For You strip SHALL be hidden.
+
+#### Scenario: Recommendations still computing
+- **WHEN** the stored recommendations answer is pending
+- **THEN** the For You strip is not shown and no extra request is made for it

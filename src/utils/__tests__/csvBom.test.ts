@@ -19,4 +19,10 @@ describe("CSV byte order mark", () => {
     expect(parseCSVForImport(csv).rows).toEqual([{ mediaId: 194, title: "Amélie", type: "movie" }]);
     expect(parseBackupCSV(csv)[0]).toEqual(expect.objectContaining({ mediaId: 194, title: "Amélie" }));
   });
+
+  it("leaves the mark out when asked (letterboxd-export)", () => {
+    const csv = buildCSVString(rows, { bom: false });
+    expect(csv.charCodeAt(0)).not.toBe(0xfeff);
+    expect(csv.startsWith("tmdb_id,title,type")).toBe(true);
+  });
 });

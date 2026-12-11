@@ -59,6 +59,24 @@ describe("useLibraryFilters", () => {
     expect(result.current.filtered.map((i) => i.id).sort()).toEqual([1, 3]);
   });
 
+  it("ignores accents in titles and the query (accent-insensitive-search)", () => {
+    const items = [
+      makeItem({ id: 7, title: "Amélie" }),
+      makeItem({ id: 8, title: "Søstrene" }),
+      makeItem({ id: 9, title: "Amelia" }),
+    ];
+    const { result } = renderHook(() =>
+      useLibraryFilters({ keyPrefix: "test", items, sortFns: SORT_FNS, defaultSort: "added-desc" })
+    );
+
+    act(() => result.current.setSearch("amelie"));
+    expect(result.current.filtered.map((i) => i.id)).toEqual([7]);
+    act(() => result.current.setSearch("sostrene"));
+    expect(result.current.filtered.map((i) => i.id)).toEqual([8]);
+    act(() => result.current.setSearch("Amélie"));
+    expect(result.current.filtered.map((i) => i.id)).toEqual([7]);
+  });
+
   it("filters by type", () => {
     // Type filtering needs a getType accessor; without one it's a deliberate no-op.
     const { result } = renderHook(() =>
@@ -158,5 +176,21 @@ describe("useLibraryFilters", () => {
     );
     expect(result.current.sortKey).toBe("title-asc");
     expect(result.current.typeFilter).toBe("tv");
+  });
+
+  // ratings-page: a page can search more than the title.
+  it("searches what getSearchText gives, the title by default", () => {
+    sessionStorage.setItem("mykey_search", "diner scene");
+    const notes: Record<string, string> = { "The Wire": "the diner scene", "Heat": "" };
+    const getSearchText = (i: (typeof ITEMS)[number]) => [i.title, notes[i.title] ?? ""];
+    const { result } = renderHook(() =>
+      useLibraryFilters({ keyPrefix: "mykey", items: ITEMS, sortFns: SORT_FNS, defaultSort: "added-desc", getSearchText })
+    );
+    expect(result.current.filtered.map((i) => i.title)).toEqual(["The Wire"]);
+
+    const { result: byTitle } = renderHook(() =>
+      useLibraryFilters({ keyPrefix: "mykey", items: ITEMS, sortFns: SORT_FNS, defaultSort: "added-desc" })
+    );
+    expect(byTitle.current.filtered).toHaveLength(0);
   });
 });

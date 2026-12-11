@@ -33,7 +33,7 @@ class TestListsEmpty:
         authed_page.route("**/api/lists/**", lambda r: fulfill_json(r, paginated([])))
         authed_page.goto("/lists")
         expect(authed_page.get_by_role("heading", name="My Lists")).to_be_visible(timeout=8_000)
-        expect(authed_page.get_by_text("No custom lists yet", exact=False)).to_be_visible()
+        expect(authed_page.get_by_text("No lists yet", exact=False)).to_be_visible()
 
     def test_empty_lists_shows_create_button_in_header(self, authed_page: Page):
         authed_page.route("**/api/lists/**", lambda r: fulfill_json(r, paginated([])))
@@ -45,7 +45,7 @@ class TestListsEmpty:
         authed_page.route("**/api/lists/**", lambda r: fulfill_json(r, paginated([])))
         authed_page.goto("/lists")
         expect(authed_page.get_by_role("heading", name="My Lists")).to_be_visible(timeout=8_000)
-        expect(authed_page.get_by_role("button", name="Create a List")).to_be_visible()
+        expect(authed_page.get_by_role("button", name="Create a list")).to_be_visible()
 
 
 class TestListsModal:
@@ -158,7 +158,7 @@ class TestListsDelete:
         expect(authed_page.get_by_text('Delete "Favorites"?')).to_be_visible(timeout=5_000)
 
         authed_page.locator(".ant-popconfirm-buttons").get_by_role("button", name="Delete").click()
-        expect(authed_page.get_by_text("No custom lists yet", exact=False)).to_be_visible(timeout=5_000)
+        expect(authed_page.get_by_text("No lists yet", exact=False)).to_be_visible(timeout=5_000)
         assert len(deleted) == 1 and deleted[0].rstrip("/").endswith("/api/lists/1"), deleted
         expect(authed_page).to_have_url(re.compile(r"/lists$"))
 
