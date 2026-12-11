@@ -35,11 +35,11 @@ import { MutedTitlesContext } from "../context/MutedTitlesContext";
 import { downloadAllAsZip } from "../utils/export";
 import {
   getTMDBAuthStatus, type TMDBAuthStatus, getTMDBRequestToken, disconnectTMDB, uploadAvatar, removeAvatar,
-  getFollowedPeople, getAllEpisodeProgress, getMutedTitles, getDismissedRecommendations, clearLibrary, currentSessionGeneration, isCurrentSession,
+  getFollowedPeople, getAllEpisodeProgress, getMutedTitles, getDismissedRecommendations, clearLibrary, deleteAccount, currentSessionGeneration, isCurrentSession,
   sendVerificationEmail,
   type ClearLibraryResult,
 } from "../api/userApi";
-import userApi, { SessionEndedError } from "../api/userApi";
+import { SessionEndedError } from "../api/userApi";
 import { getApiError } from "../utils/apiError";
 import { FONT_SIZE } from "../constants/typography";
 import { AVATAR_INITIALS_TEXT } from "../constants/ui";
@@ -246,7 +246,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   const handleDeleteAccount = async () => {
     setDeleteLoading(true);
     try {
-      await userApi.delete("/auth/delete-account/", { data: { password: deletePassword } });
+      await deleteAccount(deletePassword);
       showSuccess("Account deleted.");
       onClose();
       logout();

@@ -11,6 +11,7 @@ import type {
 } from "./domain";
 import type { SnapshotFields } from "../utils/librarySnapshot";
 import type { RemoveManyResult } from "../utils/removeMany";
+import type { ReloadOptions } from "../utils/guardedReload";
 
 export interface UIContextType {
   searchTerm: string;
@@ -79,7 +80,7 @@ export interface ListsContextType {
   removeFromList(listId: number, itemId: number, type: string): Promise<void>;
   clearList(listId: number): Promise<void>;
   isInList(listId: number, id: number, type: string): boolean;
-  reloadLists(): Promise<void>;
+  reloadLists(options?: ReloadOptions): Promise<void>;
   /** Refreshed title/poster/score in every list holding the title (library-snapshots). */
   applySnapshot(id: number, type: string, fields: SnapshotFields): void;
   /** Removes several titles from one list, 500 per request, ordered like a clear (library-bulk-actions). */

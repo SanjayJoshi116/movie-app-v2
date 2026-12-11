@@ -34,6 +34,10 @@ services:
       # key on the client address it appends to X-Forwarded-For. Add one per
       # extra proxy/TLS terminator in front (set it in the shell or root .env).
       TRUSTED_PROXY_COUNT: "${TRUSTED_PROXY_COUNT:-1}"
+      # gunicorn worker processes, 1-8 (docker-entrypoint.sh refuses anything
+      # else). Each is roughly 170 MB; 1 suits a host serving one or two
+      # people. Set it in the shell or root .env, like TRUSTED_PROXY_COUNT.
+      WEB_WORKERS: "${WEB_WORKERS:-3}"
     volumes:
       - media_data:/app/media
     healthcheck:

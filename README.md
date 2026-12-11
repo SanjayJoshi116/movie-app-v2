@@ -31,7 +31,7 @@ CINE DB is a full-stack movie and TV tracking app: a React + TypeScript frontend
 - **57 REST API endpoints** across health check, TMDB proxy, auth, watchlist/watched, ratings, lists, stats, episode progress, follows, recommendations, notifications, and TMDB OAuth (`## API Overview` below)
 - **JWT auth** with silent refresh + rotation/blacklisting (coordinated across browser tabs), server-side logout, all other sessions revoked on password change/reset, email-based password reset
 - **Personalized recommendations** — K-means clustering (scikit-learn) over rating-weighted genre vectors, pre-computed and cached per user
-- **Dockerized, 3-service production stack** — nginx + React build, Django/Gunicorn, PostgreSQL (`## Docker Setup`)
+- **Dockerized, 3-service production stack** — nginx + React build, Django/Gunicorn (worker count set per deploy), PostgreSQL, with `manage.py doctor` to check a deploy's TMDB key, mail, keys and schema on demand (`## Docker Setup`)
 - **Responsive, 3-tier layout** — full sidebar (desktop), collapsible icon rail (tablet), bottom nav (phone) — no JS width checks, CSS-only breakpoints
 - **Four automated test suites**: Jest, Django pytest, Playwright (TS, ×2 viewports) and pytest-playwright, plus `tsc`, `eslint`, `ruff`, a `makemigrations --check` and a Docker image build with an nginx header check. All of it runs in CI on every push (`## Testing`)
 
@@ -107,6 +107,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Pinned Watchlist Titles** — Pin up to 50 watchlist titles; pinned titles that match the current search and filters show in a Pinned band above the grid, newest pin first. Pins survive the Watchlist CSV and the backup
 - **Select Mode** — Watched, Watchlist and list pages have Select: a checkbox per card, shift-click for a range, select all on the page. Add the selection to a list, mark it watched from the Watchlist (one dialog, runtimes looked up at a steady pace), or remove it (confirmed with the count)
 - **Didn't Finish Shelf** — Mark a started-and-abandoned title "Didn't finish" from its movie or TV page. Shelf titles have their own page (`/watched/didnt-finish`, linked from Watched), never count as watched, and are never recommended. Marking a title watched takes it off the shelf
+- **Open Tabs Stay in Step** — A change in one tab (marking watched, rating, a list edit, a follow, reading the bell, an import or a library clear) shows in your other open tabs within a moment, without reloading: they refresh that part in the background and keep the page on screen meanwhile. A tab in the background catches up once you return to it. Only the same account's tabs listen.
 - **Stored Titles Stay Current** — Opening a movie or TV page updates the title, poster and score stored with your library rows for it when they're out of date (a title added before release gets its poster and score), without ever erasing a stored poster
 - **Watchlist & Watched Filters** — Watchlist filters by media type (Movie/TV) and watched status; Watched filters by media type. Both persist search/sort/filter state in `sessionStorage` across navigation and offer a one-click "Clear filters" reset once any filter is active
 - **Search, Sort & Export** — Both Watchlist and Watched pages support title search, multiple sort options (newest, title, rating), and one-click CSV export. Every exported CSV is spreadsheet-safe: a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'` so Excel/Sheets show it as text, and the app's own importers remove it again, so backups round-trip exactly
@@ -143,7 +144,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Reduced Motion** — With the OS "reduce motion" setting on, page transitions, card hover effects, the Stats count-up, the Stats charts and the title marquee don't animate, and page changes and the Calendar's Jump to Today scroll instantly
 - **Fast Pages** — Each movie/TV detail page loads in one TMDB request (`append_to_response`), identical requests in flight are shared, the Django proxy caches TMDB answers (10 min–24 h by kind), library lists load 500 rows per request, images are sized for display (`w342` grid posters, `w1280` backdrops), and trailers load the YouTube player only when you press play
 - **TMDB Outages** — When TMDB can't be reached, the server answers with the last copy it fetched (details and genres up to 7 days old, browse lists up to a day; searches only while fresh), and the app shows one notice above the page: "Showing saved data, which may be out of date", or, when nothing was saved, that some pages can't load until TMDB is back. After repeated failures across several requests the server stops asking TMDB for 30 seconds instead of making every request wait out a timeout. Movie and TV detail answers carry only the images and credits the page shows, so they're much smaller
-- **Honest Load & Error States** — Every page shows loading, an error with in-place Retry, the empty state, or content — a failed request is never shown as "nothing here". Detail pages degrade per section and show "not found" for unknown ids, and the tab title names the state shown ("Movie not found", "Failed to load movie details", "Page Not Found"). With the Watchlist's Watched/Unwatched filter on, it waits for the watched history (skeleton, or the error with Retry), never showing a grid built on missing data
+- **Honest Load & Error States** — Every page shows loading, an error with in-place Retry, the empty state, or content — a failed request is never shown as "nothing here". Detail pages degrade per section and show "not found" for unknown ids, and the tab title names the state shown ("Movie not found", "Failed to load movie details", "Page Not Found"). With the Watchlist's Watched/Unwatched filter on, it waits for the watched history (skeleton, or the error with Retry), never showing a grid built on missing data. A request that gets no answer (a phone leaving Wi-Fi, a stalled connection) ends after 45 seconds (3 minutes for imports, bulk removals, photo uploads, clearing the library and deleting the account) with "Can't reach the server", so a spinner or a held dialog never waits forever and the action can be tried again
 - **Back Stays in the App** — A detail or person page's Back button goes back in history only when there's an in-app page to return to; opened in a new tab or from another site, it goes to Movies, TV Shows or People. Browser Back to People restores its loaded pages and scroll
 - **Confirm Buttons Stay Tappable** — On library cards, an icon's tooltip hides while its confirmation is open, so the confirm button is never covered (on touch screens too)
 - **Toast Notifications** — Feedback on watchlist, watched, list, follow, and rating actions, shown only after the server confirms; a double-click sends one request and shows one toast
@@ -249,22 +250,29 @@ backend/
 │   │                            #   _compute_for_you / _compute_personalized are standalone fns
 │   │                            #   called by views (cache hit) and management command (pre-compute)
 │   ├── management/
+│   │   ├── accounts.py                     # Account creation under registration's rules, shared by
+│   │   │                                   #   create_account and seed_demo (password prompt / stdin)
 │   │   └── commands/
 │   │       ├── compute_recommendations.py  # Management command: pre-computes rec cache for all users;
 │   │       │                               #   run at startup by both paths; skips users backing off
 │   │       │                               #   after a TMDB failure, claims each stale user's row
 │   │       │                               #   (claim_stale_refresh) so no poll computes it twice
+│   │       ├── doctor.py                   # On-demand live checks: TMDB key, mail login, session decrypt counts,
+│   │       │                               #   cache tables, migrations; redacted, read-only, exit 1 on a failure
 │   │       ├── prune_media_cache.py        # Deletes TMDBMediaCache rows past CACHE_TTL_DAYS that no watched
 │   │       │                               #   entry uses (startup step, both paths)
+│   │       ├── seed_demo.py                # Creates an account with a two-year demo library from
+│   │       │                               #   demo_library.json through the bulk views (no TMDB call)
 │   │       └── rotate_tmdb_sessions.py     # Re-encrypts stored TMDB sessions under the first TMDB_SESSION_KEYS key
 │   │                                       #   (rows locked, so a concurrent connect/disconnect is kept)
+│   ├── demo_library.json        # Bundled real TMDB titles, people and shows for seed_demo (generated once)
 │   ├── secret_fields.py         # EncryptedSessionField: TMDB session_id encrypted at rest (Fernet/MultiFernet)
 │   ├── genre_families.py        # Maps TMDB movie/TV genre ids into shared families (recs + Stats);
 │   │                            #   discover calls convert back to each type's own ids
 │   ├── tmdb_client.py           # Server-side TMDB API client: the one pooled, retrying session every TMDB call uses
 │   └── tests/                   # pytest suite (see ## Testing)
 ├── docker-entrypoint.sh         # Prod container entrypoint: migrate → createcachetable → gunicorn
-│                                #   (threaded: 3 workers × 8 threads), with flushexpiredtokens and
+│                                #   (threaded: WEB_WORKERS (default 3) × 8 threads), with flushexpiredtokens and
 │                                #   prune_media_cache (each capped at 60s) → compute_recommendations
 │                                #   (capped at 30s) running in the background beside it
 ├── warmup.py                  # Time-boxed best-effort startup steps (token flush, media-cache prune, recommendations warm-up) used by start.py, which starts runserver first and runs them beside it
@@ -313,6 +321,8 @@ src/
 │   │                            #   and Person pages; optional section title and per-item subtitle, limit=20 default
 │   ├── ReviewsSection.tsx       # 2-column review cards, shared by Movie/TV detail pages
 │   ├── ConfirmIconButton.tsx    # Icon button + Popconfirm; its Tooltip hides while the confirm is open
+│   ├── CrossTabSync.tsx         # Mounted once in index.tsx: reloads collections another tab of the same
+│   │                            #   account changed, quietly, batched, one at a time, only while visible
 │   ├── RateQueuePrompt.tsx      # "N watched titles aren't rated · Rate them" (Watched, Recommendations)
 │   ├── HotTakes.tsx             # Stats' Hot takes: rating habit, contrarian score, guilty pleasures / not for you
 │   ├── ImportProgress.tsx       # "Looking up posters: n / total" status line for imports
@@ -430,6 +440,8 @@ src/
 │   ├── csvParse.ts              # RFC 4180 CSV parser (quoted newlines, BOM, delimiter detection),
 │   │                            #   strips export.ts's formula-neutralizing `'`; per-column parsers (strict
 │   │                            #   parseId, real-moment times) shared by every importer incl. backups
+│   ├── crossTabSync.ts          # collectionsForWrite (write path → collection names) and the BroadcastChannel
+│   │                            #   announce (names + account id only, coalesced 500 ms, sent on pagehide)
 │   ├── goBack.ts                # Detail/person Back: `from`, else history only if an in-app entry, else section
 │   ├── pacedLookup.ts           # Paced TMDB lookups (90/min, 4 in flight, waits out 429 Retry-After)
 │   ├── importPosters.ts         # Import poster/score lookups through pacedLookup: once per title, file values win, reports misses
@@ -481,6 +493,8 @@ src/
 │   │                            #   AVATAR_INITIALS_TEXT — shared across pages
 │   ├── genres.ts                # Static TMDB genre list for filter UI
 │   ├── limits.ts                # INT32_MAX (the server's integer bound: imported ids, route ids)
+│   ├── network.ts               # REQUEST_TIMEOUT_MS (45 s, every client's default) and LONG_REQUEST_TIMEOUT_MS
+│   │                            #   (180 s: bulk chunks/removes, avatar, clear library, delete account)
 │   ├── providers.ts             # PROVIDER_SEARCH_URLS — TMDB provider_id → deep-link URL builder
 │   ├── taste.ts                 # LIKED_ABOVE / isLiked() — a rating above 4 seeds recommendations (mirrors the backend)
 │   ├── followScopes.ts          # FollowScope values and labels (mirrors FollowedPerson.scope)
@@ -669,6 +683,24 @@ docker compose up --build
 
 The app will be available at `http://localhost`. If `.env.db` is missing, compose refuses to start and names the file.
 
+4. Check that the configuration actually works (startup only checks that each setting is present and well-formed):
+
+```bash
+docker compose exec backend python manage.py doctor
+```
+
+It prints one line per check: TMDB accepts the API key, the mail backend opens a connection (and logs in, for SMTP; no mail is sent), every stored TMDB session decrypts with `TMDB_SESSION_KEYS` (counts only), the database cache tables exist, and no migration is unapplied. It exits with status 1 when a check failed, names only the error type (never a key or password) and changes nothing. A console or in-memory mail backend is a warning: reset links are never delivered.
+
+### Worker count on small hosts
+
+The backend runs 3 gunicorn worker processes (8 threads each) by default. Each worker loads Django, numpy and scikit-learn on its own, roughly 170 MB, so the three-worker floor is over 500 MB before any request. On a host serving one or two people, set `WEB_WORKERS` in the shell or the root `.env` (not `.env.docker`) and restart the backend:
+
+```bash
+WEB_WORKERS=1 docker compose up -d backend
+```
+
+It accepts a whole number from 1 to 8; anything else stops the container at startup with a message naming `WEB_WORKERS`. Threads per worker and the request timeout stay fixed, so every endpoint's time budget is unchanged. With one worker, a crashed worker drops requests for the moment gunicorn takes to restart it.
+
 ### Closing registration and creating accounts
 
 Registration is open to anyone who can reach the server by default. On an instance exposed to the internet, set `REGISTRATION=closed` in `.env.docker` and restart the backend container (`docker compose up -d backend`): the register endpoint then answers `403`, the sign-in page stops offering "Register" and `/register` says registration is closed. The frontend reads the mode at run time (`GET /api/auth/config/`), so no image rebuild is needed. Unset it and restart to reopen; existing accounts keep working either way.
@@ -695,7 +727,9 @@ The account gets a random password nobody sees, and the address is mailed a link
 
 **Breaking: `TMDB_SESSION_KEYS` is required (`encrypt-tmdb-session`):** with `DEBUG` off the backend refuses to start without it. Add it to `.env.docker` (generator above) *before* upgrading; the upgrade's migration then encrypts the TMDB sessions already stored, and connected users stay connected. Rolling back: `docker compose exec backend python manage.py migrate userdata 0030` decrypts them again before you start the older image.
 
-**Rotating the TMDB session key:** put the new key first and keep the old one (`TMDB_SESSION_KEYS=new,old`), restart, run `docker compose exec backend python manage.py rotate_tmdb_sessions`, then remove the old key and restart. A session whose key is gone reads as "not connected" and the user reconnects.
+**After every upgrade or key change**, run `docker compose exec backend python manage.py doctor` (see Docker Setup step 4). A wrong TMDB key, SMTP password or a dropped session key boots cleanly and only fails later, when someone uses that feature.
+
+**Rotating the TMDB session key:** put the new key first and keep the old one (`TMDB_SESSION_KEYS=new,old`), restart, run `docker compose exec backend python manage.py rotate_tmdb_sessions`, then remove the old key and restart. A session whose key is gone reads as "not connected" and the user reconnects. `doctor` reports how many stored sessions the configured keys can't read, so run it before dropping the old key.
 
 **`FRONTEND_URL` is required (0.26.0):** with `DEBUG` off the backend refuses to start unless `.env.docker` sets `FRONTEND_URL` to the app's absolute `http(s)` address (the base of password-reset links). The template above already has it.
 
@@ -761,6 +795,17 @@ The Docker Compose setup above is a complete production stack (nginx + React bui
 
 ## Testing
 
+### Manual checks with a demo account
+
+Pages that show library data (Stats, hot takes, For You, the rate page, the calendar's followed releases, the bell) only show their empty states on a fresh account. Seed one with a realistic library instead:
+
+```bash
+DEBUG=True "$DJANGO_PYTHON" backend/manage.py seed_demo demo   # prompts for a password; --password-stdin for scripts
+docker compose exec backend python manage.py seed_demo demo   # the same in Docker
+```
+
+It creates the account under registration's rules and fills it from bundled data (no TMDB call): about 150 watched titles over the last two years with times, zones, runtimes and platforms, ratings with a few reviews, a watchlist with pins, a Didn't finish shelf, four lists, ten followed people and episode progress on five shows. Dates are relative to today; `--seed N` changes which titles land where. An existing username is refused.
+
 ### Unit tests — Jest
 
 Covers core hook and context logic (including load/error states, in-flight dedupe and stale-page discard), the authenticated API client's session handling, bulk-import chunking, and the backup/CSV round-trip. Hooks are tested with mocked `AuthContext` and `userApi`; the API client tests run against an in-memory fake server (rotating refresh tokens) — no backend required.
@@ -775,7 +820,7 @@ src/hooks/__tests__/
 ├── useSelection.test.ts         # Shift ranges from the anchor, select all on page, reset on change
 ├── removeMany.test.ts           # Bulk remove: same selection joins, a different one runs on its own
 ├── useLibrarySnapshotRefresh.test.tsx # Refreshes only stale copies, silent on failure
-├── useWatched.test.ts
+├── useWatched.test.ts           # Incl. quiet reload: no loading state, a failure keeps the list with no error
 ├── useRatings.test.ts
 ├── useLists.test.ts
 ├── libraryOrdering.test.ts      # Loading from first render after sign-in; unmark/remove/add queue behind pending writes
@@ -804,6 +849,10 @@ src/api/__tests__/
                                   #   X-Timezone header sent (omitted if Intl fails); a 401 after another
                                   #   tab signed out rejects as SessionChangedError, no forced logout
 ├── bulkImport.test.ts            # 500-entry chunking + per-chunk result aggregation
+├── crossTabAnnounce.test.ts      # A successful write announces for the bound account; reads, snapshot, failures
+│                                 #   and a signed-out tab announce nothing
+├── requestTimeouts.test.ts       # Default 45 s limit on every client, 180 s on bulk/avatar/clear/delete calls;
+│                                 #   a timeout reads as CONNECTION_ERROR, no retry, frees its inflight slot
 ├── tmdb.test.ts                  # Token attached; a 401 retries once without it; never logs out;
 │                                 #   identical in-flight GETs shared, failures not kept; only this tab's
 │                                 #   account token, an expired token sent once
@@ -831,6 +880,8 @@ src/utils/__tests__/
 ├── ics.test.ts                   # DTSTAMP, escaped SUMMARY, line folding
 ├── inflight.test.ts              # Same-key dedupe, independent keys, cleared after rejection; add/clear order
 ├── guardedReload.test.ts         # Write-settled rerun; newest of overlapping reloads wins, older settle with it
+├── crossTabSync.test.ts         # Write path → collections table, an import coalesces to one message,
+│                                 #   nothing for an ended session, no-op without BroadcastChannel
 ├── filterByGenreOverlap.test.ts  # Overlap rule, fallback, items without genre_ids, null items, no source genres
 ├── listImport.test.ts            # Undated rows reversed, dated rows kept
 ├── personCredits.test.ts         # Newest first, crew merged per title, movie/TV with one id kept apart
@@ -857,6 +908,8 @@ src/utils/__tests__/
 └── documentTheme.test.ts         # Body class, color-scheme and theme-color follow the theme
 
 src/components/__tests__/
+├── CrossTabSync.test.tsx         # Same account reloads named collections once per batch, quietly; other account
+│                                 #   and signed-out ignored; hidden tab waits; sign-out drops the batch
 ├── AuthStage.test.tsx            # Wordmark as h1, tagline, card heading and content
 ├── Wordmark.test.tsx             # Heading level, optional size, extra class
 ├── EpisodeGuide.test.tsx         # Spoiler shield: hidden content absent, reveal, switch, waits for progress (first season prefetched), Retry keeps the list, opens on tracked season
@@ -961,6 +1014,11 @@ backend/userdata/tests/
 │                                   #   rotate_tmdb_sessions, migration 0031 forward/rerun/reverse
 ├── test_list_indexes.py            # Each library list's order_by has a matching (user, -date, -id) index in Meta
 ├── test_prune_media_cache.py       # Stale unwatched cache rows deleted, watched/fresh kept
+├── test_seed_demo.py               # seed_demo: every collection over two years, no TMDB call, existing username
+│                                   #   and weak password refused, failed write rolls back, backfill copies from cache
+├── test_doctor.py                  # doctor: all ok → 0; refused key, unreachable TMDB, refused SMTP login,
+│                                   #   unreadable sessions, missing cache table, unapplied migration → 1;
+│                                   #   console mail warns; no key/password/session printed; no DB writes
 ├── test_app_config.py              # No Django admin; backend/.env.example lists every variable settings.py reads
 ├── test_nginx_conf.py              # No add_header in a location, /static/ 404s, index.html no-cache,
 │                                   #   immutable /static/ cache (not on 404s), gzip off for /api/ and /media/,
@@ -979,6 +1037,8 @@ backend/userdata/tests/
 │                                   #   detail trim (cast/crew/images), stale fallback (compressed entries kept by kind:
 │                                   #   search fresh-only, lists 1 day, the rest 7 days), circuit breaker (3+ paths,
 │                                   #   pause, 503 + Retry-After, one probe; own errors don't count)
+├── test_request_timeouts.py       # Frontend request limits (src/constants/network.ts) stay ≥ gunicorn --timeout + 10
+│                                   #   and above every endpoint budget; the long limit is longer
 ├── test_budget_notice.py           # metadataPending/detailsPending + tmdbBudgetSpent, no TMDB call, kept row keeps its count,
 │                                   #   frontend DAILY_TITLE_FETCHES matches the backend's
 ├── test_pagination.py              # Library lists accept page_size up to 500
@@ -1093,6 +1153,7 @@ e2e/
 │                           #   register, forgot password, redirect guards
 ├── movies.spec.ts         # Movie/TV browse, category buttons, search, detail navigation
 ├── watchlist.spec.ts      # Empty state, add/remove, export CSV, watched list (incl. a two-page history)
+├── cross-tab-sync.spec.ts # Two tabs: marked watched in one, the other's Watchlist follows with no reload
 ├── detail-and-nav.spec.ts # No stray 0, Where to Watch, grid posters as links, Back targets, crew tab,
 │                           #   Mark as Watched runtime, Add to List states, region change in Edit Profile
 ├── stats.spec.ts          # Genre tooltip label, keyboard heatmap, empty genres, gap months plotted, hot takes

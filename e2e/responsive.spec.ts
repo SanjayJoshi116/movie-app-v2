@@ -83,7 +83,9 @@ test.describe("Responsive layout", () => {
     expect(await viewportMeta()).toContain("interactive-widget=resizes-content");
     await page.locator(".app-sidebar").getByRole("link", { name: "Watchlist" }).first().click();
     await expect(page).toHaveURL(/\/watchlist/);
-    expect(await viewportMeta()).toBe("width=device-width, initial-scale=1");
+    // The address changes before the lazy page replaces the account page,
+    // whose unmount restores the tag: wait for it.
+    await expect.poll(viewportMeta).toBe("width=device-width, initial-scale=1");
   });
 
   for (const path of ["/movies", "/tv", "/anime"]) {

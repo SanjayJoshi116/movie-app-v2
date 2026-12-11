@@ -139,7 +139,9 @@ function NotificationBell({ buttonClassName, placement = "topLeft", autoAdjustOv
         </div>
       )}
     >
-      <Tooltip title="Notifications">
+      {/* Never over its own open list: on a phone the tap leaves the tooltip
+          up, right where the list's first item opens. */}
+      <Tooltip title="Notifications" open={open ? false : undefined}>
         <Badge count={unreadCount} size="small" offset={[-2, 2]} overflowCount={99}>
           <Button
             type="text"

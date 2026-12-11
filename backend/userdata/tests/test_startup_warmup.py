@@ -156,6 +156,10 @@ class ThreadedServerTests(TestCase):
 
     def test_gunicorn_runs_threaded_workers(self):
         self.assertIn("--worker-class gthread", GUNICORN_LINE)
+        # web-workers-env: the worker count comes from the env, threads and
+        # timeout stay literal (the pool sizes and budget pins read them).
+        self.assertIn('--workers "$WEB_WORKERS"', GUNICORN_LINE)
+        self.assertRegex(GUNICORN_LINE, r"--threads \d+ ")
         threads = int(re.search(r"--threads (\d+)", GUNICORN_LINE).group(1))
         self.assertGreaterEqual(threads, 4)
         self.assertRegex(GUNICORN_LINE, r"--timeout \d+")  # still explicit: the budget pins read it
@@ -175,3 +179,41 @@ class ThreadedServerTests(TestCase):
         self.assertGreaterEqual(tmdb_client.SESSION_POOL_SIZE, sum(pools))
         adapter = tmdb_client._session.get_adapter("https://api.tmdb.org")
         self.assertEqual(adapter._pool_maxsize, tmdb_client.SESSION_POOL_SIZE)
+
+
+WORKERS_SNIPPET = re.search(r"# >>> WEB_WORKERS\n(.*?)# <<< WEB_WORKERS", ENTRYPOINT, re.S).group(1)
+
+
+class WebWorkersTests(TestCase):
+    """web-workers-env: WEB_WORKERS is checked before migrate, 1-8, default 3."""
+
+    def test_checked_before_migrate(self):
+        self.assertLess(ENTRYPOINT.index("# >>> WEB_WORKERS"), ENTRYPOINT.index("python manage.py migrate"))
+
+    @skipUnless(shutil.which("sh"), "needs a POSIX sh")
+    def test_accepts_one_to_eight_and_defaults_to_three(self):
+        cases = {"1": "1", "8": "8", "": "3", None: "3"}
+        for value, expected in cases.items():
+            with self.subTest(value=value):
+                result = self._run(value)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+
+    @skipUnless(shutil.which("sh"), "needs a POSIX sh")
+    def test_refuses_anything_else_naming_the_variable(self):
+        for value in ("0", "9", "three", "10", "-1", " 3"):
+            with self.subTest(value=value):
+                result = self._run(value)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("WEB_WORKERS must be a whole number from 1 to 8", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    @staticmethod
+    def _run(value):
+        env = {k: v for k, v in os.environ.items() if k != "WEB_WORKERS"}
+        if value is not None:
+            env["WEB_WORKERS"] = value
+        return subprocess.run(
+            [shutil.which("sh"), "-c", WORKERS_SNIPPET + 'echo "$WEB_WORKERS"\n'],
+            env=env, capture_output=True, text=True, timeout=10,
+        )

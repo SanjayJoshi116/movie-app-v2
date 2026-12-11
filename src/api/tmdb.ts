@@ -20,9 +20,14 @@ import {
 import { localISODate } from "../utils/formatDate";
 import { currentAccessToken } from "./userApi";
 import { markTmdbLive, markTmdbSaved, markTmdbUnreachable } from "../utils/tmdbStatus";
+import { REQUEST_TIMEOUT_MS } from "../constants/network";
 
-// Same-origin by default (see DJANGO_BASE in userApi.ts).
-const api = axios.create({ baseURL: process.env.REACT_APP_TMDB_BASE_URL || "/api/tmdb" });
+// Same-origin by default (see DJANGO_BASE in userApi.ts). The proxy answers
+// within PROXY_DEADLINE_SECONDS (20 s), well under the default limit.
+const api = axios.create({
+  baseURL: process.env.REACT_APP_TMDB_BASE_URL || "/api/tmdb",
+  timeout: REQUEST_TIMEOUT_MS,
+});
 
 /** Exported for tests only. */
 export { api as tmdbApi };

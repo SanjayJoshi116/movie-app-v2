@@ -7,19 +7,25 @@ import type {
 import { deviceTimeZone } from "../utils/formatDate";
 import type { SnapshotFields } from "../utils/librarySnapshot";
 import type { FollowScope } from "../constants/followScopes";
+import { LONG_REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../constants/network";
+import { announce, collectionsForWrite } from "../utils/crossTabSync";
 
 // Same-origin by default: nginx routes /api in production, and in development
 // CRA's `proxy` (package.json) forwards it to Django over 127.0.0.1, so there's
 // no CORS preflight and no localhost-resolves-to-::1 connect delay.
 const DJANGO_BASE = process.env.REACT_APP_API_BASE_URL || "/api";
 
+// Every request fails after REQUEST_TIMEOUT_MS without an answer
+// (request-timeouts); the long calls below pass LONG_REQUEST_TIMEOUT_MS.
 const userApi = axios.create({
   baseURL: DJANGO_BASE,
+  timeout: REQUEST_TIMEOUT_MS,
 });
 
 // No auth interceptors — for public endpoints (login, register, password reset)
 export const publicApi = axios.create({
   baseURL: DJANGO_BASE,
+  timeout: REQUEST_TIMEOUT_MS,
 });
 
 
@@ -329,6 +335,20 @@ userApi.interceptors.response.use(
   }
 );
 
+// cross-tab-library-sync: a successful library write tells this account's
+// other tabs which collections changed (names only; see utils/crossTabSync).
+// Every write path (single, bulk, clear, restore) goes through here, so a new
+// one is covered without a call of its own.
+userApi.interceptors.response.use((res) => {
+  const collections = collectionsForWrite(res.config.method, res.config.url);
+  const userId = boundUserId;
+  if (collections.length > 0 && userId !== null && userId > 0) {
+    const gen = currentSessionGeneration();
+    announce(collections, userId, () => isCurrentSession(gen));
+  }
+  return res;
+});
+
 export type PersonalizedRecItem = {
   id: number;
   type: "movie" | "tv";
@@ -366,7 +386,7 @@ export const fetchForYouRecommendations = () =>
 export const uploadAvatar = (file: File) => {
   const formData = new FormData();
   formData.append("avatar", file);
-  return userApi.post("/auth/avatar/", formData);
+  return userApi.post("/auth/avatar/", formData, { timeout: LONG_REQUEST_TIMEOUT_MS });
 };
 
 export const removeAvatar = () => userApi.delete("/auth/avatar/");
@@ -390,7 +410,11 @@ export interface ClearLibraryResult {
 
 /** Empty the whole library in one password-gated step (the account stays). */
 export const clearLibrary = (password: string) =>
-  userApi.post<ClearLibraryResult>("/auth/clear-library/", { password });
+  userApi.post<ClearLibraryResult>("/auth/clear-library/", { password }, { timeout: LONG_REQUEST_TIMEOUT_MS });
+
+/** Delete the account (password-gated). Long: it removes every library row. */
+export const deleteAccount = (password: string) =>
+  userApi.delete("/auth/delete-account/", { data: { password }, timeout: LONG_REQUEST_TIMEOUT_MS });
 
 /** Refresh the title, poster and score stored with every library row the user
  *  has for one title (library-snapshots). Sent by a detail page only when a
@@ -602,7 +626,9 @@ export async function bulkRemove(
     const chunk = items.slice(i, i + BULK_REMOVE_CHUNK);
     let removed: number | null;
     try {
-      ({ data: { removed } } = await userApi.post<{ removed: number }>(url, { items: chunk }));
+      ({ data: { removed } } = await userApi.post<{ removed: number }>(
+        url, { items: chunk }, { timeout: LONG_REQUEST_TIMEOUT_MS },
+      ));
     } catch {
       removed = null;
     }
@@ -680,7 +706,9 @@ async function postBulkChunks<T>(url: string, entries: T[], { guard }: BulkOptio
     // Outside the try: a session that ended isn't a failed chunk, it ends the import.
     guard?.check();
     try {
-      const { data } = await userApi.post<BulkImportResponseDTO>(url, { entries: chunk });
+      const { data } = await userApi.post<BulkImportResponseDTO>(
+        url, { entries: chunk }, { timeout: LONG_REQUEST_TIMEOUT_MS },
+      );
       addBulkResult(result, data);
     } catch {
       result.failed += chunk.length;

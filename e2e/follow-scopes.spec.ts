@@ -25,7 +25,9 @@ test("change a follow's scope on the Following page", async ({ page }) => {
   await page.goto("/following");
   const picker = page.getByRole("combobox", { name: "What counts from Greta Gerwig" });
   await expect(picker).toBeEnabled();
-  await picker.click();
+  // The select's input sits under the shown value, which takes the click:
+  // open it through the select box itself, as a user does.
+  await page.locator(".ant-select", { has: picker }).click();
   await page.getByRole("option", { name: "Directing & writing" }).click();
 
   await expect(page.getByText("Greta Gerwig: Directing & writing")).toBeVisible();

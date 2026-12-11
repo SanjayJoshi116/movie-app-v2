@@ -56,7 +56,7 @@ jest.mock("../../api/userApi", () => ({
   getAllEpisodeProgress: jest.fn(() => Promise.resolve([])),
   getMutedTitles: jest.fn(() => Promise.resolve([])),
   getDismissedRecommendations: jest.fn(() => Promise.resolve([])),
-  clearLibrary: jest.fn(),
+  clearLibrary: jest.fn(), deleteAccount: jest.fn(),
   currentSessionGeneration: () => 1,
   isCurrentSession: () => true,
 }));

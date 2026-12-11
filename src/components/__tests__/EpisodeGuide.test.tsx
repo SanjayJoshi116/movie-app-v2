@@ -187,3 +187,20 @@ describe("a season named in the address (show-news-bell)", () => {
     expect(mockFetch).toHaveBeenLastCalledWith(1, 2);
   });
 });
+
+it("a malformed season answer empties the list instead of breaking the page", async () => {
+  // A show object where the season belongs: no episodes array at all.
+  mockFetch.mockImplementation(() => Promise.resolve({ data: { id: 1, name: "Show", seasons: [] } }));
+  render(<EpisodeGuide tvId={1} seasons={seasons} progress={null} />);
+  expect(await screen.findByText("0 episodes")).toBeInTheDocument();
+});
+
+it("drops malformed episode entries and keeps the rest", async () => {
+  const good = seasonDetail(1);
+  mockFetch.mockImplementation(() => Promise.resolve({
+    data: { ...good, episodes: [null, "x", { name: "no number" }, good.episodes[0]] },
+  }));
+  render(<EpisodeGuide tvId={1} seasons={seasons} progress={null} />);
+  fireEvent.click(await screen.findByText("1 episode"));
+  expect(screen.getByText("S1 title 1")).toBeInTheDocument();
+});

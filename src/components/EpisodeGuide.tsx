@@ -5,9 +5,10 @@ import { LoadError } from "./LoadError";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import { StarFilled, CalendarOutlined, ClockCircleOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { fetchTVSeason } from "../api/tmdb";
-import type { TMDBTVSeason, TMDBSeasonDetail } from "../types";
+import type { TMDBEpisode, TMDBTVSeason, TMDBSeasonDetail } from "../types";
 import { FONT_SIZE } from "../constants/typography";
 import { RATING_GOLD, STILL_URL } from "../constants/ui";
+import { arrayOr, objectOr } from "../utils/appended";
 import { formatDateDMY } from "../utils/formatDate";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { isEpisodeHidden, type ShieldProgress } from "../utils/spoilerShield";
@@ -25,6 +26,16 @@ interface Props {
 }
 
 const STILL_SIZE = { width: 140, height: 79, borderRadius: 6, flexShrink: 0 } as const;
+
+/** Every season answer goes into the cache through here: a malformed one
+ *  empties the list instead of breaking the page. */
+function normalizeSeason(raw: unknown, seasonNumber: number): TMDBSeasonDetail {
+  const data = { ...objectOr<Partial<TMDBSeasonDetail>>(raw, {}), season_number: seasonNumber } as TMDBSeasonDetail;
+  data.episodes = arrayOr<TMDBEpisode>(data.episodes).filter(
+    (ep) => ep !== null && typeof ep === "object" && typeof ep.episode_number === "number",
+  );
+  return data;
+}
 
 const EpisodeGuide = ({
   tvId, seasons, progress = null, progressLoading = false, progressError = false, watched = false, initialSeason,
@@ -62,9 +73,10 @@ const EpisodeGuide = ({
     setLoading(true);
     try {
       const res = await fetchTVSeason(tvId, seasonNumber);
-      cache.current[seasonNumber] = res.data;
+      const data = normalizeSeason(res.data, seasonNumber);
+      cache.current[seasonNumber] = data;
       if (requestedSeason.current !== seasonNumber) return;
-      setSeasonData(res.data);
+      setSeasonData(data);
     } catch {
       if (requestedSeason.current === seasonNumber) setFailed(true);
     } finally {
@@ -91,7 +103,7 @@ const EpisodeGuide = ({
     if (progressLoading) {
       const likely = namedSeason ?? firstSeason;
       fetchTVSeason(tvId, likely)
-        .then((res) => { cache.current[likely] = res.data; })
+        .then((res) => { cache.current[likely] = normalizeSeason(res.data, likely); })
         .catch(() => {});
       return;
     }

@@ -30,23 +30,35 @@ export function paginated<T>(
   return { count, next, previous: null, results: items };
 }
 
+/** The strict catch-all every test page gets: returns the list of unmocked
+ *  app API calls, which `expectAllMocked` fails on. A test that opens a
+ *  second page (another tab) installs it there too. */
+export async function installCatchAll(page: Page): Promise<string[]> {
+  const urls: string[] = [];
+  await page.route("**/api/**", (route) => {
+    const url = route.request().url();
+    // Decorative TMDB calls (hero banner, providers...) get an empty page
+    // rather than failing every test that doesn't care about them.
+    if (url.includes("/api/tmdb/")) return route.fulfill({ json: EMPTY_TMDB_PAGE });
+    urls.push(`${route.request().method()} ${url}`);
+    return route.fulfill({ status: 501, json: { detail: `unmocked: ${url}` } });
+  });
+  // Signed-out pages read the registration mode on load (registration-modes).
+  // Registered after the catch-all, so it wins; a test's own route wins over it.
+  await page.route("**/api/auth/config/**", (route) => route.fulfill({ json: { registration: "open" } }));
+  return urls;
+}
+
+export function expectAllMocked(urls: string[]) {
+  expect(urls, `Unmocked app API calls (add a page.route for each):\n${urls.join("\n")}`).toEqual([]);
+}
+
 export const test = base.extend<{ unmocked: string[] }>({
   unmocked: [
     async ({ page }, use) => {
-      const urls: string[] = [];
-      await page.route("**/api/**", (route) => {
-        const url = route.request().url();
-        // Decorative TMDB calls (hero banner, providers...) get an empty page
-        // rather than failing every test that doesn't care about them.
-        if (url.includes("/api/tmdb/")) return route.fulfill({ json: EMPTY_TMDB_PAGE });
-        urls.push(`${route.request().method()} ${url}`);
-        return route.fulfill({ status: 501, json: { detail: `unmocked: ${url}` } });
-      });
-      // Signed-out pages read the registration mode on load (registration-modes).
-      // Registered after the catch-all, so it wins; a test's own route wins over it.
-      await page.route("**/api/auth/config/**", (route) => route.fulfill({ json: { registration: "open" } }));
+      const urls = await installCatchAll(page);
       await use(urls);
-      expect(urls, `Unmocked app API calls (add a page.route for each):\n${urls.join("\n")}`).toEqual([]);
+      expectAllMocked(urls);
     },
     { auto: true },
   ],

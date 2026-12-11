@@ -36,7 +36,7 @@ jest.mock("../../api/userApi", () => ({
   getTMDBAuthStatus: jest.fn(),
   getTMDBRequestToken: jest.fn(), disconnectTMDB: jest.fn(), uploadAvatar: jest.fn(), removeAvatar: jest.fn(),
   getFollowedPeople: jest.fn(), getAllEpisodeProgress: jest.fn(),
-  clearLibrary: jest.fn(), currentSessionGeneration: () => 1, isCurrentSession: () => true,
+  clearLibrary: jest.fn(), deleteAccount: jest.fn(), currentSessionGeneration: () => 1, isCurrentSession: () => true,
 }));
 
 beforeAll(() => {

@@ -12,6 +12,7 @@ from rest_framework.test import APITestCase, APITransactionTestCase
 from userdata import lists_views
 from userdata.models import EpisodeProgress, UserList, UserListItem, WatchedEntry, WatchlistEntry
 from userdata.serializers import UserListItemSerializer
+from .test_db_constraints import drop_check_constraints
 
 PASSWORD = "Xk9#mQ2vTz8p"
 
@@ -68,7 +69,10 @@ class StoredOutOfRangeVoteTests(APITestCase):
         self.client.force_authenticate(user=self.user)
 
     def test_huge_stored_vote_is_left_out_of_stats(self, *_):
-        # Written before inputs were bounded; it made round_half_up raise.
+        # Written before inputs were bounded; it made round_half_up raise. The
+        # database refuses it now (db-check-constraints), so drop the rules
+        # inside this test's transaction to seed it as an old database holds it.
+        drop_check_constraints()
         WatchedEntry.objects.create(user=self.user, media_id=1, media_type="movie", title="A", vote_average=1e27)
         WatchedEntry.objects.create(user=self.user, media_id=2, media_type="movie", title="B", vote_average=8)
         res = self.client.get("/api/stats/")

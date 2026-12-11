@@ -115,18 +115,29 @@ TMDB_SESSION_DENIED = 3  # "Authentication failed: You do not have permissions t
 TMDB_INVALID_API_KEY = 7
 
 
+def _refusal_code(exc):
+    """TMDB's own `status_code` from an HTTP 401 answer, else None (an
+    unreadable body included)."""
+    response = getattr(exc, "response", None)
+    if not isinstance(exc, requests.HTTPError) or response is None or response.status_code != 401:
+        return None
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    return body.get("status_code") if isinstance(body, dict) else None
+
+
 def is_session_rejected(exc):
     """True when TMDB refused the user's session (401 with status_code 3).
     False for a refused server key (code 7), which must never touch a user's
     state, and for anything else, an unreadable body included."""
-    response = getattr(exc, "response", None)
-    if not isinstance(exc, requests.HTTPError) or response is None or response.status_code != 401:
-        return False
-    try:
-        body = response.json()
-    except ValueError:
-        return False
-    return isinstance(body, dict) and body.get("status_code") == TMDB_SESSION_DENIED
+    return _refusal_code(exc) == TMDB_SESSION_DENIED
+
+
+def is_key_refused(exc):
+    """True when TMDB refused the server's API key (401 with status_code 7)."""
+    return _refusal_code(exc) == TMDB_INVALID_API_KEY
 
 
 def _request(method, path, params=None, json=None, timeout=TMDB_TIMEOUT):

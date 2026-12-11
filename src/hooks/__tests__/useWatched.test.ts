@@ -269,3 +269,53 @@ describe("useWatched load mapping", () => {
     expect(result.current.watchedList[0]).toMatchObject({ releaseYear: 2021, originalLanguage: "en" });
   });
 });
+
+// cross-tab-library-sync: a quiet reload keeps the list on screen (no loading
+// state) and a failed one keeps the list with no error.
+describe("quiet reload", () => {
+  beforeEach(() => mockGet.mockReset());
+
+  const row = (n: number) => ({
+    id: n, mediaId: n, mediaType: "movie", title: `T${n}`, posterPath: null, voteAverage: 7,
+    watchedAt: "2026-12-01T20:00:00Z", watchedTz: "", runtimeMinutes: null, platform: null,
+    originalLanguage: null, releaseYear: null,
+  });
+  const page = (rows: unknown[]) => ({ data: { count: rows.length, next: null, previous: null, results: rows } });
+
+  test("a quiet reload never shows loading and applies the new list", async () => {
+    mockGet.mockResolvedValueOnce(page([row(1)]));
+    const { result } = renderHook(() => useWatched(), { wrapper });
+    await waitFor(() => expect(result.current.watchedList).toHaveLength(1));
+
+    let release!: (v: unknown) => void;
+    mockGet.mockReturnValueOnce(new Promise((r) => { release = r; }));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.reload({ quiet: true }); });
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.watchedList).toHaveLength(1);
+    await act(async () => { release(page([row(1), row(2)])); await pending; });
+    expect(result.current.watchedList).toHaveLength(2);
+  });
+
+  test("a failed quiet reload keeps the list and records no error", async () => {
+    mockGet.mockResolvedValueOnce(page([row(1)]));
+    const { result } = renderHook(() => useWatched(), { wrapper });
+    await waitFor(() => expect(result.current.watchedList).toHaveLength(1));
+
+    mockGet.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => { await result.current.reload({ quiet: true }); });
+    expect(result.current.watchedList).toHaveLength(1);
+    expect(result.current.error).toBeNull();
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  test("a normal reload still reports its failure", async () => {
+    mockGet.mockResolvedValueOnce(page([row(1)]));
+    const { result } = renderHook(() => useWatched(), { wrapper });
+    await waitFor(() => expect(result.current.watchedList).toHaveLength(1));
+
+    mockGet.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => { await result.current.reload().catch(() => undefined); });
+    expect(result.current.error).not.toBeNull();
+  });
+});

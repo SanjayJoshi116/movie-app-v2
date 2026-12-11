@@ -25,6 +25,10 @@ export interface FollowedPeopleContextType {
    *  fetches again, like retry(), and counts as a follow change, so the
    *  notifications refresh. */
   reload(): void;
+  /** Another tab changed the list (cross-tab-library-sync): fetches it again
+   *  in the background, keeping the list and `loading`/`error` as they are.
+   *  Does nothing until this tab has requested the list. */
+  quietReload(): Promise<void>;
   isFollowing(personId: number): boolean;
   /** `scope` defaults to "all" on the server (the follow nudge passes a narrower one). */
   follow(personId: number, name: string, profilePath: string | null, scope?: FollowScope): Promise<void>;
@@ -67,6 +71,23 @@ export function FollowedPeopleProvider({ children }: { children: ReactNode }) {
   const reloadSeq = useRef(0);
   const inflight = useRef(createInflight({ onSettle: () => { writeSeq.current += 1; } }));
 
+  // One load for the first fetch, retries and other tabs' changes. `quiet`
+  // (cross-tab-library-sync) keeps a failure silent: the list stays as it was.
+  const load = useCallback((quiet: boolean): Promise<void> => {
+    const gen = currentSessionGeneration();
+    // Dropped once the session changed, so another account's list is never applied.
+    const live = () => isCurrentSession(gen);
+    // A rerun (a follow settled meanwhile) never goes out for a dead session:
+    // after a sign-out it would 401 with no token and force a logout.
+    const fetchIfLive = () => (live() ? getFollowedPeople() : Promise.reject(new SessionEndedError()));
+    return guardedReload(writeSeq, fetchIfLive, (data) => {
+      if (live()) { setFollowed(data); setError(false); }
+    }, { reloadSeq, onSettled: () => { if (live()) setLoaded(true); } })
+      // Keep whatever we had: an empty list here used to read as "not following
+      // anyone" on the Following page and as "Follow" on every person card.
+      .catch(() => { if (live() && !quiet) setError(true); });
+  }, []);
+
   useEffect(() => {
     if (!isAuthenticated) {
       setFollowed([]);
@@ -76,19 +97,8 @@ export function FollowedPeopleProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (!requested) return;
-    const gen = currentSessionGeneration();
-    // Dropped once the session changed, so another account's list is never applied.
-    const live = () => isCurrentSession(gen);
-    // A rerun (a follow settled meanwhile) never goes out for a dead session:
-    // after a sign-out it would 401 with no token and force a logout.
-    const fetchIfLive = () => (live() ? getFollowedPeople() : Promise.reject(new SessionEndedError()));
-    guardedReload(writeSeq, fetchIfLive, (data) => {
-      if (live()) { setFollowed(data); setError(false); }
-    }, { reloadSeq, onSettled: () => { if (live()) setLoaded(true); } })
-      // Keep whatever we had: an empty list here used to read as "not following
-      // anyone" on the Following page and as "Follow" on every person card.
-      .catch(() => { if (live()) setError(true); });
-  }, [isAuthenticated, requested, retryToken]);
+    load(false);
+  }, [isAuthenticated, requested, retryToken, load]);
 
   const request = useCallback(() => setRequested(true), []);
 
@@ -97,6 +107,10 @@ export function FollowedPeopleProvider({ children }: { children: ReactNode }) {
     setLoaded(false);
     setRetryToken((t) => t + 1);
   }, []);
+
+  const quietReload = useCallback(() => {
+    return isAuthenticated && requested ? load(true) : Promise.resolve();
+  }, [isAuthenticated, requested, load]);
 
   const reload = useCallback(() => {
     retry();
@@ -152,8 +166,8 @@ export function FollowedPeopleProvider({ children }: { children: ReactNode }) {
   const loading = isAuthenticated && !loaded;
 
   const value = useMemo<FollowedPeopleContextType>(
-    () => ({ followed, loading, error, retry, reload, isFollowing, follow, unfollow, setScope, request, changes }),
-    [followed, loading, error, retry, reload, isFollowing, follow, unfollow, setScope, request, changes]
+    () => ({ followed, loading, error, retry, reload, quietReload, isFollowing, follow, unfollow, setScope, request, changes }),
+    [followed, loading, error, retry, reload, quietReload, isFollowing, follow, unfollow, setScope, request, changes]
   );
 
   return <FollowedPeopleContext.Provider value={value}>{children}</FollowedPeopleContext.Provider>;

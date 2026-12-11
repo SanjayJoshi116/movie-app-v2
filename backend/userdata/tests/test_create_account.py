@@ -86,7 +86,7 @@ class CreateAccountTests(APITestCase):
 
 class MessageFlatteningTests(APITestCase):
     def test_nested_errors_print_as_plain_messages(self):
-        from userdata.management.commands.create_account import _messages
+        from userdata.management.accounts import messages as _messages
 
         errors = {
             "password": {"weak": ["Too short.", "Too common."]},

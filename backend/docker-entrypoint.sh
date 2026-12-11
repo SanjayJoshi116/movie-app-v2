@@ -1,6 +1,19 @@
 #!/bin/sh
 set -e
 
+# Worker processes (web-workers-env): each loads Django, numpy and
+# scikit-learn on its own (roughly 170 MB), so a small host can lower it.
+# Checked before migrate, with a named message instead of gunicorn's
+# traceback. 8 x 8 kept DB connections stays under PostgreSQL's default
+# max_connections of 100. (test_startup_warmup runs this block through sh.)
+# >>> WEB_WORKERS
+WEB_WORKERS="${WEB_WORKERS:-3}"
+case "$WEB_WORKERS" in
+  [1-8]) ;;
+  *) echo "[cinedb] WEB_WORKERS must be a whole number from 1 to 8 (got '$WEB_WORKERS')" >&2; exit 1 ;;
+esac
+# <<< WEB_WORKERS
+
 python manage.py migrate --noinput
 # Shared throttle-counter table for the DatabaseCache backend (idempotent).
 python manage.py createcachetable
@@ -21,9 +34,11 @@ python manage.py createcachetable
   exit 0
 ) &
 
-# Threaded workers (3 x 8): a request waiting on TMDB holds one thread, not a
-# whole worker, so a TMDB slowdown can't stall sign-in and library loads.
+# Threaded workers (WEB_WORKERS x 8, default 3 x 8): a request waiting on
+# TMDB holds one thread, not a whole worker, so a TMDB slowdown can't stall
+# sign-in and library loads.
 # With gthread, --timeout guards a hung worker process rather than killing a
 # slow request; the endpoint TMDB budgets (pinned under it by the tests,
-# e.g. test_tmdb_proxy) are what bound each request.
-exec gunicorn cinedb.wsgi:application --bind 0.0.0.0:8000 --workers 3 --worker-class gthread --threads 8 --timeout 30
+# e.g. test_tmdb_proxy) are what bound each request. Threads and --timeout
+# stay literal: the TMDB pool sizes and those pins read them per process.
+exec gunicorn cinedb.wsgi:application --bind 0.0.0.0:8000 --workers "$WEB_WORKERS" --worker-class gthread --threads 8 --timeout 30

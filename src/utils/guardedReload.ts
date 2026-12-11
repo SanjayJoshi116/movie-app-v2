@@ -1,3 +1,12 @@
+/** A library reload's own options (cross-tab-library-sync). `quiet`: a
+ *  background reload (another tab changed the collection). It keeps the list
+ *  on screen (no loading flag), and a failure keeps it too, with no `error`
+ *  and no rethrow. It still goes through guardedReload, so a newer write or
+ *  reload in this tab wins. */
+export interface ReloadOptions {
+  quiet?: boolean;
+}
+
 export interface GuardedReloadOptions {
   /**
    * The collection's reload counter. Each call takes the next number; a call

@@ -23,6 +23,10 @@ export interface MutedTitlesContextType {
   retry(): void;
   /** After mutes changed outside mute()/unmute() (a restore, a library clear). */
   reload(): void;
+  /** Another tab changed the list (cross-tab-library-sync): fetches it again
+   *  in the background, keeping the list and `loading`/`error` as they are.
+   *  Before this tab requested the list, drops the mutes held locally instead. */
+  quietReload(): Promise<void>;
   isMuted(mediaId: number, mediaType: MediaType): boolean;
   /** Resolves once the server has it; the bell refreshes then. */
   mute(mediaId: number, mediaType: MediaType, title: string): Promise<void>;
@@ -69,6 +73,18 @@ export function MutedTitlesProvider({ children }: { children: ReactNode }) {
   const reloadSeq = useRef(0);
   const inflight = useRef(createInflight({ onSettle: () => { writeSeq.current += 1; } }));
 
+  // One load for the first fetch, retries and other tabs' changes. `quiet`
+  // (cross-tab-library-sync) keeps a failure silent: the list stays as it was.
+  const load = useCallback((quiet: boolean): Promise<void> => {
+    const gen = currentSessionGeneration();
+    const live = () => isCurrentSession(gen);
+    const fetchIfLive = () => (live() ? getMutedTitles() : Promise.reject(new SessionEndedError()));
+    return guardedReload(writeSeq, fetchIfLive, (data) => {
+      if (live()) { setMuted(data); setError(false); }
+    }, { reloadSeq, onSettled: () => { if (live()) setLoaded(true); } })
+      .catch(() => { if (live() && !quiet) setError(true); });
+  }, []);
+
   useEffect(() => {
     if (!isAuthenticated) {
       // A refresh due from the signed-in session must not poll signed out.
@@ -80,14 +96,8 @@ export function MutedTitlesProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (!requested) return;
-    const gen = currentSessionGeneration();
-    const live = () => isCurrentSession(gen);
-    const fetchIfLive = () => (live() ? getMutedTitles() : Promise.reject(new SessionEndedError()));
-    guardedReload(writeSeq, fetchIfLive, (data) => {
-      if (live()) { setMuted(data); setError(false); }
-    }, { reloadSeq, onSettled: () => { if (live()) setLoaded(true); } })
-      .catch(() => { if (live()) setError(true); });
-  }, [isAuthenticated, requested, retryToken]);
+    load(false);
+  }, [isAuthenticated, requested, retryToken, load]);
 
   const request = useCallback(() => setRequested(true), []);
   const retry = useCallback(() => {
@@ -95,6 +105,17 @@ export function MutedTitlesProvider({ children }: { children: ReactNode }) {
     setLoaded(false);
     setRetryToken((t) => t + 1);
   }, []);
+
+  const quietReload = useCallback(() => {
+    if (!isAuthenticated) return Promise.resolve();
+    if (requested) return load(true);
+    // Not loaded here: local state holds only this tab's mutes, which another
+    // tab may have undone (an unmute, a clear). Drop them, as reload() does;
+    // the server filters muted titles anyway. Fetching the list instead would
+    // start the lazy fetch in a tab that never shows it.
+    setMuted([]);
+    return Promise.resolve();
+  }, [isAuthenticated, requested, load]);
   const reload = useCallback(() => {
     // Without the list loaded, local state holds only this session's mutes,
     // which may be gone now (a clear): drop them, the server filters anyway.
@@ -135,8 +156,8 @@ export function MutedTitlesProvider({ children }: { children: ReactNode }) {
 
   const loading = isAuthenticated && !loaded;
   const value = useMemo<MutedTitlesContextType>(
-    () => ({ muted, loading, error, retry, reload, isMuted, mute, unmute, request }),
-    [muted, loading, error, retry, reload, isMuted, mute, unmute, request],
+    () => ({ muted, loading, error, retry, reload, quietReload, isMuted, mute, unmute, request }),
+    [muted, loading, error, retry, reload, quietReload, isMuted, mute, unmute, request],
   );
   return <MutedTitlesContext.Provider value={value}>{children}</MutedTitlesContext.Provider>;
 }

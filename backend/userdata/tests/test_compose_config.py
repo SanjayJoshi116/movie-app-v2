@@ -52,6 +52,13 @@ class BackendHealthcheckTests(SimpleTestCase):
         self.assertGreaterEqual(seconds, 300)
 
 
+class BackendWorkersTests(SimpleTestCase):
+    def test_passes_web_workers_with_default_three(self):
+        compose = _strip_comments((REPO / "docker-compose.yml").read_text(encoding="utf-8"))
+        backend = _service_block(compose, "backend")
+        self.assertRegex(backend, r'(?m)^      WEB_WORKERS: "\$\{WEB_WORKERS:-3\}"$')
+
+
 class BackendDockerignoreTests(SimpleTestCase):
     """fnmatch approximates Docker's matcher; the names here avoid its edge cases."""
 

@@ -1,6 +1,6 @@
 import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { MutedTitlesProvider, useMuteActions, useMutedTitles, type MutedTitlesContextType } from "../MutedTitlesContext";
+import { MutedTitlesContext, MutedTitlesProvider, useMuteActions, useMutedTitles, type MutedTitlesContextType } from "../MutedTitlesContext";
 import { AuthContext } from "../AuthContext";
 import { NotificationsContext } from "../../hooks/useNotifications";
 import { getMutedTitles, muteTitle, unmuteTitle } from "../../api/userApi";
@@ -112,4 +112,20 @@ it("a double-click sends one mute", async () => {
   render(<Shell><Actions /></Shell>);
   await act(async () => { await Promise.all([actions.mute(10, "movie", "Doc"), actions.mute(10, "movie", "Doc")]); });
   expect(mockMute).toHaveBeenCalledTimes(1);
+});
+
+// cross-tab-library-sync: an unmute or clear in another tab must not leave
+// this tab's bell hiding a title it muted here without loading the list.
+it("a quiet reload before the list was requested drops this tab's mutes without fetching", async () => {
+  let quietReload!: () => Promise<void>;
+  function Grab() {
+    quietReload = React.useContext(MutedTitlesContext)!.quietReload;
+    return null;
+  }
+  render(<Shell><Actions /><Grab /></Shell>);
+  await act(async () => { await actions.mute(10, "movie", "Doc"); });
+  expect(screen.getByTestId("muted")).toHaveTextContent("true");
+  await act(async () => { await quietReload(); });
+  expect(screen.getByTestId("muted")).toHaveTextContent("false");
+  expect(mockGet).not.toHaveBeenCalled();
 });

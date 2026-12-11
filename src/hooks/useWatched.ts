@@ -3,7 +3,7 @@ import { useAuth } from "../context/AuthContext";
 import userApi, { currentSessionGeneration, isCurrentSession } from "../api/userApi";
 import { fetchAllPages, LIBRARY_PAGE_SIZE } from "../utils/fetchAllPages";
 import { createInflight } from "../utils/inflight";
-import { guardedReload } from "../utils/guardedReload";
+import { guardedReload, type ReloadOptions } from "../utils/guardedReload";
 import type { WatchedEntry, WatchedEntryDTO, WatchedInput } from "../types";
 import { titleKey } from "../utils/titleKey";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
@@ -58,11 +58,11 @@ export function useWatched() {
     setWatchedListState(watchedRef.current);
   }, []);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async ({ quiet = false }: ReloadOptions = {}) => {
     if (!isAuthenticated) return;
     // A response that lands after sign-out belongs to the previous account.
     const gen = currentSessionGeneration();
-    setReloading(true);
+    if (!quiet) setReloading(true);
     try {
       await guardedReload(
         writeSeq,
@@ -89,6 +89,8 @@ export function useWatched() {
       );
     } catch (err) {
       if (!isCurrentSession(gen)) return;
+      // A background reload keeps the list and stays silent (cross-tab-library-sync).
+      if (quiet) return;
       // Keep whatever was already loaded; the page decides how to surface it.
       setError(err);
       throw err;

@@ -4,7 +4,7 @@ import { WatchedContext } from "../context/WatchedContext";
 import userApi, { currentSessionGeneration, isCurrentSession } from "../api/userApi";
 import { fetchAllPages, LIBRARY_PAGE_SIZE } from "../utils/fetchAllPages";
 import { createInflight } from "../utils/inflight";
-import { guardedReload } from "../utils/guardedReload";
+import { guardedReload, type ReloadOptions } from "../utils/guardedReload";
 import type { AbandonedEntry, AbandonedEntryDTO, AbandonedInput } from "../types";
 import { titleKey } from "../utils/titleKey";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
@@ -64,10 +64,10 @@ export function useAbandoned() {
     setStored(abandoned);
   }, [abandoned, stored, setStored]);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async ({ quiet = false }: ReloadOptions = {}) => {
     if (!isAuthenticated) return;
     const gen = currentSessionGeneration();
-    setReloading(true);
+    if (!quiet) setReloading(true);
     try {
       await guardedReload(
         writeSeq,
@@ -100,6 +100,8 @@ export function useAbandoned() {
       );
     } catch (err) {
       if (!isCurrentSession(gen)) return;
+      // A background reload keeps the list and stays silent (cross-tab-library-sync).
+      if (quiet) return;
       setError(err);
       throw err;
     }

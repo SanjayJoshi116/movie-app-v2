@@ -5,6 +5,44 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-11
+
+The F1 API, auth & session ideas from `ideas.md` (174, 61), built as two OpenSpec changes: `request-timeouts` and `cross-tab-library-sync` (archived 2026-12-11, specs synced: one requirement added to `load-states`, new `cross-tab-sync`). No migration or API change. The changed and new Jest and pytest files pass; the pre-commit review (`/simplify`, `/code-review`, `/security-review`) is still open as backlog item 74, and the new two-tab e2e spec runs only in CI.
+
+### Added
+- **Open tabs stay in step** (`cross-tab-library-sync`, idea 61). A successful library write in one tab (watched, watchlist, ratings, Didn't finish, lists and their items, follows, titles hidden from notifications or For You, episode progress, the bell marked seen, an import, a bulk removal or clearing the library) reaches the same account's other tabs, which reload that collection in the background. One `userApi` response interceptor maps the write's path to collection names (`collectionsForWrite`, `src/utils/crossTabSync.ts`) and posts only those names and the bound account id on a `BroadcastChannel`, coalesced over 500 ms and flushed when the page is hidden. `CrossTabSync` (mounted once in `index.tsx`) ignores other accounts and signed-out tabs, batches 300 ms, runs one reload per collection at a time and waits while the tab is hidden. Browsers without `BroadcastChannel` behave as before.
+- **Request time limits** (`request-timeouts`, idea 174). Every request to the app's server or the TMDB proxy ends after 45 s with no answer (`REQUEST_TIMEOUT_MS`, `src/constants/network.ts`), and long-by-nature calls (bulk chunks, bulk removes, avatar upload, clearing the library, deleting the account) after 180 s (`LONG_REQUEST_TIMEOUT_MS`). A timed-out request shows "Can't reach the server", frees its inflight slot and lets a held dialog close or retry. Logout and refresh keep their 5 s and 10 s. `test_request_timeouts.py` keeps the default at least 10 s above gunicorn's `--timeout` and above every endpoint budget.
+
+### Changed
+- Library hooks' `reload` / `reloadLists` take `{ quiet: true }` (no reloading flag, a failure keeps the list with no error and no rethrow, still through `guardedReload`); the followed-people and muted-titles providers gain `quietReload()`, which fetches only once the list was requested in that tab.
+- Account deletion goes through a `deleteAccount()` helper in `userApi.ts` (with the long time limit) instead of an inline call in Edit Profile.
+- e2e: the strict catch-all is `installCatchAll()` / `expectAllMocked()` in `e2e/fixtures.ts`, so a test that opens a second tab installs it there too.
+
+### Docs
+- README (open tabs feature, request time limits), features.txt, CLAUDE.md, ARCHITECTURE.
+- `ideas.md` 174 and 61 marked built in 0.43.0 and moved under Done; backlog item 74 opened for the review.
+
+## [0.42.0] - 2026-12-11
+
+The B7 config & startup ideas from `ideas.md` (165, 58, 168), built as three OpenSpec changes: `server-doctor`, `demo-seed` and `web-workers-env` (archived 2026-12-11, specs synced: new `server-doctor` and `demo-seed`, one requirement added to `container-deployment`). No migration, API or frontend change. The new and changed tests pass (run 2026-12-11, before commit); the pre-commit review (`/simplify`, `/code-review`, `/security-review`) is still open (backlog item 73).
+
+### Added
+- **`manage.py doctor`** (`server-doctor`, idea 165). Checks a deploy on demand and prints one line per check: TMDB accepts the API key (`/configuration`, under `TMDB_CALL_DEADLINE`), the mail backend opens a connection (SMTP logs in, nothing is sent; a console or in-memory backend is a warning), every stored TMDB session decrypts with `TMDB_SESSION_KEYS` (counts only, naming `rotate_tmdb_sessions` as the fix), the database cache tables from `settings.CACHES` exist, and no migration is unapplied. Exit status 1 when a check failed. Read-only and not a startup step; every line goes through `redact()` and a failure names only the error type. Run `docker compose exec backend python manage.py doctor` after a deploy or key change.
+- **`manage.py seed_demo <username>`** (`demo-seed`, idea 58). Creates an account with a realistic two-year library for manual checks, screenshots and demos: about 150 watched titles with times, zones, runtimes and platforms (evenings and weekends more often), ratings with a few reviews and some strong disagreements for hot takes, rated-only titles, a watchlist with pins, a Didn't finish shelf, four lists, ten followed people across scopes and episode progress on five shows. Titles come from the bundled `userdata/demo_library.json` (213 real TMDB titles, generated once), so it makes no TMDB call; dates are relative to today and `--seed` fixes the shape. Everything goes through the restore's bulk views in one transaction, and the titles' shared details are stored first, so Stats fills genres, language and year without a fetch. An existing username is refused before the password prompt.
+- **`WEB_WORKERS`** (`web-workers-env`, idea 168). The backend's gunicorn worker count is set per deploy from the shell or root `.env` (default 3, 1–8). Each worker is roughly 170 MB, so a small host can run one. `docker-entrypoint.sh` checks the value before `migrate` and stops with a message naming `WEB_WORKERS`; threads (8) and `--timeout` stay fixed, so every TMDB pool and time budget is unchanged.
+
+### Changed
+- `create_account`'s account creation (registration rules, locked email check, password prompt or `--password-stdin`) moved to `userdata/management/accounts.py`, shared with `seed_demo`.
+
+### Fixed
+- A malformed TMDB season answer (no episode list) crashed the whole TV page through the Episode Guide; it now shows an empty season, and malformed episode entries are dropped.
+- On phones, the bell's "Notifications" tooltip stayed over its own open list after a tap and covered the first item; it's hidden while the list is open.
+- CI: a stats test seeded a score the 0.41.0 database rules refuse (it now drops them inside its transaction, as the repair tests do); three e2e specs from 0.39.0 waited badly (the follow-scope select is opened through its box, the viewport check polls until the account page unmounts) or hit the crash above.
+
+### Docs
+- README: Docker setup step 4 (`doctor`), worker count on small hosts, manual checks with a demo account, upgrade notes; CLAUDE.md, ARCHITECTURE, features.txt.
+- `ideas.md` 165, 58 and 168 marked built in 0.42.0 and moved under Done; backlog item 73 opened for the review and test runs.
+
 ## [0.41.0] - 2026-12-10
 
 The B6 data-layer ideas from `ideas.md` (153, 156, 55), built as three OpenSpec changes: `db-check-constraints`, `shared-title-metadata` and `backup-diff`. A `/simplify` pass, a code review and a security review ran over all three before commit (backlog item 72), findings fixed directly; the security review found nothing. Two migrations (`0044`, `0045`).

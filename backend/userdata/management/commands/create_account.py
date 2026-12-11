@@ -5,7 +5,8 @@
     python manage.py create_account alice --email alice@example.com --invite
 
 The password is never a command argument, which would land in shell history
-and process lists. The same rules as registration apply: RegisterSerializer
+and process lists. The same rules as registration apply (shared with
+seed_demo through userdata.management.accounts): RegisterSerializer
 (username, email, password validators against the account's details) and the
 locked email check.
 
@@ -14,35 +15,14 @@ nobody sees, and its address is mailed a "set your password" link (the
 password-reset link). The mail is sent here, not on a background thread,
 which would die when the command exits.
 """
-import getpass
 import secrets
-import sys
 
 from django.conf import settings
 from django.core.mail import send_mail
 from django.core.management.base import BaseCommand, CommandError
-from django.db import IntegrityError, transaction
 
-from userdata.auth_views import EMAIL_TAKEN, INVITE_SUBJECT, _email_taken_under_lock, _invite_message
-from userdata.serializers import RegisterSerializer
-
-
-def _messages(errors):
-    """Flatten a serializer's errors to "field: message" lines."""
-    lines = []
-    for field, messages in errors.items():
-        for message in _flat(messages):
-            lines.append(f"{field}: {message}" if field != "non_field_errors" else message)
-    return lines
-
-
-def _flat(messages):
-    """Every message under one field, however DRF nested them (lists, dicts)."""
-    if isinstance(messages, dict):
-        return [m for value in messages.values() for m in _flat(value)]
-    if isinstance(messages, (list, tuple)):
-        return [m for value in messages for m in _flat(value)]
-    return [str(messages)]
+from userdata.auth_views import INVITE_SUBJECT, _invite_message
+from userdata.management.accounts import add_password_stdin_argument, create_user, read_password
 
 
 class Command(BaseCommand):
@@ -56,28 +36,12 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("username")
         parser.add_argument("--email", default="", help="The account's email address (optional).")
-        parser.add_argument(
-            "--password-stdin",
-            action="store_true",
-            help="Read the password from the first line of standard input instead of prompting.",
-        )
+        add_password_stdin_argument(parser)
         parser.add_argument(
             "--invite",
             action="store_true",
             help="Ask for no password: mail the address (--email, required) a link to choose one.",
         )
-
-    def _password(self, options):
-        if options["password_stdin"]:
-            stream = options.get("stdin") or sys.stdin
-            password = stream.readline().rstrip("\r\n")
-            if not password:
-                raise CommandError("No password on standard input.")
-            return password
-        password = getpass.getpass("Password: ")
-        if password != getpass.getpass("Password (again): "):
-            raise CommandError("The passwords don't match.")
-        return password
 
     def handle(self, *args, **options):
         invite = options["invite"]
@@ -87,20 +51,8 @@ class Command(BaseCommand):
             raise CommandError("Account not created.\n--invite and --password-stdin can't be combined.")
         # A usable password nobody knows: the reset flow skips accounts with an
         # unusable one, so "Forgot password?" must keep working for them.
-        password = secrets.token_urlsafe(32) if invite else self._password(options)
-        serializer = RegisterSerializer(
-            data={"username": options["username"], "email": options["email"], "password": password}
-        )
-        if not serializer.is_valid():
-            raise CommandError("Account not created.\n" + "\n".join(_messages(serializer.errors)))
-        email = serializer.validated_data.get("email") or ""
-        try:
-            with transaction.atomic():
-                if email and _email_taken_under_lock(email):
-                    raise CommandError(f"Account not created.\nemail: {EMAIL_TAKEN}")
-                user = serializer.save()
-        except IntegrityError as exc:
-            raise CommandError("Account not created.\nusername: This username is already taken.") from exc
+        password = secrets.token_urlsafe(32) if invite else read_password(options)
+        user = create_user(options["username"], options["email"], password)
         self.stdout.write(self.style.SUCCESS(f"Created account {user.username}."))
         if invite:
             self._send_invite(user)
