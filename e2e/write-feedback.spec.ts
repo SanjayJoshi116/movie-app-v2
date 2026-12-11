@@ -121,7 +121,7 @@ test("remove an existing rating: deleted, dialog closes, title shows unrated", a
   await dialog.getByRole("button", { name: "Remove rating" }).click();
   await page.locator(".ant-popconfirm").getByRole("button", { name: "Remove" }).click();
 
-  await expect(successToast(page)).toContainText("Rating removed");
+  await expect(successToast(page)).toContainText("Removed your rating of Fight Club");
   expect(deletes).toEqual(["/api/ratings/31/"]);
   await expect(dialog).toBeHidden();
   await expect(page.getByText("My: 8/10")).toHaveCount(0);
@@ -234,6 +234,6 @@ test("the rating dialog can't be closed while its save is in flight", async ({ p
   await expect(dialog).toBeVisible();
 
   release();
-  await expect(successToast(page)).toContainText("Rating saved");
+  await expect(successToast(page)).toContainText("Rated Fight Club 8/10");
   await expect(dialog).toBeHidden();
 });

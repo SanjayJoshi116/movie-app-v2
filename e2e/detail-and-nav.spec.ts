@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, mockAuthedBase, mockLibrarySnapshot, paginated, movieDetail, tvDetail } from "./fixtures";
 import type { FollowedPersonEntry, PersonalizedRecSection } from "../src/api/userApi";
-import type { UserListDTO, UserListItemDTO, WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
+import type { RatingEntryDTO, UserListDTO, UserListItemDTO, WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
 
 /** The row of Statistic facts (rating, runtime, seasons...) under the title. */
 const factsRow = (page: Page) =>
@@ -57,6 +57,26 @@ test.describe("Detail facts", () => {
     await expect(page.getByText("Seasons", { exact: true })).toBeVisible();
     await expect(page.getByText("Episodes", { exact: true })).toHaveCount(0);
     expect(await factsRow(page).innerText()).not.toMatch(BARE_ZERO);
+  });
+});
+
+// your-take-card: title-details "A detail page shows the user's own take".
+test.describe("Your take", () => {
+  test("a rated title shows the user's review first, and Edit opens it", async ({ page }) => {
+    const rating = {
+      id: 7, mediaId: 100, mediaType: "movie", title: "Movie 1",
+      userRating: 8, review: "Better on a second watch.", ratedAt: "2026-10-06T12:00:00Z",
+    } satisfies RatingEntryDTO;
+    await page.route("**/api/ratings/**", (route) => route.fulfill({ json: paginated([rating]) }));
+    await page.route("**/api/tmdb/movie/100**", (route) => route.fulfill({ json: movieDetail() }));
+    await page.goto("/movie/100");
+
+    await expect(page.getByRole("heading", { name: "Your take" })).toBeVisible();
+    await expect(page.getByText("Better on a second watch.")).toBeVisible();
+    await page.getByRole("button", { name: /Edit your rating$/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Rate: Movie 1" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("textbox")).toHaveValue("Better on a second watch.");
   });
 });
 

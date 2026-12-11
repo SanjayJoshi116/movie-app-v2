@@ -11,9 +11,12 @@ import type { TMDBMovieDetail } from "../../types";
 jest.setTimeout(30_000);
 
 const mockApp = { isInWatchlist: jest.fn(), getRating: jest.fn(), setRating: jest.fn(), removeRating: jest.fn() };
-jest.mock("../../context/useAppContext", () => ({ useAppContext: () => mockApp }));
+// Rating writes go through useRateTitle, which reads the ratings context.
+jest.mock("../../context/RatingsContext", () => ({
+  useRatingsContext: () => ({ get: mockApp.getRating, set: mockApp.setRating, remove: mockApp.removeRating }),
+}));
 jest.mock("../../context/WatchlistContext", () => ({
-  useWatchlistContext: () => ({ add: jest.fn(), remove: jest.fn() }),
+  useWatchlistContext: () => ({ isIn: mockApp.isInWatchlist, add: jest.fn(), remove: jest.fn() }),
   WatchlistContext: jest.requireActual("react").createContext(null),
 }));
 jest.mock("../../context/WatchedContext", () => ({

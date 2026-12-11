@@ -38,9 +38,11 @@ function setup(
   (useAppContext as jest.Mock).mockReturnValue({
     watchedList: watched, watchlist: [],
     getRating: (id: number, type: string) => map[`${type}-${id}`] ?? null,
-    setRating, removeRating,
   });
-  (useRatingsContext as jest.Mock).mockReturnValue({ ratings: map, isLoading, hasLoaded, error, reload });
+  // Writes go through useRateTitle, which reads set/remove from the ratings context.
+  (useRatingsContext as jest.Mock).mockReturnValue({
+    ratings: map, isLoading, hasLoaded, error, reload, set: setRating, remove: removeRating,
+  });
   render(<MemoryRouter initialEntries={["/watched/ratings"]}><RatingsPage /></MemoryRouter>);
 }
 
@@ -91,7 +93,7 @@ it("saves an edited score and reports it", async () => {
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(setRating).toHaveBeenCalledWith(5, "movie", "Edit me", 7, ""));
-  expect(useToast().showSuccess).toHaveBeenCalledWith("Rating saved");
+  expect(useToast().showSuccess).toHaveBeenCalledWith("Rated Edit me 7/10");
 });
 
 it("keeps the dialog open and shows the error when a save fails", async () => {
@@ -110,7 +112,7 @@ it("deletes a rating after confirming", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Delete rating: Gone" }));
   fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
   await waitFor(() => expect(removeRating).toHaveBeenCalledWith(5, "movie"));
-  expect(useToast().showSuccess).toHaveBeenCalledWith("Rating deleted");
+  expect(useToast().showSuccess).toHaveBeenCalledWith("Removed your rating of Gone");
 });
 
 // A fresh render: a second Popconfirm in one jsdom render meets the first

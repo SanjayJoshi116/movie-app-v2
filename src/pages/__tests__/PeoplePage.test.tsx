@@ -9,6 +9,9 @@ jest.mock("../../api/tmdb", () => ({ __esModule: true, fetchPopularPeople: jest.
 jest.mock("../../context/UIContext", () => ({ useUIContext: jest.fn() }));
 jest.mock("../../components/PersonCard", () => ({ person }: { person: { name: string } }) => <div>{person.name}</div>);
 
+// Timed out at the 5 s default on a loaded run.
+jest.setTimeout(20_000);
+
 beforeAll(() => {
   window.matchMedia = window.matchMedia ?? ((() => ({
     matches: false, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {},

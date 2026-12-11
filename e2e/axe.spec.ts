@@ -1,0 +1,174 @@
+import type { Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { test, expect, mockAppApi, seedAuth, paginated, movieDetail, tvDetail } from "./fixtures";
+import { AXE_BASELINE } from "./axe-baseline";
+import type { StatsData } from "../src/api/userApi";
+import type { UserListDTO } from "../src/types/domain";
+
+// axe-checks: every routed page over mocked data, scanned for WCAG 2.1 A/AA
+// rule violations. Desktop runs both themes, the phone project dark only.
+// A violation not in e2e/axe-baseline.ts fails; so does a baseline entry
+// that no longer occurs on its page.
+
+
+type Theme = "light" | "dark";
+
+const STATS: StatsData = {
+  totalWatched: 3, moviesCount: 3, tvCount: 0, totalRatings: 3, avgUserRating: 7.3, avgTmdbRating: 7.5,
+  ratingDistribution: Array.from({ length: 10 }, (_, i) => ({ rating: String(i + 1), count: i === 6 ? 2 : 0 })),
+  monthlyActivity: [{ month: "Jan 2026", count: 1 }, { month: "Feb 2026", count: 2 }],
+  topGenres: [{ genre: "Drama", count: 3 }],
+  languageBreakdown: [], decadeBreakdown: [], dailyActivity: [],
+  topRatedItems: [], recentItems: [], totalRuntimeMinutes: 0, platformBreakdown: [],
+  ratingByGenre: [{ genre: "Drama", avgRating: 7.3 }],
+  reviewsWritten: 0, listsCount: 0, listsItemsCount: 0, watchlistTotal: 0, watchlistUnwatched: 0,
+  ratingHabits: { count: 3, minCount: 5, unratedCount: 0, avgOffset: 0, contrarianScore: 0, notForYou: [], guiltyPleasures: [] },
+  metadataPending: 0, tmdbBudgetSpent: false,
+};
+
+const LIST = { id: 3, name: "Weekend", description: "", items: [], createdAt: "2026-01-01T00:00:00Z" } satisfies UserListDTO;
+
+interface PageCase {
+  /** Stable name, used by the baseline. */
+  name: string;
+  path: string;
+  /** The tab title once the page is up ("<title> · CINE DB"). */
+  title: string;
+  signedOut?: boolean;
+  setup?: (page: Page) => Promise<unknown>;
+}
+
+// Every route in App.tsx except /tmdb-callback (a redirect target that posts
+// TMDB's token on load; it has no content of its own to scan).
+const PAGES: PageCase[] = [
+  { name: "login", path: "/login", title: "Sign In", signedOut: true },
+  { name: "register", path: "/register", title: "Create Account", signedOut: true },
+  { name: "forgot-password", path: "/forgot-password", title: "Forgot Password", signedOut: true },
+  { name: "reset-password", path: "/reset-password/abc/def", title: "Reset Password", signedOut: true },
+  { name: "verify-email", path: "/verify-email/a:b:c", title: "Confirm Email", signedOut: true },
+  { name: "undo-change", path: "/undo-change/a:b:c", title: "Secure Account", signedOut: true },
+  { name: "home", path: "/home", title: "Home" },
+  { name: "movies", path: "/movies", title: "Movies" },
+  { name: "tv", path: "/tv", title: "TV Shows" },
+  { name: "anime", path: "/anime", title: "Anime" },
+  { name: "people", path: "/people", title: "People" },
+  { name: "search", path: "/search?q=dune", title: "Search: dune" },
+  { name: "calendar", path: "/calendar", title: "Release Calendar" },
+  {
+    name: "recommendations", path: "/recommendations", title: "For You",
+    setup: async (page) => {
+      await page.route("**/api/recommendations/personalized/**", (r) =>
+        r.fulfill({ json: { seedCount: 0, status: "ready", sections: [] } }));
+      await page.route("**/api/recommendations/followed-people/**", (r) => r.fulfill({ json: [] }));
+    },
+  },
+  { name: "watchlist", path: "/watchlist", title: "Watchlist" },
+  { name: "watched", path: "/watched", title: "Watched" },
+  { name: "didnt-finish", path: "/watched/didnt-finish", title: "Didn't finish" },
+  { name: "rate-queue", path: "/watched/rate", title: "Rate Watched Titles" },
+  { name: "ratings", path: "/watched/ratings", title: "Ratings" },
+  { name: "lists", path: "/lists", title: "My Lists" },
+  {
+    name: "list-detail", path: "/lists/3", title: "Weekend",
+    setup: (page) => page.route("**/api/lists/**", (r) => r.fulfill({ json: paginated([LIST]) })),
+  },
+  { name: "following", path: "/following", title: "Following" },
+  {
+    name: "stats", path: "/stats", title: "Stats",
+    setup: (page) => page.route("**/api/stats/**", (r) => r.fulfill({ json: STATS })),
+  },
+  { name: "welcome", path: "/welcome", title: "Welcome" },
+  {
+    name: "movie", path: "/movie/100", title: "Movie 1",
+    setup: (page) => page.route("**/api/tmdb/movie/100**", (r) => r.fulfill({ json: movieDetail() })),
+  },
+  {
+    name: "tv-show", path: "/tv/200", title: "Show 1",
+    setup: async (page) => {
+      await page.route("**/api/tmdb/tv/200**", (r) => r.fulfill({ json: tvDetail() }));
+      await page.route("**/api/episode-progress/**", (r) => r.fulfill({ json: null }));
+    },
+  },
+  {
+    name: "person", path: "/person/7", title: "Greta Gerwig",
+    setup: async (page) => {
+      await page.route("**/api/tmdb/person/7**", (r) => r.fulfill({ json: {
+        id: 7, name: "Greta Gerwig", profile_path: null, known_for_department: "Directing", biography: "",
+        birthday: null, deathday: null, place_of_birth: null, popularity: 10, imdb_id: null, homepage: null,
+      } }));
+      await page.route("**/api/tmdb/person/7/movie_credits**", (r) => r.fulfill({ json: { cast: [], crew: [] } }));
+      await page.route("**/api/tmdb/person/7/tv_credits**", (r) => r.fulfill({ json: { cast: [], crew: [] } }));
+      await page.route("**/api/tmdb/person/7/images**", (r) => r.fulfill({ json: { profiles: [] } }));
+    },
+  },
+  {
+    name: "collection", path: "/collection/50", title: "Trilogy Collection",
+    setup: (page) => page.route("**/api/tmdb/collection/50**", (r) => r.fulfill({ json: {
+      id: 50, name: "Trilogy Collection", overview: "Three films.", backdrop_path: null,
+      parts: [{ id: 100, title: "Movie 1", release_date: "2001-01-01", poster_path: null, vote_average: 8 }],
+    } })),
+  },
+  {
+    name: "company", path: "/company/41077", title: "A24",
+    setup: (page) => page.route("**/api/tmdb/company/41077**", (r) =>
+      r.fulfill({ json: { id: 41077, name: "A24", logo_path: null } })),
+  },
+  {
+    name: "keyword", path: "/keyword/9715", title: "superhero",
+    setup: (page) => page.route("**/api/tmdb/keyword/9715**", (r) => r.fulfill({ json: { id: 9715, name: "superhero" } })),
+  },
+  { name: "not-found", path: "/no-such-page", title: "Page Not Found" },
+];
+
+const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+
+/** A React useId (":r4v:") differs by render order, so a target keys on ":r:". */
+const stableTarget = (target: string) => target.replace(/:r[0-9a-z]+:/g, ":r:");
+
+/** "<rule> <target>" keys of what axe found. */
+async function scan(page: Page): Promise<Map<string, string>> {
+  const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+  const found = new Map<string, string>();
+  for (const v of violations) {
+    for (const node of v.nodes) {
+      const target = node.target.join(" ");
+      found.set(`${v.id} ${stableTarget(target)}`, `${v.id} (${v.impact ?? "?"}): ${v.help}\n    at ${target}`);
+    }
+  }
+  return found;
+}
+
+for (const p of PAGES) {
+  for (const theme of ["dark", "light"] as Theme[]) {
+    test(`${p.name} in ${theme} mode has no new accessibility violations`, async ({ page, isMobile }, testInfo) => {
+      test.skip(isMobile && theme === "light", "the phone project scans the dark theme only");
+      await page.addInitScript((t) => localStorage.setItem("cinedb_theme", JSON.stringify(t)), theme);
+      if (!p.signedOut) {
+        await seedAuth(page);
+        await mockAppApi(page);
+      }
+      await p.setup?.(page);
+      await page.goto(p.path);
+
+      await expect(page).toHaveTitle(`${p.title} · CINE DB`);
+      // Settle in-flight loads, but don't fail on a request that never ends
+      // (seen once on /following with the page fully rendered): the title and
+      // skeleton checks are what gate the scan.
+      await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined);
+      await expect(page.locator(".ant-skeleton, .ant-spin-spinning")).toHaveCount(0);
+
+      const found = await scan(page);
+      const expected = new Set(AXE_BASELINE
+        .filter((b) => b.page === p.name && !(isMobile && b.desktopOnly))
+        .map((b) => `${b.rule} ${b.target}`));
+      const unlisted = [...found.keys()].filter((k) => !expected.has(k)).map((k) => found.get(k)!);
+      const gone = [...expected].filter((k) => !found.has(k));
+
+      if (unlisted.length > 0) {
+        await testInfo.attach(`axe-${p.name}-${theme}`, { body: unlisted.join("\n"), contentType: "text/plain" });
+      }
+      expect(unlisted, `new violations on ${p.name} (${theme})`).toEqual([]);
+      expect(gone, `baseline entries no longer seen on ${p.name}: remove them from e2e/axe-baseline.ts`).toEqual([]);
+    });
+  }
+}

@@ -5,6 +5,27 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-11
+
+The F4 component ideas from `ideas.md` (212 with 242, 210, 70, 208), built as four OpenSpec changes: `shared-detail-header`, `your-take-card`, `card-year-and-score` (archived 2026-12-11, specs synced: requirements added to `ratings` and `title-details`, new `media-cards`) and `axe-checks` (still open until a CI run shows its shard times). No migration or API change. A `/security-review` of the whole diff found nothing; `/simplify` and `/code-review` are still open as backlog item 77.
+
+### Added
+- **Your take** (`your-take-card`, idea 210). A rated title's Reviews section opens with the user's score, review (shortened, with "more"), the day it was rated and Edit, which opens the header's rating dialog; "Add a review" when there is none. The section shows even when TMDB has no reviews, follows saves and removals at once and makes no request.
+- **Year and your score on cards** (`card-year-and-score`, idea 70). Every `MediaCard` (Movies, TV, Anime, Search, company and keyword pages) shows the release year (read from the date text, so no time-zone shift) and "You 8" when rated, named "Your rating: 8" for screen readers; the line keeps its height when empty, so rows stay even. No request.
+- **Accessibility checks** (`axe-checks`, idea 208). `e2e/axe.spec.ts` scans every route with axe (WCAG 2.1 A/AA) in both themes on desktop and dark on the phone, and fails on a violation not in `e2e/axe-baseline.ts` or on a baseline entry that no longer occurs. Jest scans the Rating, Mark as Watched, Add to List, CSV, backup and TMDB import dialogs (`src/testUtils/axe.ts`). `axe-core` and `@axe-core/playwright` 4.14.1, exact pins. The first survey's violations (avatar initials and selected-menu contrast, danger-button contrast, two label-in-name cases) are recorded with reasons as backlog item 76.
+
+### Changed
+- **One detail header** (`shared-detail-header`, idea 212). `DetailHeader` renders the backdrop, Back, poster, title, action row and the rating, add-to-list and mark-watched dialogs for both detail pages; `useTitleActions` holds their handlers and state in the page. Buttons, order, names and dialogs are unchanged.
+- **One rating save path** (idea 242). Every rating dialog saves and removes through `useRateTitle`, so the messages read the same everywhere: "Rated {title} {score}/10" and "Removed your rating of {title}" (the Watchlist, welcome page and the Ratings page's row Delete used other wording).
+
+### Fixed
+- The frontend image build failed since 0.44.0 moved the ESLint config into `.eslintrc.js`: the file wasn't copied into the build stage, so CRA linted with its bare base config and every `react-hooks/exhaustive-deps` disable comment failed as an unknown rule. `Dockerfile.frontend` copies it now, and `test_compose_config.py` checks it is copied and not dockerignored.
+- `test_bulk_import.py` expected the single watched add to ignore a past `watchedAt`, which `watch-date-picker` (0.44.0) changed on purpose; it now checks the date is kept.
+
+### Docs
+- README (Your take, shared header, card year and score, axe scan, file and test lists), features.txt, CLAUDE.md (Your take, the card meta line, the axe baseline's `desktopOnly` and `:r:` targets).
+- `ideas.md` 212, 242, 210, 70 and 208 marked built in 0.46.0 and the F4 section moved under Done; backlog items 76 (the recorded accessibility violations) and 77 (the review) opened.
+
 ## [0.45.0] - 2026-12-11
 
 The F3 page ideas from `ideas.md` (68, 204, 197 with 4, 199, 202, 49), built as six OpenSpec changes: `ratings-page`, `teaching-empty-states`, `personal-home`, `collection-pages`, `company-keyword-pages` and `follow-studios` (archived 2026-12-11, specs synced: new `personal-home`, `collection-pages`, `discover-pages` and `company-follows`; requirements added to `ratings`, `load-states`, `title-details`, `notifications`, `data-backup` and `library-reset`; `login-page` and `user-lists` changed). One migration (`0046_followed_company`). A `/security-review` of the whole diff found nothing; `/simplify` and `/code-review` are still open as backlog item 75.

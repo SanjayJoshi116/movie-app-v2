@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { LinkButton } from "../components/LinkButton";
 import { formatUserScore } from "../utils/userScore";
 import { Link } from "react-router-dom";
@@ -8,7 +8,7 @@ import { ArrowLeftOutlined, DeleteOutlined, EditOutlined, StarOutlined } from "@
 import { useAppContext } from "../context/useAppContext";
 import { useRatingsContext } from "../context/RatingsContext";
 import { AbandonedContext } from "../context/AbandonedContext";
-import { useToast } from "../hooks/useToast";
+import { useRateTitle } from "../hooks/useRateTitle";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useScrollBehavior } from "../hooks/useScrollBehavior";
 import { mediaTypeOf, useLibraryFilters } from "../hooks/useLibraryFilters";
@@ -17,7 +17,6 @@ import FilterBar from "../components/FilterBar";
 import { LoadError } from "../components/LoadError";
 import { ConfirmIconButton } from "../components/ConfirmIconButton";
 import { RatingModal } from "../components/watchlist/RatingModal";
-import { getApiError } from "../utils/apiError";
 import { mediaLabel } from "../utils/mediaLabel";
 import { formatDateInTz } from "../utils/formatDate";
 import { countUnrated } from "../utils/ratingQueue";
@@ -49,11 +48,12 @@ function RatingsPage() {
   usePageTitle("Ratings");
   const { token } = theme.useToken();
   const scrollBehavior = useScrollBehavior();
-  const { watchedList, watchlist, getRating, setRating, removeRating } = useAppContext();
+  const { watchedList, watchlist, getRating } = useAppContext();
   const { ratings, isLoading, hasLoaded, error, reload } = useRatingsContext();
   // Read directly: page tests render without the shelf's provider.
   const shelf = useContext(AbandonedContext);
-  const { showSuccess, showError } = useToast();
+  // One save/remove path with the other rating dialogs (Delete included).
+  const rateTitle = useRateTitle();
   const [editing, setEditing] = useState<RatingEntry | null>(null);
 
   const items = useMemo(() => Object.values(ratings), [ratings]);
@@ -90,17 +90,6 @@ function RatingsPage() {
     () => countUnrated(watchedList, (id, type) => titleKey(id, type) in ratings),
     [watchedList, ratings],
   );
-
-  // Rethrows, so RatingModal stays open on a failure; the row's button ignores it.
-  const remove = useCallback(async (r: RatingEntry) => {
-    try {
-      await removeRating(r.id, r.type);
-      showSuccess("Rating deleted");
-    } catch (err) {
-      showError(getApiError(err, "Failed to delete rating."));
-      throw err;
-    }
-  }, [removeRating, showSuccess, showError]);
 
   const header = (
     <>
@@ -179,7 +168,7 @@ function RatingsPage() {
                     icon={<DeleteOutlined />}
                     danger
                     ariaLabel={`Delete rating: ${label}`}
-                    onConfirm={() => remove(r).catch(() => { /* reported by remove */ })}
+                    onConfirm={() => rateTitle.remove(r).catch(() => { /* reported by the hook */ })}
                   />
                 </div>
               </li>
@@ -239,17 +228,8 @@ function RatingsPage() {
         <RatingModal
           title={mediaLabel(editing.title, editing.id)}
           existing={getRating(editing.id, editing.type)}
-          onSave={async (score, review) => {
-            try {
-              // The label, not a blank stored title: the endpoint refuses a blank one.
-              await setRating(editing.id, editing.type, mediaLabel(editing.title, editing.id), score, review);
-              showSuccess("Rating saved");
-            } catch (err) {
-              showError(getApiError(err, "Failed to save rating."));
-              throw err;
-            }
-          }}
-          onRemove={() => remove(editing)}
+          onSave={(score, review) => rateTitle.save(editing, score, review)}
+          onRemove={() => rateTitle.remove(editing)}
           onClose={() => setEditing(null)}
         />
       )}

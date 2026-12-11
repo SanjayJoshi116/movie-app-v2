@@ -6,6 +6,10 @@ import type { MediaSummary } from "../../utils/mediaSummary";
 
 // taste-seed: after sign-up, rate a few popular titles you've seen.
 
+// The rating flow takes ~4.5 s in jsdom alone, so the 5 s default failed it
+// under a loaded CI runner.
+jest.setTimeout(20_000);
+
 jest.mock("../../api/tmdb", () => ({ __esModule: true, fetchTrending: jest.fn() }));
 type Rating = { id: number; type: string; userRating: number; review: string };
 const mockRatings = {
@@ -67,8 +71,8 @@ function renderPage() {
 }
 
 it("interleaves movies and shows and keeps each title once", () => {
-  const m = (id: number): MediaSummary => ({ id, type: "movie", title: `M${id}`, posterPath: null, voteAverage: 7 });
-  const t = (id: number): MediaSummary => ({ id, type: "tv", title: `T${id}`, posterPath: null, voteAverage: 7 });
+  const m = (id: number): MediaSummary => ({ id, type: "movie", title: `M${id}`, posterPath: null, voteAverage: 7, year: null });
+  const t = (id: number): MediaSummary => ({ id, type: "tv", title: `T${id}`, posterPath: null, voteAverage: 7, year: null });
   expect(interleaveTitles([m(1), m(2), m(1)], [t(1)]).map((x) => x.title)).toEqual(["M1", "T1", "M2"]);
 });
 

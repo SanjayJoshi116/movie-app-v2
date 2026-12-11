@@ -1,27 +1,13 @@
-import { useState } from "react";
 import { LinkTags } from "./LinkTags";
 import { keywordLinks, studioLinks } from "../utils/detailLinks";
-import { useNavigate, useLocation } from "react-router-dom";
-import { motion } from "framer-motion";
 import {
-  Row, Col, Button, Tag, Typography, Descriptions,
+  Row, Col, Tag, Typography, Descriptions,
   Statistic, Card, Space, Image,
 } from "antd";
-import {
-  BookOutlined, BookFilled, StarOutlined, StarFilled, LeftOutlined, EyeOutlined, EyeFilled, PlusOutlined,
-  UnorderedListOutlined,
-} from "@ant-design/icons";
-import { useAppContext } from "../context/useAppContext";
-import { useWatchedContext } from "../context/WatchedContext";
-import { useWatchlistContext } from "../context/WatchlistContext";
-import { useToast } from "../hooks/useToast";
-import { RatingModal } from "./watchlist/RatingModal";
-import { FollowNudge } from "./FollowNudge";
-import { NUDGE_MIN_RATING, nudgeCandidates } from "../utils/followNudge";
-import { AddToListModal } from "./AddToListModal";
-import { MarkWatchedModal } from "./MarkWatchedModal";
-import { DidNotFinishButton } from "./DidNotFinishButton";
-import { getApiError } from "../utils/apiError";
+import { StarFilled, UnorderedListOutlined } from "@ant-design/icons";
+import { DetailHeader } from "./DetailHeader";
+import { useTitleActions } from "../hooks/useTitleActions";
+import { nudgeCandidates } from "../utils/followNudge";
 import { formatDateDMY } from "../utils/formatDate";
 import { InfoTooltip } from "./InfoTooltip";
 import { SectionHeader } from "./SectionHeader";
@@ -29,14 +15,13 @@ import { WatchProviders } from "./WatchProviders";
 import { MediaCardGrid } from "./MediaCardGrid";
 import CardLink from "./CardLink";
 import { ReviewsSection } from "./ReviewsSection";
+import { YourTakeCard } from "./YourTakeCard";
 import { TrailerEmbed } from "./TrailerEmbed";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import { FONT_SIZE } from "../constants/typography";
 import type { TMDBMovieDetail, TMDBProviderRegion, TMDBReleaseDates } from "../types";
-import { IMG_URL, BACKDROP_URL, BACKDROP_ORIGINAL_URL, RATING_GOLD, WATCHED_GREEN, IN_WATCHLIST_BLUE } from "../constants/ui";
-import { useActionIconColor } from "../hooks/useActionIconColor";
+import { IMG_URL, BACKDROP_ORIGINAL_URL, RATING_GOLD } from "../constants/ui";
 import { filterByGenreOverlap, genreIdsOf } from "../utils/filterByGenreOverlap";
-import { goBack } from "../utils/goBack";
 import { pickRegion, regionName } from "../utils/region";
 import { useRegion } from "../hooks/useRegion";
 import { arrayOr, isRecord } from "../utils/appended";
@@ -83,20 +68,6 @@ export function renderCertifications(certs: ReleaseDateEntry[], region: string):
 
 const MovieDetails = ({ movie }: Props) => {
   const region = useRegion();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const locationState = location.state as { from?: string; [key: string]: unknown } | null;
-  const from = locationState?.from;
-  const { isInWatchlist, getRating, setRating, removeRating } = useAppContext();
-  const { add: addToWatchlist, remove: removeFromWatchlist } = useWatchlistContext();
-  const { showSuccess, showError } = useToast();
-  const [showRatingModal, setShowRatingModal] = useState(false);
-  const [showListModal, setShowListModal] = useState(false);
-  const [showMarkWatchedModal, setShowMarkWatchedModal] = useState(false);
-  // follow-nudge: open after a saved rating of 9 or more; "Not now" lasts
-  // for this visit (routes are keyed on the pathname).
-  const [nudgeOpen, setNudgeOpen] = useState(false);
-  const [nudgeDismissed, setNudgeDismissed] = useState(false);
 
   const {
     id, title, overview, release_date, poster_path, backdrop_path, genres, runtime,
@@ -104,6 +75,10 @@ const MovieDetails = ({ movie }: Props) => {
     recommendations, reviews, similarMovies, watchProviders, certifications,
     vote_average,
   } = movie;
+
+  const actions = useTitleActions({
+    id, type: "movie", title, posterPath: poster_path, backdropPath: backdrop_path, voteAverage: vote_average ?? 0,
+  });
 
   const sourceGenreIds = genreIdsOf(genres);
   const similarFiltered = filterByGenreOverlap(similarMovies, sourceGenreIds);
@@ -113,14 +88,6 @@ const MovieDetails = ({ movie }: Props) => {
     .filter((c) => c.job === "Director")
     .map((c) => c.name)
     .join(", ");
-  // Explicit add/remove, never toggle: a stale render can't run the opposite
-  // of what the button showed (or of the dialog's "Mark as watched").
-  const { isWatched, add: addWatched, remove: removeWatched } = useWatchedContext();
-  const idleIconColor = useActionIconColor();
-  const inWatchlist = isInWatchlist(id, "movie");
-  const watched = isWatched(id, "movie");
-  const myRating = getRating(id, "movie");
-  const hasBackdrop = !!backdrop_path;
   const collectionRef = isRecord(movie.belongs_to_collection)
     && Number.isInteger(movie.belongs_to_collection.id) && movie.belongs_to_collection.id > 0
     ? movie.belongs_to_collection
@@ -131,214 +98,63 @@ const MovieDetails = ({ movie }: Props) => {
 
   return (
     <div>
-      {/* Backdrop hero */}
-      {hasBackdrop && (
-        <div className="detail-backdrop-hero">
-          <img
-            className="detail-backdrop-img"
-            src={`${BACKDROP_URL}${backdrop_path}`}
-            alt={`${title} backdrop`}
-          />
-          <div className="detail-backdrop-gradient" />
-        </div>
-      )}
-
-      {/* Glass info card */}
-      <div
-        className={hasBackdrop ? "detail-glass-card glass-overlay-card" : "detail-container"}
-        style={!hasBackdrop ? { paddingBottom: 16 } : undefined}
+      <DetailHeader
+        actions={actions}
+        nudgeCandidates={() => nudgeCandidates("movie", movie)}
+        extraActions={collectionRef && (
+          // collection-pages: the franchise, its progress and "Save collection as list".
+          <LinkButton icon={<UnorderedListOutlined />} to={`/collection/${collectionRef.id}`}>
+            {collectionRef.name?.trim() ? `Part of ${collectionRef.name.trim()}` : "Part of its collection"}
+          </LinkButton>
+        )}
       >
-        <Button
-          icon={<LeftOutlined />}
-          onClick={() => goBack(navigate, { from, state: { ...locationState, isReturn: true }, fallback: "/movies" })}
-          style={{ marginBottom: 16 }}
-        >
-          Back
-        </Button>
+        <Typography.Paragraph style={{ fontSize: FONT_SIZE.body, lineHeight: 1.7 }}>{overview}</Typography.Paragraph>
 
-        <Row gutter={[24, 24]}>
-          <Col xs={24} sm={8} md={6}>
-            {poster_path ? (
-              <img
-                src={`${IMG_URL}${poster_path}`}
-                alt={title}
-                className="detail-poster-img"
-              />
-            ) : (
-              <PosterPlaceholder className="detail-poster-img" />
-            )}
+        <Row gutter={[16, 8]}>
+          <Col>
+            <Statistic
+              title={<>TMDB Rating<InfoTooltip title="Score from The Movie Database (TMDB) community, not a critic score." /></>}
+              value={vote_average?.toFixed(1)}
+              prefix={<StarFilled style={{ color: RATING_GOLD }} />}
+            />
           </Col>
-          <Col xs={24} sm={16} md={18}>
-            <Space direction="vertical" size={12} style={{ width: "100%" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <Typography.Title level={2} style={{ margin: 0 }}>{title}</Typography.Title>
-                <motion.button
-                  onClick={async () => {
-                    try {
-                      // What the button showed decides the action, never the state at run time.
-                      if (inWatchlist) await removeFromWatchlist(id, "movie");
-                      else await addToWatchlist({ id, type: "movie", title, posterPath: poster_path, voteAverage: vote_average });
-                      showSuccess(inWatchlist ? "Removed from watchlist" : "Added to watchlist");
-                    } catch (err) {
-                      showError(getApiError(err, "Failed to update watchlist."));
-                    }
-                  }}
-                  whileTap={{ scale: 0.85 }}
-                  animate={{ scale: inWatchlist ? 1.1 : 1 }}
-                  aria-label={inWatchlist ? "Remove from watchlist" : "Add to watchlist"}
-                  style={{ background: "none", border: "none", cursor: "pointer", color: inWatchlist ? IN_WATCHLIST_BLUE : idleIconColor, fontSize: "1.5rem" }}
-                >
-                  {inWatchlist ? <BookFilled /> : <BookOutlined />}
-                </motion.button>
-                <motion.button
-                  onClick={async () => {
-                    if (watched) {
-                      try {
-                        await removeWatched(id, "movie");
-                        showSuccess("Removed from watched");
-                      } catch (err) {
-                        showError(getApiError(err, "Failed to update watched status."));
-                      }
-                    } else {
-                      setShowMarkWatchedModal(true);
-                    }
-                  }}
-                  whileTap={{ scale: 0.85 }}
-                  animate={{ scale: watched ? 1.1 : 1 }}
-                  aria-label={watched ? "Unmark as watched" : "Mark as watched"}
-                  style={{ background: "none", border: "none", cursor: "pointer", color: watched ? WATCHED_GREEN : idleIconColor, fontSize: "1.5rem" }}
-                >
-                  {watched ? <EyeFilled /> : <EyeOutlined />}
-                </motion.button>
-                <Button
-                  icon={myRating ? <StarFilled style={{ color: RATING_GOLD }} /> : <StarOutlined />}
-                  onClick={() => setShowRatingModal(true)}
-                  aria-label="Rate this movie"
-                >
-                  {myRating ? `${myRating.userRating}/10` : "Rate"}
-                </Button>
-                <Button icon={<PlusOutlined />} onClick={() => setShowListModal(true)}>
-                  Add to List
-                </Button>
-                <DidNotFinishButton
-                  mediaId={id} mediaType="movie" title={title} posterPath={poster_path}
-                  voteAverage={vote_average ?? 0} watched={watched}
-                />
-                {/* collection-pages: the franchise, its progress and "Save collection as list". */}
-                {collectionRef && (
-                  <LinkButton icon={<UnorderedListOutlined />} to={`/collection/${collectionRef.id}`}>
-                    {collectionRef.name?.trim() ? `Part of ${collectionRef.name.trim()}` : "Part of its collection"}
-                  </LinkButton>
-                )}
-              </div>
-
-              {nudgeOpen && !nudgeDismissed && (
-                <FollowNudge candidates={nudgeCandidates("movie", movie)} onDismiss={() => setNudgeDismissed(true)} />
-              )}
-
-              <Typography.Paragraph style={{ fontSize: FONT_SIZE.body, lineHeight: 1.7 }}>{overview}</Typography.Paragraph>
-
-              <Row gutter={[16, 8]}>
-                <Col>
-                  <Statistic
-                    title={<>TMDB Rating<InfoTooltip title="Score from The Movie Database (TMDB) community, not a critic score." /></>}
-                    value={vote_average?.toFixed(1)}
-                    prefix={<StarFilled style={{ color: RATING_GOLD }} />}
-                  />
-                </Col>
-                {typeof runtime === "number" && runtime > 0 && (
-                  <Col>
-                    <Statistic title="Runtime" value={`${runtime} min`} />
-                  </Col>
-                )}
-                {budget ? (
-                  <Col>
-                    <Statistic title="Budget (USD)" value={budget} prefix="$" formatter={(v) => USD_AMOUNT.format(Number(v))} />
-                  </Col>
-                ) : null}
-              </Row>
-
-              <Descriptions column={{ xs: 1, sm: 2 }} size="small" bordered>
-                <Descriptions.Item label="Release Date">{release_date ? formatDateDMY(release_date) : "-"}</Descriptions.Item>
-                <Descriptions.Item label="Status">{status}</Descriptions.Item>
-                <Descriptions.Item label="Language">{original_language?.toUpperCase()}</Descriptions.Item>
-                <Descriptions.Item label={<>Certification<InfoTooltip title={`Content rating for ${regionName(region)} (the US rating, marked "(US)", when TMDB has none for it).`} /></>}>{renderCertifications(certifications, region)}</Descriptions.Item>
-                {directors && <Descriptions.Item label="Director">{directors}</Descriptions.Item>}
-                {/* company-keyword-pages: from the same detail answer; a missing list hides its row. */}
-                {studios.length > 0 && (
-                  <Descriptions.Item label="Studios" span={2}><LinkTags links={studios} to={(id) => `/company/${id}`} /></Descriptions.Item>
-                )}
-                {keywords.length > 0 && (
-                  <Descriptions.Item label="Keywords" span={2}><LinkTags links={keywords} to={(id) => `/keyword/${id}`} /></Descriptions.Item>
-                )}
-                {revenue ? <Descriptions.Item label="Revenue (USD)">${USD_AMOUNT.format(revenue)}</Descriptions.Item> : null}
-              </Descriptions>
-
-              {genres && genres.length > 0 && (
-                <Space wrap>
-                  {genres.map((g) => (
-                    <Tag key={g.id} color="gold">{g.name}</Tag>
-                  ))}
-                </Space>
-              )}
-            </Space>
-          </Col>
+          {typeof runtime === "number" && runtime > 0 && (
+            <Col>
+              <Statistic title="Runtime" value={`${runtime} min`} />
+            </Col>
+          )}
+          {budget ? (
+            <Col>
+              <Statistic title="Budget (USD)" value={budget} prefix="$" formatter={(v) => USD_AMOUNT.format(Number(v))} />
+            </Col>
+          ) : null}
         </Row>
-      </div>
 
-      {showRatingModal && (
-        <RatingModal
-          title={title}
-          existing={myRating}
-          onSave={async (r, rev) => {
-            try {
-              await setRating(id, "movie", title, r, rev);
-              showSuccess(`Rated ${title} ${r}/10`);
-              if (r >= NUDGE_MIN_RATING) setNudgeOpen(true);
-            } catch (err) {
-              showError(getApiError(err, "Failed to save rating."));
-              throw err;
-            }
-          }}
-          onRemove={async () => {
-            try {
-              await removeRating(id, "movie");
-              showSuccess("Rating removed");
-            } catch (err) {
-              showError(getApiError(err, "Failed to remove rating."));
-              throw err;
-            }
-          }}
-          onClose={() => setShowRatingModal(false)}
-        />
-      )}
+        <Descriptions column={{ xs: 1, sm: 2 }} size="small" bordered>
+          <Descriptions.Item label="Release Date">{release_date ? formatDateDMY(release_date) : "-"}</Descriptions.Item>
+          <Descriptions.Item label="Status">{status}</Descriptions.Item>
+          <Descriptions.Item label="Language">{original_language?.toUpperCase()}</Descriptions.Item>
+          <Descriptions.Item label={<>Certification<InfoTooltip title={`Content rating for ${regionName(region)} (the US rating, marked "(US)", when TMDB has none for it).`} /></>}>{renderCertifications(certifications, region)}</Descriptions.Item>
+          {directors && <Descriptions.Item label="Director">{directors}</Descriptions.Item>}
+          {/* company-keyword-pages: from the same detail answer; a missing list hides its row. */}
+          {studios.length > 0 && (
+            <Descriptions.Item label="Studios" span={2}><LinkTags links={studios} to={(id) => `/company/${id}`} /></Descriptions.Item>
+          )}
+          {keywords.length > 0 && (
+            <Descriptions.Item label="Keywords" span={2}><LinkTags links={keywords} to={(id) => `/keyword/${id}`} /></Descriptions.Item>
+          )}
+          {revenue ? <Descriptions.Item label="Revenue (USD)">${USD_AMOUNT.format(revenue)}</Descriptions.Item> : null}
+        </Descriptions>
 
-      <AddToListModal
-        open={showListModal}
-        onClose={() => setShowListModal(false)}
-        mediaId={id}
-        mediaType="movie"
-        title={title}
-        posterPath={poster_path}
-        voteAverage={vote_average}
-      />
+        {genres && genres.length > 0 && (
+          <Space wrap>
+            {genres.map((g) => (
+              <Tag key={g.id} color="gold">{g.name}</Tag>
+            ))}
+          </Space>
+        )}
+      </DetailHeader>
 
-      <MarkWatchedModal
-        open={showMarkWatchedModal}
-        mediaId={id}
-        mediaType="movie"
-        onCancel={() => setShowMarkWatchedModal(false)}
-        onConfirm={async (details) => {
-          try {
-            await addWatched({ id, type: "movie", title, posterPath: poster_path, voteAverage: vote_average, ...details });
-            showSuccess("Marked as watched");
-          } catch (err) {
-            showError(getApiError(err, "Failed to mark as watched."));
-            throw err; // the dialog stays open with what was typed
-          }
-          setShowMarkWatchedModal(false);
-        }}
-      />
 
       {/* Sections below the glass card */}
       <div className="detail-container">
@@ -436,7 +252,10 @@ const MovieDetails = ({ movie }: Props) => {
         )}
 
         {/* Reviews */}
-        <ReviewsSection reviews={reviews} />
+        <ReviewsSection
+          reviews={reviews}
+          yourTake={actions.myRating && <YourTakeCard rating={actions.myRating} onEdit={actions.openRating} />}
+        />
       </div>
     </div>
   );

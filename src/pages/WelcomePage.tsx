@@ -8,9 +8,8 @@ import { useRatingsContext } from "../context/RatingsContext";
 import { RatingModal } from "../components/watchlist/RatingModal";
 import { LoadError } from "../components/LoadError";
 import { PosterPlaceholder } from "../components/PosterPlaceholder";
-import { useToast } from "../hooks/useToast";
+import { useRateTitle } from "../hooks/useRateTitle";
 import { usePageTitle } from "../hooks/usePageTitle";
-import { getApiError } from "../utils/apiError";
 import { resultsOf } from "../utils/appended";
 import { mediaLabel } from "../utils/mediaLabel";
 import { toMediaSummary, type MediaSummary } from "../utils/mediaSummary";
@@ -45,7 +44,6 @@ const TILE_SPAN = { xs: 8, sm: 6, md: 4, xl: 3 } as const;
  */
 function WelcomePage() {
   const { token } = theme.useToken();
-  const { showSuccess, showError } = useToast();
   const ratings = useRatingsContext();
   const navigate = useNavigate();
   usePageTitle("Welcome");
@@ -83,6 +81,11 @@ function WelcomePage() {
       return next;
     });
   }, []);
+
+  const rateTitle = useRateTitle({
+    onSaved: (t, score) => markRated(titleKey(t.id, t.type), score),
+    onRemoved: (t) => markRated(titleKey(t.id, t.type), null),
+  });
 
   const count = ratedHere.size;
   const likedAny = Array.from(ratedHere.values()).some(isLiked);
@@ -170,28 +173,8 @@ function WelcomePage() {
         <RatingModal
           title={mediaLabel(rating.title, rating.id)}
           existing={ratings.get(rating.id, rating.type)}
-          onSave={async (score, review) => {
-            const label = mediaLabel(rating.title, rating.id);
-            try {
-              await ratings.set(rating.id, rating.type, label, score, review);
-              markRated(titleKey(rating.id, rating.type), score);
-              showSuccess(`Rated ${label} ${score}/10`);
-            } catch (err) {
-              showError(getApiError(err, "Failed to save rating."));
-              throw err;
-            }
-          }}
-          onRemove={async () => {
-            const label = mediaLabel(rating.title, rating.id);
-            try {
-              await ratings.remove(rating.id, rating.type);
-              markRated(titleKey(rating.id, rating.type), null);
-              showSuccess(`Removed your rating of ${label}`);
-            } catch (err) {
-              showError(getApiError(err, "Failed to remove rating."));
-              throw err;
-            }
-          }}
+          onSave={(score, review) => rateTitle.save(rating, score, review)}
+          onRemove={() => rateTitle.remove(rating)}
           onClose={() => setRating(null)}
         />
       )}

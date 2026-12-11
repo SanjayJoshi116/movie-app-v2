@@ -1,12 +1,13 @@
-import { memo, useState } from "react";
+import { memo, useContext, useState } from "react";
 import { motion } from "framer-motion";
-import { Card, Tag, Button, Tooltip } from "antd";
+import { Card, Tag, Button, Tooltip, Typography } from "antd";
 import { EyeOutlined, EyeFilled, BookOutlined, BookFilled } from "@ant-design/icons";
 import type { MediaType } from "../types";
 import type { MediaSummary } from "../utils/mediaSummary";
 import MarqueeTitle from "./MarqueeTitle";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
+import { RatingsContext } from "../context/RatingsContext";
 import { useToast } from "../hooks/useToast";
 import { getApiError } from "../utils/apiError";
 import { MarkWatchedModal } from "./MarkWatchedModal";
@@ -14,6 +15,7 @@ import { PosterPlaceholder } from "./PosterPlaceholder";
 import { POSTER_URL, WATCHED_GREEN, IN_WATCHLIST_BLUE } from "../constants/ui";
 import { useActionIconColor } from "../hooks/useActionIconColor";
 import { ratingColor } from "../utils/colors";
+import { formatUserScore } from "../utils/userScore";
 import { FONT_SIZE } from "../constants/typography";
 import CardLink from "./CardLink";
 
@@ -28,7 +30,7 @@ interface Props extends MediaSummary {
   onKnowMore: (id: number, type: MediaType) => void;
 }
 
-const MediaCard = ({ id, type, title, posterPath, voteAverage, onKnowMore }: Props) => {
+const MediaCard = ({ id, type, title, posterPath, voteAverage, year, onKnowMore }: Props) => {
   const idleIconColor = useActionIconColor();
   const { isIn: isInWatchlist, add: addToWatchlist, remove: removeFromWatchlist } = useWatchlistContext();
   const { isWatched, add: addWatched, remove: removeWatched } = useWatchedContext();
@@ -37,6 +39,9 @@ const MediaCard = ({ id, type, title, posterPath, voteAverage, onKnowMore }: Pro
   // Mounted from the first open on (kept after, for its close animation): a
   // grid of hundreds of cards needn't carry hundreds of idle dialogs.
   const [markWatchedMounted, setMarkWatchedMounted] = useState(false);
+  // Read optionally, like the shelf elsewhere: a card outside the providers
+  // (a test, a future embed) shows no "You" mark rather than throwing.
+  const myScore = useContext(RatingsContext)?.get(id, type)?.userRating;
   const watched = isWatched(id, type);
   const inWatchlist = isInWatchlist(id, type);
   const watchedLabel = watched ? "Unmark watched" : "Mark as watched";
@@ -79,6 +84,19 @@ const MediaCard = ({ id, type, title, posterPath, voteAverage, onKnowMore }: Pro
             <MarqueeTitle style={{ fontSize: FONT_SIZE.emphasis, lineHeight: "1.3" }}>{title}</MarqueeTitle>
           }
           description={
+            <>
+            {/* card-year-and-score: tells same-named titles apart and shows the
+                user's own score. Always rendered (a non-breaking space when
+                empty) so cards in one row keep the same height. */}
+            <div style={{ display: "flex", gap: 8, minHeight: "1.5em", fontSize: FONT_SIZE.caption }}>
+              {year && <Typography.Text type="secondary" style={{ fontSize: FONT_SIZE.caption }}>{year}</Typography.Text>}
+              {myScore != null && (
+                <span className="accent-figure" role="img" aria-label={`Your rating: ${formatUserScore(myScore)}`} style={{ fontWeight: 600 }}>
+                  You {formatUserScore(myScore)}
+                </span>
+              )}
+              {!year && myScore == null && "\u00a0"}
+            </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
               <Tag color={ratingColor(voteAverage)} style={{ margin: 0 }}>
                 ★ {voteAverage.toFixed(1)}
@@ -142,6 +160,7 @@ const MediaCard = ({ id, type, title, posterPath, voteAverage, onKnowMore }: Pro
                 </Button>
               </div>
             </div>
+            </>
           }
         />
       </Card>

@@ -10,7 +10,10 @@ RUN npm ci
 
 COPY public ./public
 COPY src ./src
-COPY tsconfig.json ./
+# The lint config too: without it CRA lints with its bare base config, which
+# has no react-hooks plugin, so every `react-hooks/exhaustive-deps` disable
+# comment fails the build as an unknown rule.
+COPY tsconfig.json .eslintrc.js ./
 
 ENV CI=false
 ENV REACT_APP_API_BASE_URL=/api

@@ -156,3 +156,12 @@ class FrontendImageNpmConfigTests(SimpleTestCase):
         self.assertNotIn("--legacy-peer-deps", dockerfile)
         ignored = (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines()
         self.assertNotIn(".npmrc", [line.strip() for line in ignored])
+
+    def test_image_builds_with_the_repository_lint_config(self):
+        # Without .eslintrc.js CRA lints with its bare base config (no
+        # react-hooks plugin), and every exhaustive-deps disable comment fails
+        # the build as an unknown rule.
+        dockerfile = _strip_comments((REPO / "Dockerfile.frontend").read_text(encoding="utf-8"))
+        self.assertRegex(dockerfile, r"(?m)^COPY\s+[^\n]*\.eslintrc\.js[^\n]*\./$")
+        ignored = (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines()
+        self.assertNotIn(".eslintrc.js", [line.strip() for line in ignored])

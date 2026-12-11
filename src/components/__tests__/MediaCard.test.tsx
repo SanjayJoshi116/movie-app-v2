@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import MediaCard from "../MediaCard";
 import type { MediaSummary } from "../../utils/mediaSummary";
+import { RatingsContext } from "../../context/RatingsContext";
+import type { RatingEntry } from "../../types";
 
 // merge-media-cards: one card for movies and TV, same links and labels as the
 // two cards it replaced.
@@ -34,8 +36,8 @@ beforeAll(() => {
   })) as unknown as typeof window.matchMedia);
 });
 
-const MOVIE: MediaSummary = { id: 550, type: "movie", title: "Fight Club", posterPath: "/fc.jpg", voteAverage: 8.4 };
-const SHOW: MediaSummary = { id: 1396, type: "tv", title: "Breaking Bad", posterPath: null, voteAverage: 8.9 };
+const MOVIE: MediaSummary = { id: 550, type: "movie", title: "Fight Club", posterPath: "/fc.jpg", voteAverage: 8.4, year: "1999" };
+const SHOW: MediaSummary = { id: 1396, type: "tv", title: "Breaking Bad", posterPath: null, voteAverage: 8.9, year: null };
 
 function renderCard(item: MediaSummary, onKnowMore = jest.fn()) {
   render(
@@ -117,4 +119,49 @@ it("mounts its Mark as Watched dialog only once it is opened", () => {
   expect(screen.queryByTestId("mark-watched-mounted")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: `Mark as watched: ${MOVIE.title}` }));
   expect(screen.getByTestId("mark-watched")).toHaveTextContent("movie:550");
+});
+
+// card-year-and-score: media-cards "A card shows the release year" and
+// "A card shows the user's own score".
+describe("year and your score", () => {
+  type RatingsValue = NonNullable<React.ContextType<typeof RatingsContext>>;
+  const ratingsWith = (score: number | null): RatingsValue => ({
+    get: (id: number, type: string): RatingEntry | null => (score == null || id !== 550 || type !== "movie" ? null : {
+      id: 550, type: "movie", title: "Fight Club", userRating: score, review: "", ratedAt: "2026-01-01T00:00:00Z",
+    }),
+  }) as unknown as RatingsValue;
+  const card = (item: MediaSummary, score: number | null) => (
+    <MemoryRouter>
+      <RatingsContext.Provider value={ratingsWith(score)}>
+        <MediaCard {...item} onKnowMore={jest.fn()} />
+      </RatingsContext.Provider>
+    </MemoryRouter>
+  );
+
+  it("shows the year, and the user's score named as theirs", () => {
+    render(card(MOVIE, 8));
+    expect(screen.getByText("1999")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Your rating: 8" })).toHaveTextContent("You 8");
+  });
+
+  it("shows neither without a date or a rating, and keeps the line", () => {
+    render(card(SHOW, null));
+    expect(screen.queryByRole("img", { name: /^Your rating/ })).toBeNull();
+    // The empty line holds a non-breaking space, so its height stays.
+    expect(screen.getByText((_, el) => el?.tagName === "DIV" && el.textContent === "\u00a0")).toBeInTheDocument();
+  });
+
+  it("follows a rating change without remounting", () => {
+    const { rerender } = render(card(MOVIE, 8));
+    rerender(card(MOVIE, 6));
+    expect(screen.getByRole("img", { name: "Your rating: 6" })).toBeInTheDocument();
+    rerender(card(MOVIE, null));
+    expect(screen.queryByRole("img", { name: /^Your rating/ })).toBeNull();
+  });
+
+  it("shows no mark outside a ratings provider", () => {
+    renderCard(MOVIE);
+    expect(screen.getByText("1999")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /^Your rating/ })).toBeNull();
+  });
 });

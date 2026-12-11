@@ -11,6 +11,7 @@ import { useAppContext } from "../context/useAppContext";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
 import { useToast } from "../hooks/useToast";
+import { useRateTitle } from "../hooks/useRateTitle";
 import { stashReturnState } from "../utils/browseReturnState";
 import { RatingModal } from "../components/watchlist/RatingModal";
 import { StartEmpty } from "../components/StartEmpty";
@@ -56,7 +57,7 @@ const SORT_FNS: Record<string, (a: WatchlistEntry, b: WatchlistEntry) => number>
 
 interface RatingTarget {
   id: number;
-  type: string;
+  type: MediaType;
   title: string;
 }
 
@@ -74,7 +75,7 @@ function WatchlistPage() {
   const { token } = theme.useToken();
   const navigate = useNavigate();
   const {
-    watchlist, removeFromWatchlist, clearAllWatchlist, getRating, setRating, removeRating, isWatched,
+    watchlist, removeFromWatchlist, clearAllWatchlist, getRating, isWatched,
   } = useAppContext();
   const idleIconColor = useActionIconColor();
   const { isLoading, hasLoaded, error: loadError, reload, removeMany, setPinned } = useWatchlistContext();
@@ -84,6 +85,7 @@ function WatchlistPage() {
     add: addWatched, remove: removeWatched, watchedList,
   } = useWatchedContext();
   const { showSuccess, showError } = useToast();
+  const rateTitle = useRateTitle();
   const [ratingTarget, setRatingTarget] = useState<RatingTarget | null>(null);
   const [pendingWatch, setPendingWatch] = useState<PendingWatch | null>(null);
   const [saveListOpen, setSaveListOpen] = useState(false);
@@ -445,24 +447,8 @@ function WatchlistPage() {
         <RatingModal
           title={ratingTarget.title}
           existing={getRating(ratingTarget.id, ratingTarget.type)}
-          onSave={async (r, review) => {
-            try {
-              await setRating(ratingTarget.id, ratingTarget.type, ratingTarget.title, r, review);
-              showSuccess("Rating saved");
-            } catch (err) {
-              showError(getApiError(err, "Failed to save rating."));
-              throw err;
-            }
-          }}
-          onRemove={async () => {
-            try {
-              await removeRating(ratingTarget.id, ratingTarget.type);
-              showSuccess("Rating removed");
-            } catch (err) {
-              showError(getApiError(err, "Failed to remove rating."));
-              throw err;
-            }
-          }}
+          onSave={(score, review) => rateTitle.save(ratingTarget, score, review)}
+          onRemove={() => rateTitle.remove(ratingTarget)}
           onClose={() => setRatingTarget(null)}
         />
       )}

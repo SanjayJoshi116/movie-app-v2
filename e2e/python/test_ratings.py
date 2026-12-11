@@ -73,7 +73,7 @@ class TestRatingModalFromWatchlist:
         authed_page.locator(".ant-rate-star").nth(8).click()
         authed_page.locator(".ant-modal-footer").get_by_role("button", name="Save").click()
         expect(authed_page.locator(".ant-message-notice-content")).to_contain_text(
-            "Rating saved", timeout=5_000
+            "Rated Fight Club 9/10", timeout=5_000
         )
 
 

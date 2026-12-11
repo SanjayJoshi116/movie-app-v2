@@ -89,11 +89,13 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Advanced Filters** — Filter by year range, TMDB rating, language, runtime, and sort order; year and release-date sort correctly use `first_air_date` for TV and `primary_release_date` for movies. Drawer edits, "Include Adult Content" included, are a draft: closing without Apply discards them, and reopening shows what's applied. Every drawer field is labelled for screen readers, and category buttons are disabled while a filter decides the results. The Rating, Release Date and Title sorts carry a minimum vote count (`src/constants/discover.ts`), and Newest stops at today, so they never lead with one-vote 10.0 titles or placeholders dated years ahead
 - **Genre Tags** — Pick genres in the filter drawer; they apply with the other filters on Apply, in one request
 - **Infinite Scroll** — Home, TV, and Anime pages load more as you scroll (capped at TMDB's 500-page limit); a failed next page shows "Couldn't load more" with Retry and stops auto-loading until you retry
+- **Year and Your Score on Cards** — Every browse and search poster card shows the release year under its title, so same-named titles are told apart, and "You 8" when you've rated it (read by screen readers as "Your rating: 8"); cards in a row keep the same height, and nothing extra is requested
 - **Recently Watched Strip** — Quick-access thumbnails at the top of Movies and TV pages, filtered by media type
 
 ### Detail Pages
 - **Movie & TV Detail** — Full info: cast, videos, images, reviews, recommendations, similar titles, watch providers, streaming availability (for your region, set in Edit Profile and defaulting to the device's; when TMDB lists nothing there it shows US availability and says so); both pages share the same section order and layout, each showing up to 20 recommendation/similar cards filtered to titles sharing at least half the opened title's genres (falls back to the unfiltered list rather than showing nothing); cast displays in a centered wrapping grid (no horizontal scroll); backdrop images open a full-size lightbox on click
-- **Reviews** — TMDB reviews on both Movie and TV detail pages, rendered as a 2-column card grid
+- **Reviews** — TMDB reviews on both Movie and TV detail pages, rendered as a 2-column card grid. When you've rated the title, the section opens with a **Your take** card: your score, your review (shortened, with "more"), the day you rated it and Edit (or "Add a review" when you wrote none), shown even if TMDB has no reviews
+- **Same Actions on Movie and TV Pages** — Both detail pages share one header (`DetailHeader`): watchlist, watched, Rate (with your score once rated), Add to List and Didn't finish, in the same order with the same dialogs; a movie's "Part of …" collection link follows them. Saving or removing a rating says the same thing everywhere ("Rated Dune 8/10", "Removed your rating of Dune")
 - **Add to List** — Shared modal (`AddToListModal.tsx`) with search-existing-lists and inline create-new-list, opened from the detail page or any browse/search/recommendation card — never a dead end even with zero lists yet
 - **Mark as Watched** — Opens a confirm modal (`MarkWatchedModal.tsx`) instead of an instant toggle; it stays put while saving and keeps what you entered if the save fails; auto-fetches the title's runtime and streaming platforms from TMDB so you just pick (or type "Other") rather than typing anything — feeds the Stats page's Hours Watched and Platform Breakdown. A "Date watched" choice (Today, Yesterday or a picked day, no future dates) logs a film seen last week, or years ago, on its real day in the heatmap, monthly activity and the Watched order. Un-marking stays a one-click toggle.
 - **Episode Guide** — Season/episode breakdown on TV detail pages, with the episode list for the selected season behind its own toggle. A link to `/tv/:id?season=n` (the bell's show news) opens that season; otherwise, for a show you track (and haven't marked watched), it opens on your current season. It hides the title, still and overview of every episode after your progress; air date, runtime and score stay visible, "Show details for episode N" reveals one episode, and a "Hide spoilers" switch turns the shield off on this device
@@ -144,7 +146,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 
 ### UI & UX
 - **Skeleton Loaders** — Content placeholders while data loads
-- **Keyboard & Screen-Reader Friendly** — Every poster card that opens a page is a real link: Tab to it, Enter to open, Ctrl/middle-click for a new tab, with a visible focus outline in both themes; sidebar and bottom-nav entries are links too; icon-only buttons are labelled, and card buttons name their title ("Remove from watchlist: Dune"). Each page has its own tab title ("Watchlist · CINE DB", a movie page uses the movie's name), announced to screen readers after navigation. Password fields tell password managers which is current and which is new. Secondary and muted text meets WCAG AA (4.5:1) in both themes
+- **Keyboard & Screen-Reader Friendly** — Every poster card that opens a page is a real link: Tab to it, Enter to open, Ctrl/middle-click for a new tab, with a visible focus outline in both themes; sidebar and bottom-nav entries are links too; icon-only buttons are labelled, and card buttons name their title ("Remove from watchlist: Dune"). Each page has its own tab title ("Watchlist · CINE DB", a movie page uses the movie's name), announced to screen readers after navigation. Password fields tell password managers which is current and which is new. Secondary and muted text meets WCAG AA (4.5:1) in both themes. An axe scan (WCAG 2.1 A/AA) checks every page in both themes and the main dialogs; known violations are listed in `e2e/axe-baseline.ts` and backlog item 76, and a new one fails CI
 - **Reduced Motion** — With the OS "reduce motion" setting on, page transitions, card hover effects, the Stats count-up, the Stats charts and the title marquee don't animate, and page changes and the Calendar's Jump to Today scroll instantly
 - **Fast Pages** — Each movie/TV detail page loads in one TMDB request (`append_to_response`), identical requests in flight are shared, the Django proxy caches TMDB answers (10 min–24 h by kind), library lists load 500 rows per request, images are sized for display (`w342` grid posters, `w1280` backdrops), and trailers load the YouTube player only when you press play
 - **TMDB Outages** — When TMDB can't be reached, the server answers with the last copy it fetched (details and genres up to 7 days old, browse lists up to a day; searches only while fresh), and the app shows one notice above the page: "Showing saved data, which may be out of date", or, when nothing was saved, that some pages can't load until TMDB is back. After repeated failures across several requests the server stops asking TMDB for 30 seconds instead of making every request wait out a timeout. Movie and TV detail answers carry only the images and credits the page shows, so they're much smaller
@@ -326,7 +328,10 @@ src/
 │   ├── WatchProviders.tsx       # Streaming/rent provider logos with deep links, shared by Movie/TV detail pages
 │   ├── MediaCardGrid.tsx        # Poster-card grid (Recommendations/Similar/credits), shared by Movie/TV detail
 │   │                            #   and Person pages; optional section title and per-item subtitle, limit=20 default
-│   ├── ReviewsSection.tsx       # 2-column review cards, shared by Movie/TV detail pages
+│   ├── ReviewsSection.tsx       # 2-column review cards, shared by Movie/TV detail pages; optional yourTake slot first
+│   ├── DetailHeader.tsx         # Backdrop, Back, poster, title, action row and the rate/list/mark-watched dialogs,
+│   │                            #   shared by Movie/TV detail pages (fed by hooks/useTitleActions)
+│   ├── YourTakeCard.tsx         # The user's score, review and rating day, first in a detail page's Reviews
 │   ├── ConfirmIconButton.tsx    # Icon button + Popconfirm; its Tooltip hides while the confirm is open
 │   ├── CrossTabSync.tsx         # Mounted once in index.tsx: reloads collections another tab of the same
 │   │                            #   account changed, quietly, batched, one at a time, only while visible
@@ -393,6 +398,8 @@ src/
 │   ├── useLibraryCollection.ts  # Shared load core for watched/watchlist/ratings/Didn't finish (session, reloads, hasLoaded)
 │   ├── useWatched.ts            # Async CRUD → /api/watched/; includes reload() for bulk-import sync
 │   ├── useRatings.ts            # Async CRUD → /api/ratings/
+│   ├── useRateTitle.ts          # save/remove for every RatingModal caller: one toast wording, errors rethrown
+│   ├── useTitleActions.ts       # A detail page's title actions: watchlist/watched/rate/list, dialogs, follow nudge
 │   ├── useAbandoned.ts          # Async CRUD → /api/abandoned/; drops rows the watched history holds
 │   ├── useSelection.ts          # useSelectMode(): select mode, shift ranges, cleared on page/filter change
 │   ├── useLibrarySnapshotRefresh.ts # Detail page → refreshSnapshot() when a stored copy is stale
@@ -496,7 +503,8 @@ src/
 │   ├── fetchAllPages.ts         # Walks a DRF-paginated endpoint's pages and concatenates results
 │   │                            #   (optional pageSize, up to 500; falls back to a plain array response)
 │   ├── appended.ts              # resultsOf/arrayOr/objectOr shape guards for append_to_response parts
-│   ├── mediaSummary.ts          # toMediaSummary(item, type): TMDB movie/TV list item → MediaCard props (title vs name)
+│   ├── mediaSummary.ts          # toMediaSummary(item, type): TMDB movie/TV list item → MediaCard props (title vs name,
+│   │                            #   year via yearOf(): the date text's year, never a Date)
 │   ├── filterByGenreOverlap.ts  # Keeps items sharing >=half a source title's genres (malformed items
 │   │                            #   dropped, missing genre lists tolerated); falls back
 │   │                            #   to the unfiltered list if that would empty the result — used by
@@ -853,6 +861,8 @@ src/hooks/__tests__/
 ├── useLibrarySnapshotRefresh.test.tsx # Refreshes only stale copies, silent on failure
 ├── useWatched.test.ts           # Incl. quiet reload: no loading state, a failure keeps the list with no error
 ├── useRatings.test.ts
+├── useRateTitle.test.tsx        # Toast wording, blank title as its label, failures rethrown without onSaved/onRemoved
+├── useTitleActions.test.tsx     # Mark watched opens the dialog; unmark is immediate
 ├── useLists.test.ts
 ├── libraryOrdering.test.ts      # Loading from first render after sign-in; unmark/remove/add queue behind pending writes
 ├── useToast.test.tsx            # Memoized, identical messages deduped by key
@@ -955,6 +965,10 @@ src/components/__tests__/
 ├── EpisodeGuide.test.tsx         # Spoiler shield: hidden content absent, reveal, switch, waits for progress (first season prefetched), Retry keeps the list, opens on tracked season
 ├── CardLink.test.tsx             # Real href, onNavigate on plain click, modifier clicks left to the browser
 ├── detailActions.test.tsx        # Detail pages' watchlist button calls explicit add/remove
+├── DetailHeader.test.tsx         # Same actions in the same order for movie and TV; type-only action after them
+├── YourTakeCard.test.tsx         # Score, review, rating day; "Add a review" without one
+├── yourTakeDetail.test.tsx       # Card on the detail page follows saves and removals; section without TMDB reviews
+├── dialogsAxe.test.tsx           # axe-core on the open Rating, Mark Watched, Add to List and import dialogs
 ├── RateQueuePrompt.test.tsx      # Unrated count and link, singular, hidden when all rated or not loaded
 ├── HotTakes.test.tsx             # Habit wording and ±0.2 band, score, linked rows, empty lists, below-minimum prompt
 │                                 #   (rate-page link only while titles are unrated)
@@ -975,7 +989,8 @@ src/components/__tests__/
 │                                 #   answer; a closed one stays closed until live → saved
 ├── TmdbBudgetNote.test.tsx       # "More tomorrow" note only when titles wait and the budget is spent; never promises
 │                                 #   more than a day's 1,000 fetches
-├── MediaCard.test.tsx            # Poster link, labelled actions, placeholder, add/remove (never toggle) for movie and TV
+├── MediaCard.test.tsx            # Poster link, labelled actions, placeholder, add/remove (never toggle) for movie and TV;
+│                                 #   year and "You N" line
 ├── MarkWatchedModal.test.tsx     # Holds while saving, keeps the input on a failed save or a region change
 ├── ProfileModalBusy.test.tsx     # Edit Profile can't close (button, Escape) while a write is in flight
 ├── MarqueeTitle.test.tsx         # Ellipsis + full-title tooltip, no scroll under reduced motion
@@ -1233,6 +1248,7 @@ e2e/
 ├── finish-show.spec.ts    # Final episode of an ended show offers Mark as watched; airing shows don't
 ├── home.spec.ts           # / opens Home with its strips; sidebar wordmark and phone More reach it
 ├── ratings-page.spec.ts   # Ratings page: list, search by review, edit, delete; fits a phone
+├── axe.spec.ts            # axe on every route, both themes (desktop) and dark (phone), against e2e/axe-baseline.ts
 ├── collection.spec.ts     # Movie → its collection: progress, seen marks, add the unseen parts
 ├── discover-pages.spec.ts # Studio link, Movies/TV switch, Back restores the grid
 ├── follow-studios.spec.ts # Follow from a company page, unfollow from Following, "From <studio>" in the bell

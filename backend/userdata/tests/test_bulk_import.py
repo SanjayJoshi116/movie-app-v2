@@ -200,13 +200,15 @@ class PaginationWithTiedTimestampsTests(BulkTestCase):
 
 class SingleCreateIgnoresTimestampsTests(BulkTestCase):
     def test_single_posts_ignore_client_timestamps(self):
+        # The single watched add is the exception: since watch-date-picker it
+        # keeps a past watchedAt (bounds tested in test_watched.py).
         before = timezone.now()
         body = {"mediaId": 1, "mediaType": "movie", "title": "A", "posterPath": None, "voteAverage": 7}
         self.client.post("/api/watched/", {**body, "watchedAt": PAST}, format="json")
         self.client.post("/api/watchlist/", {**body, "addedAt": PAST}, format="json")
         with mock.patch("userdata.ratings_views.tmdb_client.post_rating"):
             self.client.post("/api/ratings/", {**body, "userRating": 8, "ratedAt": PAST}, format="json")
-        self.assertGreaterEqual(WatchedEntry.objects.get().watched_at, before)
+        self.assertEqual(WatchedEntry.objects.get().watched_at, PAST_DT)
         self.assertGreaterEqual(WatchlistEntry.objects.get().added_at, before)
         self.assertGreaterEqual(RatingEntry.objects.get().rated_at, before)
 

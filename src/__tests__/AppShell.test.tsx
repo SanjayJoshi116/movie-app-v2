@@ -21,6 +21,8 @@ jest.mock("../components/layout/FilterPanel", () => ({
   FilterPanel: ({ open }: { open: boolean }) => (open ? <div>filter drawer open</div> : null),
 }));
 jest.mock("../pages/HomePage", () => ({ tab }: { tab: string }) => <div>{`home ${tab}`}</div>);
+// personal-home: /home, where a sign-in lands by default.
+jest.mock("../pages/PersonalHomePage", () => () => <div>personal home</div>);
 jest.mock("../pages/AnimePage", () => () => <div>anime page</div>);
 jest.mock("../pages/MovieDetailPage", () => () => <div>movie page</div>);
 jest.mock("../pages/LoginPage", () => () => <div>login form</div>);
@@ -73,12 +75,12 @@ describe("sign-in page check", () => {
   });
 
   it("doesn't send a sign-in from /login/ back to the form", () => {
-    expect(postLoginPath({ from: { pathname: "/login/" } })).toBe("/movies");
+    expect(postLoginPath({ from: { pathname: "/login/" } })).toBe("/home");
   });
 
   it.each(["/login/", "/LOGIN"])("sends a signed-in user on from %s", async (path) => {
     renderAt(path);
-    expect(await screen.findByText("home movies")).toBeInTheDocument();
+    expect(await screen.findByText("personal home")).toBeInTheDocument();
     expect(screen.queryByText("login form")).toBeNull();
   });
 });
