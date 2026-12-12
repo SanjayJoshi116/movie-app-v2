@@ -25,6 +25,12 @@ TS e2e specs use `e2e/fixtures.ts` (strict `/api/**` catch-all; unmocked `/api/t
 - **Baseline refresh.** `workflow_dispatch` input `update-visual-baselines: boolean`; when true the `visual` job runs with `--update-snapshots` and uploads `e2e/visual.spec.ts-snapshots/` as an artifact (7 days). The owner downloads and commits it. No write token.
 - **First baselines** come from that manual run after the spec lands; until they're committed the job fails with "missing baseline", so the spec lands with its baselines in the same change (task order).
 
+## Built (2026-12-12)
+
+- Fonts are Poppins `.ttf` from google/fonts (`ofl/poppins`, the four imported weights, `OFL.txt` alongside) rather than `woff2`: no converter in the toolchain, and the browser loads either. `poppins.css` points at `fonts.gstatic.com/visual/…`, which the spec's route answers from `e2e/assets/fonts/`.
+- The hero is the only mask: with the fixed clock and UTC, relative dates ("3 years ago") are the same every run.
+- TMDB list endpoints (trending, discover, the movie and TV category lists) answer one fixed 12-title page, so grids and the hero have content; every other TMDB call keeps the fixtures' empty page.
+
 ## Risks / Trade-offs
 
 - [Runner image updates change rendering] → The runner is pinned (`ubuntu-24.04`); a deliberate bump refreshes baselines in the same PR.

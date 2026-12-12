@@ -5,9 +5,13 @@ Docker isn't on the dev machine; CI's docker job builds the real stack. The
 compose file is read as text (no YAML parser in the backend deps), scoped to
 the `db:` service block, the same way test_nginx_conf reads nginx.conf.
 """
+import os
 import re
+import shutil
+import subprocess
 from fnmatch import fnmatch
 from pathlib import Path
+from unittest import skipUnless
 
 from django.test import SimpleTestCase
 
@@ -20,6 +24,11 @@ def _block(text, name):
     m = re.search(rf"^  {name}:\n((?:(?:    .*)?\n)*)", text, re.M)
     assert m, f"block {name} not found"
     return m.group(1)
+
+
+def _image(block):
+    """The `image:` of one compose service block."""
+    return re.search(r"(?m)^    image:\s+(\S+)$", block).group(1)
 
 
 def _strip_comments(text):
@@ -113,8 +122,9 @@ class PinnedBaseImageTests(SimpleTestCase):
         refs = []
         for path in ("Dockerfile.frontend", "backend/Dockerfile"):
             refs += re.findall(r"^FROM\s+(\S+)", (REPO / path).read_text(encoding="utf-8"), re.M)
-        refs += re.findall(r"^\s+image:\s+(\S+)", (REPO / "docker-compose.yml").read_text(encoding="utf-8"), re.M)
-        self.assertGreaterEqual(len(refs), 5)
+        for path in ("docker-compose.yml", "docker-compose.tls.yml"):
+            refs += re.findall(r"^\s+image:\s+(\S+)", (REPO / path).read_text(encoding="utf-8"), re.M)
+        self.assertGreaterEqual(len(refs), 6)
         for ref in refs:
             with self.subTest(image=ref):
                 self.assertRegex(ref, PINNED_IMAGE)
@@ -193,7 +203,7 @@ class CiStackOverrideTests(SimpleTestCase):
     override that swaps in the images the docker job built, and nothing else
     of its own."""
 
-    CI_TAGS = {"cinedb-backend:ci", "cinedb-frontend:ci", "${CINEDB_BACKEND_IMAGE:-cinedb-backend:ci}"}
+    CI_TAGS = frozenset({"cinedb-backend:ci", "cinedb-frontend:ci", "${CINEDB_BACKEND_IMAGE:-cinedb-backend:ci}"})
 
     def setUp(self):
         self.override = _strip_comments((REPO / ".github" / "ci" / "compose.ci.yml").read_text(encoding="utf-8"))
@@ -296,7 +306,8 @@ class VulnerabilityScanTests(SimpleTestCase):
 
     def test_pip_audit_is_pinned_exactly(self):
         lines = [
-            line.strip() for line in (REPO / "backend" / "requirements-audit.txt").read_text(encoding="utf-8").splitlines()
+            line.strip()
+            for line in (REPO / "backend" / "requirements-audit.txt").read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.startswith("#")
         ]
         self.assertEqual(len(lines), 1)
@@ -328,3 +339,183 @@ class VulnerabilityScanTests(SimpleTestCase):
         for line in installs:
             with self.subTest(line=line):
                 self.assertNotRegex(line, r"--omit[= ]dev|--production|--only[= ]prod")
+
+
+class DependabotCoverageTests(SimpleTestCase):
+    """dependency-updates: every place a version is pinned gets weekly update
+    PRs, and the updates the project can't take are held back. Read with a
+    regex, like the compose file (PyYAML isn't in the backend env)."""
+
+    def setUp(self):
+        self.text = _strip_comments((REPO / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+        self.entries = re.split(r"(?m)^  - (?=package-ecosystem:)", self.text)[1:]
+
+    def _entry(self, ecosystem, directory):
+        for entry in self.entries:
+            if re.match(rf"package-ecosystem: {re.escape(ecosystem)}\n", entry) and re.search(
+                rf"(?m)^    directory: {re.escape(directory)}$", entry
+            ):
+                return entry
+        self.fail(f"no Dependabot entry for {ecosystem} in {directory}")
+
+    def test_every_pin_location_has_an_entry(self):
+        locations = [
+            ("github-actions", "/"),  # ci.yml action SHAs
+            ("docker", "/"),  # Dockerfile.frontend
+            ("docker", "/backend"),  # backend/Dockerfile
+            ("docker-compose", "/"),  # docker-compose.yml Postgres
+            ("npm", "/"),  # package.json / package-lock.json
+            ("pip", "/backend"),  # requirements*.txt, constraints.txt
+            ("pip", "/e2e/python"),  # e2e requirements + constraints
+        ]
+        self.assertEqual(len(self.entries), len(locations))
+        for ecosystem, directory in locations:
+            with self.subTest(ecosystem=ecosystem, directory=directory):
+                entry = self._entry(ecosystem, directory)
+                self.assertRegex(entry, r"interval: weekly")
+                self.assertRegex(entry, r"update-types: \[minor, patch\]")
+                self.assertRegex(entry, r"(?m)^    open-pull-requests-limit: 5$")
+
+    def test_updates_the_project_cant_take_are_held_back(self):
+        major = r'update-types: \["version-update:semver-major"\]'
+        held = [
+            (("docker", "/"), "node"),
+            (("docker-compose", "/"), "postgres"),
+            (("npm", "/"), "fast-check"),
+            (("npm", "/"), "react"),
+            (("npm", "/"), "typescript"),
+        ]
+        for (ecosystem, directory), name in held:
+            with self.subTest(dependency=name):
+                entry = self._entry(ecosystem, directory)
+                self.assertRegex(entry, rf'dependency-name: "?{re.escape(name)}"?\n\s+{major}')
+
+    def test_nothing_merges_by_itself(self):
+        # No auto-merge workflow: the only one is ci.yml, which never merges.
+        self.assertNotRegex(CI, r"gh pr merge|auto-merge|enable-pull-request-automerge")
+
+
+class TlsOverlayTests(SimpleTestCase):
+    """deploy-setup-kit: docker-compose.tls.yml puts Caddy in front, leaves
+    nginx reachable only through it, and is the only shipped file that trusts
+    X-Forwarded-Proto."""
+
+    def setUp(self):
+        self.tls = _strip_comments((REPO / "docker-compose.tls.yml").read_text(encoding="utf-8"))
+
+    def test_caddy_is_pinned_and_takes_the_web_ports(self):
+        caddy = _block(self.tls, "caddy")
+        image = _image(caddy)
+        self.assertTrue(image.startswith("caddy:"))
+        self.assertRegex(image, PINNED_IMAGE)
+        self.assertIn('- "80:80"', caddy)
+        self.assertIn('- "443:443"', caddy)
+        self.assertIn("./Caddyfile:/etc/caddy/Caddyfile:ro", caddy)
+
+    def test_nginx_publishes_no_port(self):
+        self.assertRegex(_block(self.tls, "frontend"), r"(?m)^    ports: !reset \[\]$")
+
+    def test_backend_counts_two_proxies_and_trusts_the_scheme(self):
+        backend = _block(self.tls, "backend")
+        self.assertRegex(backend, r'(?m)^      TRUSTED_PROXY_COUNT: "2"$')
+        self.assertRegex(backend, r'(?m)^      TRUST_FORWARDED_PROTO: "true"$')
+
+    def test_trust_is_on_only_in_the_tls_file(self):
+        for path in ("docker-compose.yml", ".github/ci/compose.ci.yml", ".github/workflows/ci.yml"):
+            with self.subTest(path=path):
+                self.assertNotIn("TRUST_FORWARDED_PROTO", (REPO / path).read_text(encoding="utf-8"))
+
+    def test_caddyfile_proxies_to_nginx_without_compressing_or_trusting_clients(self):
+        caddyfile = _strip_comments((REPO / "Caddyfile").read_text(encoding="utf-8"))
+        self.assertIn("{$SITE_HOST} {", caddyfile)
+        self.assertIn("reverse_proxy frontend:80", caddyfile)
+        self.assertNotIn("encode", caddyfile)
+        self.assertNotIn("trusted_proxies", caddyfile)
+
+
+BACKUP_SH = (REPO / "backup" / "backup.sh").read_text(encoding="utf-8")
+BACKUP_SETTINGS = re.search(r"# >>> BACKUP_SETTINGS\n(.*?)# <<< BACKUP_SETTINGS", BACKUP_SH, re.S).group(1)
+
+
+class InstanceBackupTests(SimpleTestCase):
+    """instance-backups: the backup service runs from the db's pinned image with
+    only the db's secret, reads the photos without being able to change them,
+    and keeps its copies in their own volume."""
+
+    def setUp(self):
+        self.compose = _strip_comments((REPO / "docker-compose.yml").read_text(encoding="utf-8"))
+        self.db_image = _image(_block(self.compose, "db"))
+
+    def test_backup_and_restore_use_the_db_image_and_secret_only(self):
+        for name in ("backup", "restore"):
+            with self.subTest(service=name):
+                block = _block(self.compose, name)
+                self.assertEqual(_image(block), self.db_image)
+                self.assertRegex(block, r"(?m)^    env_file: \.env\.db$")
+                self.assertNotIn(".env.docker", block)
+                self.assertIn("./backup:/backup:ro", block)
+
+    def test_backup_reads_photos_read_only_into_its_own_volume(self):
+        block = _block(self.compose, "backup")
+        self.assertIn("- media_data:/media:ro", block)
+        self.assertIn("- backups:/backups", block)
+        self.assertIn('entrypoint: ["sh", "/backup/backup.sh", "loop"]', block)
+        self.assertRegex(self.compose, r"(?m)^volumes:\n(?:  .*\n)*  backups:$")
+
+    def test_restore_runs_only_on_demand(self):
+        block = _block(self.compose, "restore")
+        self.assertIn('profiles: ["restore"]', block)
+        self.assertIn("- backups:/backups:ro", block)
+
+    def test_scripts_write_partial_folders_and_restore_refuses_them(self):
+        self.assertIn('partial="$BACKUPS/$stamp.partial"', BACKUP_SH)
+        self.assertIn('mv "$partial" "$BACKUPS/$stamp"', BACKUP_SH)
+        self.assertIn("pg_dump -Fc", BACKUP_SH)
+        restore = (REPO / "backup" / "restore.sh").read_text(encoding="utf-8")
+        self.assertIn("*.partial", restore)
+        self.assertIn("pg_restore --no-owner", restore)
+        # Not --clean: tables from newer migrations must go too.
+        command = next(line for line in restore.splitlines() if line.startswith("pg_restore"))
+        self.assertNotIn("--clean", command)
+        self.assertLess(restore.index("DROP SCHEMA public CASCADE"), restore.index("pg_restore --no-owner"))
+        # Checked before anything changes.
+        self.assertLess(restore.index('[ ! -w "$MEDIA" ]'), restore.index("DROP SCHEMA"))
+
+    def test_a_restart_waits_for_the_next_due_backup(self):
+        loop = BACKUP_SH[BACKUP_SH.index("  loop)"):]
+        self.assertLess(loop.index("wait_until_due"), loop.index("backup_once"))
+
+    @skipUnless(shutil.which("sh"), "needs a POSIX sh")
+    def test_settings_accept_their_range_and_default(self):
+        cases = {(None, None): "24 7", ("1", "1"): "1 1", ("168", "365"): "168 365", ("", ""): "24 7"}
+        for (hours, keep), expected in cases.items():
+            with self.subTest(hours=hours, keep=keep):
+                result = self._run(hours, keep)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+
+    @skipUnless(shutil.which("sh"), "needs a POSIX sh")
+    def test_settings_refuse_anything_else_naming_the_variable(self):
+        refused = (
+            ("0", "7", "BACKUP_INTERVAL_HOURS"), ("169", "7", "BACKUP_INTERVAL_HOURS"),
+            ("daily", "7", "BACKUP_INTERVAL_HOURS"), ("024", "7", "BACKUP_INTERVAL_HOURS"),
+            ("24", "0", "BACKUP_KEEP"), ("24", "366", "BACKUP_KEEP"), ("24", "-1", "BACKUP_KEEP"),
+        )
+        for hours, keep, name in refused:
+            with self.subTest(hours=hours, keep=keep):
+                result = self._run(hours, keep)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{name} must be a whole number", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    @staticmethod
+    def _run(hours, keep):
+        env = {k: v for k, v in os.environ.items() if k not in ("BACKUP_INTERVAL_HOURS", "BACKUP_KEEP")}
+        if hours is not None:
+            env["BACKUP_INTERVAL_HOURS"] = hours
+        if keep is not None:
+            env["BACKUP_KEEP"] = keep
+        return subprocess.run(
+            [shutil.which("sh"), "-c", BACKUP_SETTINGS + 'echo "$BACKUP_INTERVAL_HOURS $BACKUP_KEEP"\n'],
+            env=env, capture_output=True, text=True, timeout=10,
+        )

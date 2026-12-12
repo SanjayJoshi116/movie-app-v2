@@ -1251,9 +1251,11 @@ body:not(.dark-theme) .welcome-tile-rated .welcome-poster {
   }
 
   /* Active tab: the ink bar is a background. */
+  /* !important: antd injects its styles after this file, so its equal-
+     specificity ink bar rule (the gold primary) otherwise wins. */
   .ant-tabs-ink-bar {
     forced-color-adjust: none;
-    background: Highlight;
+    background: Highlight !important;
   }
 
   /* Switch: a bordered track, filled with Highlight when on. !important,

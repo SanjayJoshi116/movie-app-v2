@@ -82,7 +82,7 @@ test.describe("choosing the theme", () => {
     await button.hover();
     await expect(tip).toBeVisible();
     await button.click();
-    const menu = page.getByRole("menu");
+    const menu = page.getByRole("menu", { name: "Theme" });
     // The tooltip hides while the menu is open, so it can't cover an item.
     await expect(menu).toBeVisible();
     await expect(tip).toBeHidden();

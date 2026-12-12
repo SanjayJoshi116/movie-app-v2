@@ -20,6 +20,14 @@ Pins live in: `.github/workflows/ci.yml` (actions by SHA + comment, `runs-on: ub
 - **CI's own pins Dependabot can't see.** `node-version`, `python-version`, `runs-on` and the CI Postgres service image aren't updated by it; the pin tests fail the Docker-base PR until the CI value matches, which is the reminder.
 - **Coverage test.** `test_compose_config.py` reads `.github/dependabot.yml` with a regex over its `package-ecosystem`/`directory` pairs, as it already reads the compose file (PyYAML isn't installed in the backend env), and asserts every pin location above is listed.
 
+## What Dependabot reads (task 1.1, checked 2026-12-12)
+
+From the docs and the dependabot-core source (`main`):
+- **pip** reads every `.txt`/`.in` file in the directory whose name contains `requirements` or whose lines are all valid requirement, comment or option lines (`shared_file_fetcher.rb`: `end_with?(".txt", ".in")`, `requirements_file?`). Both `constraints.txt` files are plain `name==version` pins plus comments, so they are fetched without any `-r`/`-c` reference; that the updater also rewrites them is inferred, not read in the source. The first run shows it: if a PR bumps `requirements.txt` but not `constraints.txt`, `pip install -c` fails in CI and the README's regenerate step finishes it.
+- **docker** fetches any file whose name contains `dockerfile` or `containerfile`, case-insensitive (`file_fetcher.rb`: `DOCKER_REGEXP = /dockerfile|containerfile/i`), so `Dockerfile.frontend` at `/` is covered. Its `FROM` parser captures tag and `@sha256:` digest together (`file_parser.rb`: `FROM_LINE`), so a tag-plus-digest pin is updated as one.
+- **docker-compose** is a supported ecosystem ("Docker Compose | `docker-compose` | v2, v3"), documented as handled "in a similar way to Docker"; its source wasn't readable, so whether it rewrites `image: name:tag@sha256:digest` as one is confirmed by the first run. If it doesn't, `test_compose_config`'s CI-equals-compose Postgres check fails the PR.
+- **Postgres majors are held back** in compose: a major upgrade needs a dump and restore of the data volume, never an image swap.
+
 ## Risks / Trade-offs
 
 - [Red PRs for paired pins] → Expected and self-explaining via the test messages; still less work than finding the bumps by hand.

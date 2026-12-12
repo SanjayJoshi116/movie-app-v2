@@ -63,6 +63,55 @@ services:
       - "3000:80"
     restart: unless-stopped
 
+  # instance-backups: the database (pg_dump -Fc) and the uploaded photos, every
+  # BACKUP_INTERVAL_HOURS (default 24), keeping the newest BACKUP_KEEP (default
+  # 7) in the backups volume. The db's own image and secret only; the photos
+  # are mounted read-only. On demand:
+  #   docker compose exec backup sh /backup/backup.sh once
+  # A new volume holding user data joins backup/backup.sh and restore.sh.
+  backup:
+    image: postgres:15.19-alpine3.24@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env.db
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGDATABASE: cinedb
+      BACKUP_INTERVAL_HOURS: "${BACKUP_INTERVAL_HOURS:-24}"
+      BACKUP_KEEP: "${BACKUP_KEEP:-7}"
+    entrypoint: ["sh", "/backup/backup.sh", "loop"]
+    volumes:
+      - ./backup:/backup:ro
+      - media_data:/media:ro
+      - backups:/backups
+    restart: unless-stopped
+
+  # instance-backups: restore one backup, with the backend stopped (never
+  # started by `up`; the only service that can write the photos besides the
+  # backend):
+  #   docker compose stop backend
+  #   docker compose --profile restore run --rm restore <timestamp>
+  #   docker compose start backend
+  restore:
+    image: postgres:15.19-alpine3.24@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    profiles: ["restore"]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env.db
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGDATABASE: cinedb
+    entrypoint: ["sh", "/backup/restore.sh"]
+    volumes:
+      - ./backup:/backup:ro
+      - media_data:/media
+      - backups:/backups:ro
+
 volumes:
   pgdata:
   media_data:
+  backups:

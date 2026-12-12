@@ -1,0 +1,5 @@
+{
+  "entryGzipBytes": 561000,
+  "totalGzipBytes": 949000,
+  "note": "Provisional: 110% of the 2026-12-11 local build (main 509,912 B, all JS 858,413 B gzipped, plus about 4 KB of CSS). Replace with 110% of CI's first measured sizes (bundle-size-budget 2.1)."
+}

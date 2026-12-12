@@ -22,6 +22,11 @@ openspec
 scripts
 docs
 security
+# Deploy files read by compose on the host, never by the image build.
+docker-compose*.yml
+Caddyfile
+backup
+bundle-budget.json
 .eslintcache
 .ruff_cache
 .pytest_cache

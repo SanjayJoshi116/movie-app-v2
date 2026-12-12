@@ -1,0 +1,98 @@
+# dependency-updates (idea 230): weekly update PRs for every pinned version.
+# Monday 04:00 UTC, before the scheduled CI run (06:17), so the week's PRs exist
+# when it runs. Minor and patch updates of one ecosystem come as one PR; majors
+# come one by one. Nothing merges by itself: the owner reviews and merges.
+# Pairs Dependabot can't move together (@playwright/test with the pip pin, ruff
+# in requirements-test.txt and constraints.txt, CI's node-version/python-version
+# and Postgres service with the Docker bases) fail the pin tests, which name the
+# other half; README "Finishing a dependency PR" says how to finish one.
+# test_compose_config.py checks every pin location has an entry here.
+version: 2
+updates:
+  # Action SHAs and their `# vX.Y.Z` comments.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+
+  # Dockerfile.frontend: node (builder) and nginx, tag plus digest.
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
+    open-pull-requests-limit: 5
+    groups:
+      frontend-images-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Node stays on 22, the same as .nvmrc, engines and CI's node-version.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  # backend/Dockerfile: python, tag plus digest.
+  - package-ecosystem: docker
+    directory: /backend
+    schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
+    open-pull-requests-limit: 5
+    groups:
+      backend-images-minor-patch:
+        update-types: [minor, patch]
+
+  # docker-compose.yml: postgres (CI's Postgres service must follow it).
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
+    open-pull-requests-limit: 5
+    groups:
+      compose-images-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # A Postgres major needs a dump and restore of the data volume, not an
+      # image swap.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+
+  # package.json and package-lock.json.
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # CRA's Jest 27 can't load fast-check 4.x's ES module main.
+      - dependency-name: fast-check
+        update-types: ["version-update:semver-major"]
+      # CRA 5 and antd 5 run on React 18.
+      - dependency-name: react
+        update-types: ["version-update:semver-major"]
+      - dependency-name: react-dom
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
+      # CRA's ESLint TypeScript parser supports a fixed TypeScript range.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+
+  # backend/requirements*.txt and the generated constraints.txt.
+  - package-ecosystem: pip
+    directory: /backend
+    schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
+    open-pull-requests-limit: 5
+    groups:
+      backend-pip-minor-patch:
+        update-types: [minor, patch]
+
+  # e2e/python/requirements.txt and its generated constraints.txt.
+  - package-ecosystem: pip
+    directory: /e2e/python
+    schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
+    open-pull-requests-limit: 5
+    groups:
+      e2e-pip-minor-patch:
+        update-types: [minor, patch]

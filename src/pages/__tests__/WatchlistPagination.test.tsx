@@ -14,6 +14,8 @@ jest.mock("framer-motion", () => ({ ...jest.requireActual("framer-motion"), useR
 jest.mock("../../context/useAppContext", () => ({ useAppContext: jest.fn() }));
 jest.mock("../../context/WatchlistContext", () => ({ useWatchlistContext: jest.fn() }));
 jest.mock("../../context/WatchedContext", () => ({ useWatchedContext: jest.fn() }));
+// WatchlistPage rates through useRateTitle (shared-detail-header); none of these tests rate.
+jest.mock("../../hooks/useRateTitle", () => ({ useRateTitle: () => ({ save: async () => undefined, remove: async () => undefined }) }));
 jest.mock("../../hooks/useActionIconColor", () => ({ useActionIconColor: () => "#000000" }));
 jest.mock("../../components/MarkWatchedModal", () => ({
   MarkWatchedModal: ({ open, onConfirm }: { open: boolean; onConfirm: (d: object) => Promise<void> }) =>

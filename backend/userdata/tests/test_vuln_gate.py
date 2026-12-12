@@ -24,7 +24,8 @@ PIP_AUDIT = {
             {"id": "PYSEC-2026-1", "fix_versions": ["5.2.9"], "aliases": ["CVE-2026-1"], "description": "x"},
         ]},
         {"name": "requests", "version": "2.32.4", "vulns": []},
-        {"name": "private-pkg", "skip_reason": "Dependency not found on PyPI and could not be audited: private-pkg (1.0)"},
+        {"name": "private-pkg",
+         "skip_reason": "Dependency not found on PyPI and could not be audited: private-pkg (1.0)"},
     ],
     "fixes": [],
 }
@@ -42,7 +43,8 @@ NPM_AUDIT = {
         "react-router-dom": {"name": "react-router-dom", "severity": "moderate", "isDirect": True,
                              "via": ["react-router"], "fixAvailable": True},
         "tiny": {"name": "tiny", "severity": "low", "via": [
-            {"source": 42, "name": "tiny", "title": "t", "severity": "low", "url": "", "range": "<1"}], "fixAvailable": False},
+            {"source": 42, "name": "tiny", "title": "t", "severity": "low", "url": "", "range": "<1"}],
+            "fixAvailable": False},
     },
     "metadata": {},
 }
@@ -88,7 +90,8 @@ def _reports(tmp_path):
 
 
 def test_unlisted_high_and_critical_fail_in_enforce_mode(tmp_path, monkeypatch):
-    code, out, _, summary = _run(tmp_path, monkeypatch, "--mode", "enforce", "--allowlist", _allow(tmp_path), *_reports(tmp_path))
+    code, out, _, summary = _run(
+        tmp_path, monkeypatch, "--mode", "enforce", "--allowlist", _allow(tmp_path), *_reports(tmp_path))
     assert code == 1
     assert out == summary
     for name in ("GHSA-aaaa-bbbb-cccc", "CVE-2026-9", "PYSEC-2026-1", "7.18.7", "3.0.9", "5.2.9"):
@@ -102,7 +105,8 @@ def test_unlisted_high_and_critical_fail_in_enforce_mode(tmp_path, monkeypatch):
 
 
 def test_report_mode_lists_the_same_and_passes(tmp_path, monkeypatch):
-    code, _, _, summary = _run(tmp_path, monkeypatch, "--mode", "report", "--allowlist", _allow(tmp_path), *_reports(tmp_path))
+    code, _, _, summary = _run(
+        tmp_path, monkeypatch, "--mode", "report", "--allowlist", _allow(tmp_path), *_reports(tmp_path))
     assert code == 0
     assert summary.count("**blocking**") == 4
     assert "would fail in enforce mode" in summary
@@ -117,7 +121,8 @@ def test_mode_defaults_to_report(tmp_path, monkeypatch):
 def test_listed_findings_pass_and_show_as_accepted(tmp_path, monkeypatch):
     allow = _allow(
         tmp_path,
-        {"id": "GHSA-aaaa-bbbb-cccc", "package": "react-router", "reason": "client-only app", "review_by": "2027-02-01"},
+        {"id": "GHSA-aaaa-bbbb-cccc", "package": "react-router", "reason": "client-only app",
+         "review_by": "2027-02-01"},
         {"id": "CVE-2026-9", "package": "openssl", "reason": "base bump pending", "review_by": "2027-01-15"},
         {"id": "PYSEC-2026-1", "package": "django", "reason": "not reachable", "review_by": "2027-01-01"},
         {"id": "not audited", "package": "private-pkg", "reason": "our own package", "review_by": "2027-01-01"},
@@ -179,7 +184,8 @@ def test_an_unreadable_report_fails_even_in_report_mode(tmp_path, monkeypatch, f
 
 
 def test_a_missing_report_file_fails(tmp_path, monkeypatch):
-    code, _, err, _ = _run(tmp_path, monkeypatch, "--allowlist", _allow(tmp_path), "--trivy", str(tmp_path / "absent.json"))
+    code, _, err, _ = _run(
+        tmp_path, monkeypatch, "--allowlist", _allow(tmp_path), "--trivy", str(tmp_path / "absent.json"))
     assert code == 1
     assert "can't read" in err
 

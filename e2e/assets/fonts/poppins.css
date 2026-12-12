@@ -1,0 +1,7 @@
+/* visual-regression: answers App.css's Google Fonts @import with these local
+   copies (SIL OFL 1.1, see OFL.txt), so screenshots never depend on the
+   network. Weights match the import: 200, 400, 600, 700. */
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 200; font-display: block; src: url("https://fonts.gstatic.com/visual/Poppins-ExtraLight.ttf") format("truetype"); }
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 400; font-display: block; src: url("https://fonts.gstatic.com/visual/Poppins-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 600; font-display: block; src: url("https://fonts.gstatic.com/visual/Poppins-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 700; font-display: block; src: url("https://fonts.gstatic.com/visual/Poppins-Bold.ttf") format("truetype"); }

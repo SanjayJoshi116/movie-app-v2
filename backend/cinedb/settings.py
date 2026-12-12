@@ -66,6 +66,13 @@ elif not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
         "empty or '*' is refused."
     )
 
+# deploy-setup-kit: treat a request as HTTPS from X-Forwarded-Proto only when a
+# TLS front overwrites that header and nothing reaches nginx around it. Only
+# docker-compose.tls.yml turns it on; a client can forge the header otherwise.
+TRUST_FORWARDED_PROTO = _env_bool("TRUST_FORWARDED_PROTO", False)
+if TRUST_FORWARDED_PROTO:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
 # The JWT key defaults to SECRET_KEY, so a guessable one makes tokens forgeable.
 # Blank JWT_SIGNING_KEY counts as unset, never as an empty signing key.
 JWT_SIGNING_KEY = os.environ.get("JWT_SIGNING_KEY") or SECRET_KEY

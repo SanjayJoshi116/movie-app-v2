@@ -183,7 +183,7 @@ class TestSidebar:
         expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
         expect(authed_page.locator("body")).to_have_class(re.compile(r"dark-theme"))
         authed_page.get_by_role("button", name="Theme: System").click()
-        menu = authed_page.get_by_role("menu")
+        menu = authed_page.get_by_role("menu", name="Theme")
         expect(menu.get_by_role("menuitem")).to_have_text(["Dark", "Light", "System"])
         menu.get_by_role("menuitem", name=re.compile("Light")).click()
         expect(authed_page.get_by_role("button", name="Theme: Light")).to_be_visible()

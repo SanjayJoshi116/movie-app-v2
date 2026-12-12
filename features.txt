@@ -1,4 +1,4 @@
-CINE DB — Feature List (v0.49.0)
+CINE DB — Feature List (v0.50.0)
 
 DISCOVERY
 - Browse Discover/Now Playing/Top Rated/Upcoming/Popular for movies, TV, anime
@@ -119,6 +119,9 @@ UI/UX
 
 SECURITY & OPERATIONS
 - Production Docker stack runs the backend as an unprivileged user from the image only (no host-mounted code or migrations)
+- A first deploy is one script: `python3 scripts/setup.py` asks for the host name, HTTPS or not, the TMDB key, mail and registration, generates every secret (never shown, owner-only files, never overwrites) and writes values exactly as typed
+- Optional automatic HTTPS: `docker-compose.tls.yml` puts Caddy in front (certificates obtained and renewed, HTTP redirected), leaves the web server reachable only through it, and only then trusts the forwarded scheme, so HSTS is sent and client addresses stay correct for rate limits
+- Instance backups: the database and profile photos are backed up every 24 hours (configurable), the newest 7 kept; a half-finished backup is never kept, a failed one deletes nothing, restarts take no extra backups; one command backs up now, three restore a backup (even one older than the running release), and every CI run proves a backup restores
 - `manage.py doctor` checks a deploy on demand: TMDB accepts the key, the mail server opens a connection (and accepts the login), every stored TMDB session can still be read with the configured keys (counts only), the cache tables exist and no migration is pending; one line per check, never a key or password, nothing changed, exit status 1 when something failed
 - The backend's worker count is set per deploy (`WEB_WORKERS`, 1–8, default 3), so a small host can run one worker (each takes roughly 170 MB); any other value stops startup naming the setting, and every time budget stays the same
 - `manage.py seed_demo <username>` creates an account with a realistic two-year library (watched titles with times, zones, runtimes and platforms, ratings and reviews, a watchlist with pins, a Didn't finish shelf, four lists, followed people, episode progress) from bundled data, with no TMDB call, under the same account and library rules as registration and a restore
@@ -152,3 +155,5 @@ SECURITY & OPERATIONS
 - TMDB browsing limits apply per signed-in user, so people sharing one network don't share a limit; a malformed time zone never causes an error
 - A streaming-provider link from TMDB is used only if it's a real http(s) address
 - Node 22 and the Python linter are pinned, so local, CI and Docker builds use the same versions; a fresh clone runs `npm run dev` with any Python environment (set DJANGO_PYTHON), and the example env files list every setting; CI never retries a failed test, lints the e2e specs, builds and checks both Docker images (the backend one with production settings), and caps every job's run time
+- Dependency updates arrive as weekly pull requests (actions, base images, npm and pip pins), minor and patch grouped, majors the project can't take yet held back; nothing merges by itself
+- CI fails when the app's bundle grows past its budget (entry chunk and total, gzipped, shown in the run summary), and compares key pages in both themes at three widths against stored screenshots

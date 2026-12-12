@@ -34,6 +34,17 @@ it("opens on ? and closes on Escape with focus restored", async () => {
   await waitFor(() => expect(link).toHaveFocus());
 });
 
+it("closes on an Escape pressed before focus moved into the dialog", async () => {
+  renderShell();
+  const link = screen.getByRole("link", { name: "Fight Club" });
+  link.focus();
+  fireEvent.keyDown(link, { key: "?" });
+  await screen.findByRole("dialog", { name: KEYBOARD_HELP_TITLE });
+  // Still on the page, as during antd's open animation.
+  fireEvent.keyDown(link, { key: "Escape", code: "Escape", keyCode: 27 });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 it("ignores ? typed into a field", () => {
   renderShell();
   const input = screen.getByRole("textbox", { name: "Search" });

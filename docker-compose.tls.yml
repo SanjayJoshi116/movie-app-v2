@@ -1,0 +1,42 @@
+# deploy-setup-kit: optional automatic HTTPS in front of the stack.
+#   docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+# Needs Docker Compose 2.24 or later (`!reset`), ports 80 and 443 open, and
+# SITE_HOST (the public host name, resolving to this server) in the root .env,
+# which scripts/setup.py writes.
+#
+# Caddy gets and renews the certificate, redirects HTTP to HTTPS, and proxies to
+# nginx. nginx publishes no port here, so nothing reaches it around Caddy; that
+# is what makes X-Forwarded-Proto trustworthy (Caddy sets it from its own
+# connection and replaces a client's X-Forwarded-For). This is the only shipped
+# configuration that turns TRUST_FORWARDED_PROTO on (test_compose_config).
+services:
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    depends_on:
+      - frontend
+    environment:
+      SITE_HOST: "${SITE_HOST:?set SITE_HOST (the public host name) in the root .env}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+  frontend:
+    # Reachable only through Caddy.
+    ports: !reset []
+
+  backend:
+    environment:
+      # Caddy, then nginx: two proxies in front of Django for the client address.
+      TRUSTED_PROXY_COUNT: "2"
+      # Safe only because Caddy overwrites the header and nginx is unreachable.
+      TRUST_FORWARDED_PROTO: "true"
+
+volumes:
+  caddy_data:
+  caddy_config:

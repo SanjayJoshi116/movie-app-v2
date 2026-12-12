@@ -56,13 +56,21 @@ export default function KeyboardHelp() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "?" || e.repeat || e.defaultPrevented || hasCommandModifier(e) || isForeignTarget(e.target)) return;
+      if (e.defaultPrevented || hasCommandModifier(e) || isForeignTarget(e.target)) return;
+      // antd closes on an Escape inside the dialog only, and focus moves in
+      // after the open animation: an Escape pressed before that came from the
+      // page and did nothing.
+      if (e.key === "Escape" && open) {
+        setOpen(false);
+        return;
+      }
+      if (e.key !== "?" || e.repeat) return;
       e.preventDefault();
       setOpen(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [open]);
 
   return (
     <Modal open={open} title={KEYBOARD_HELP_TITLE} footer={null} onCancel={() => setOpen(false)} destroyOnHidden>

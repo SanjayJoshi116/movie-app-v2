@@ -174,6 +174,7 @@ const Sidebar = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props) 
             onOpenChange={setThemeMenuOpen}
             getPopupContainer={(triggerNode) => (triggerNode.parentElement as HTMLElement) ?? document.body}
             menu={{
+              "aria-label": "Theme",
               selectable: true,
               selectedKeys: [themePreference],
               onClick: ({ key }) => {

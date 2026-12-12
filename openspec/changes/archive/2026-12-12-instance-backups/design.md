@@ -18,6 +18,13 @@
 - **Restore.** `backup/restore.sh <timestamp>` run with `docker compose run --rm backup sh /backup/restore.sh <ts>` while `backend` is stopped (`docker compose stop backend`): `pg_restore --clean --if-exists --no-owner -d cinedb`, and the media archive extracted into a writable `media_data` mount for that run only (`-v media_data:/media` override in the documented command; the service's own mount stays read-only). Then `docker compose start backend` (its entrypoint migrates if the backup predates the image).
 - **CI drill** (after the stack check in `compose-stack-smoke`'s job): seed with `seed_demo`, record counts, `backup.sh once`, `stop backend`, drop and recreate the database (`dropdb`/`createdb` through the backup container), restore, `start backend`, wait healthy, compare counts and sign in.
 
+## Built (2026-12-12)
+
+- Restore runs as its own `restore` service (`profiles: ["restore"]`, media writable, backups read-only): `docker compose --profile restore run --rm restore <ts>`. A `run -v media_data:/media` override would need the project-prefixed volume name, which differs per checkout folder.
+- Restore drops and recreates the `public` schema, then `pg_restore --no-owner`, instead of `--clean --if-exists`: `--clean` drops only what the dump holds, so after an upgrade tables from newer migrations survived beside an older `django_migrations` and `migrate` failed (code review).
+- A container start sleeps until the newest complete backup is an interval old (`wait_until_due`, its folder mtime), so restarts don't take extra backups that prune older ones (code review).
+- The CI drill uses `dropdb --force` (PostgreSQL 13+) and restarts backend and frontend with `up --wait`.
+
 ## Risks / Trade-offs
 
 - [Backups on the same disk] → README: copy `/backups` off the host (`docker run --rm -v cinedb_backups:/b … tar` or rsync of the volume path).

@@ -23,7 +23,7 @@ PROD = {
 # the developer's own values for all of them.
 CONTROLLED = (
     "DEBUG", "ALLOWED_HOSTS", "EMAIL_BACKEND", "FRONTEND_URL", "TMDB_SESSION_KEYS",
-    "TMDB_API_KEY", "JWT_SIGNING_KEY", "EMAIL_USE_TLS", "REGISTRATION",
+    "TMDB_API_KEY", "JWT_SIGNING_KEY", "EMAIL_USE_TLS", "REGISTRATION", "TRUST_FORWARDED_PROTO",
 )
 # dotenv is disabled before settings import: load_dotenv() never overrides
 # variables that are set, but it *fills in* ones we deliberately left unset —
@@ -74,6 +74,32 @@ class DatabasePasswordSettingsTests(TestCase):
 
     def test_neither_set_is_empty(self):
         self.assertEqual(self._password(), "''")
+
+
+PROXY_SSL_PROBE = (
+    "import dotenv; dotenv.load_dotenv = lambda *a, **k: False; "
+    "import cinedb.settings as s; print(repr(getattr(s, 'SECURE_PROXY_SSL_HEADER', None)))"
+)
+
+
+class ForwardedProtoTrustTests(TestCase):
+    """deploy-setup-kit: X-Forwarded-Proto counts only when the deploy says a TLS
+    front overwrites it (docker-compose.tls.yml)."""
+
+    def test_unset_trusts_no_header(self):
+        res = _import_settings(PROXY_SSL_PROBE, **PROD, ALLOWED_HOSTS="localhost")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.stdout.strip(), "None")
+
+    def test_on_trusts_the_forwarded_https(self):
+        res = _import_settings(PROXY_SSL_PROBE, **PROD, ALLOWED_HOSTS="localhost", TRUST_FORWARDED_PROTO="true")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.stdout.strip(), "('HTTP_X_FORWARDED_PROTO', 'https')")
+
+    def test_bad_value_stops_startup(self):
+        res = _import_settings(PROXY_SSL_PROBE, **PROD, ALLOWED_HOSTS="localhost", TRUST_FORWARDED_PROTO="maybe")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("TRUST_FORWARDED_PROTO", res.stderr)
 
 
 class FailClosedSettingsTests(TestCase):

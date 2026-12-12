@@ -17,6 +17,8 @@ jest.mock("../../api/userApi", () => ({ __esModule: true, fetchStats: jest.fn() 
 jest.mock("../../context/useAppContext", () => ({ useAppContext: jest.fn() }));
 jest.mock("../../context/WatchedContext", () => ({ useWatchedContext: jest.fn() }));
 jest.mock("../../context/WatchlistContext", () => ({ useWatchlistContext: jest.fn() }));
+// WatchlistPage rates through useRateTitle (shared-detail-header); none of these tests rate.
+jest.mock("../../hooks/useRateTitle", () => ({ useRateTitle: () => ({ save: async () => undefined, remove: async () => undefined }) }));
 jest.mock("../../context/useListsContext", () => ({ useListsContext: jest.fn() }));
 jest.mock("../../hooks/useTmdbConnected", () => ({ useTmdbConnected: jest.fn() }));
 jest.mock("../../components/RateQueuePrompt", () => ({ RateQueuePrompt: () => null }));

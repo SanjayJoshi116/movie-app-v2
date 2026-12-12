@@ -1,0 +1,8 @@
+# deploy-setup-kit: used only by docker-compose.tls.yml. Caddy obtains and
+# renews the certificate for SITE_HOST and redirects HTTP to HTTPS by itself.
+# No `encode`: nginx already compresses static files and must not compress
+# /api/ (BREACH). No `trusted_proxies`: Caddy then replaces any client-sent
+# X-Forwarded-For and sets X-Forwarded-Proto from its own connection.
+{$SITE_HOST} {
+	reverse_proxy frontend:80
+}
