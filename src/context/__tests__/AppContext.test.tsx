@@ -4,6 +4,7 @@ import userApi from "../../api/userApi";
 import { AppProvider } from "../AppContext";
 import { AuthContext } from "../AuthContext";
 import { useAppContext } from "../useAppContext";
+import { useUIContext } from "../UIContext";
 import type { WatchlistInput } from "../../types";
 
 jest.mock("../../api/userApi", () => ({
@@ -70,16 +71,18 @@ describe("AppContext", () => {
     expect(document.body.classList.contains("dark-theme")).toBe(true);
   });
 
-  it("toggleTheme() switches theme and updates body class", async () => {
-    const { result } = renderHook(() => useAppContext(), { wrapper });
-    await waitFor(() => expect(result.current.isDataLoading).toBe(false));
+  it("setThemePreference() switches the resolved theme and the body class", async () => {
+    const { result } = renderHook(() => ({ app: useAppContext(), ui: useUIContext() }), { wrapper });
+    await waitFor(() => expect(result.current.app.isDataLoading).toBe(false));
 
-    expect(result.current.theme).toBe("dark");
-    act(() => { result.current.toggleTheme(); });
-    expect(result.current.theme).toBe("light");
+    // No saved theme: System, which resolves to dark without matchMedia (jsdom).
+    expect(result.current.ui.themePreference).toBe("system");
+    expect(result.current.app.theme).toBe("dark");
+    act(() => { result.current.ui.setThemePreference("light"); });
+    expect(result.current.app.theme).toBe("light");
     expect(document.body.classList.contains("dark-theme")).toBe(false);
-    act(() => { result.current.toggleTheme(); });
-    expect(result.current.theme).toBe("dark");
+    act(() => { result.current.ui.setThemePreference("dark"); });
+    expect(result.current.app.theme).toBe("dark");
     expect(document.body.classList.contains("dark-theme")).toBe(true);
   });
 

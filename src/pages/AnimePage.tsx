@@ -191,6 +191,8 @@ function AnimePage({ externalFilters, externalSortBy, externalGenres, initialMod
           <Button
             key={cat.key}
             type={activeCategory === cat.key ? "primary" : "default"}
+            // The state for screen readers, and the forced-colors outline's hook.
+            aria-pressed={activeCategory === cat.key}
             // A filter decides the results; a category can't change them then.
             disabled={hasFilters}
             onClick={() => setActiveCategory(cat.key)}

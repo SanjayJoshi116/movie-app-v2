@@ -14,13 +14,18 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import "./index.css";
 import App from "./App";
 import { applyDocumentTheme, readStoredTheme } from "./utils/documentTheme";
+import { recordStartingScripts } from "./utils/appVersion";
 
 // Prevent browser from auto-restoring scroll; our pages handle it explicitly
 window.history.scrollRestoration = "manual";
 
-// The saved theme before the first render: UIContext's effect only runs after
+// The saved (resolved) theme before the first render: UIContext's effect only runs after
 // React mounts, and the page showed the light background until then.
 applyDocumentTheme(readStoredTheme());
+
+// The scripts this tab runs, for the new-version check (deploy-safe-tabs):
+// read before React renders, so no page chunk webpack adds is among them.
+recordStartingScripts();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Root element not found");

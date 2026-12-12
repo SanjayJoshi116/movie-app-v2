@@ -48,8 +48,9 @@ jobs:
       # CI=false: lint warnings already fail the lint step above. No TMDB key:
       # CRA only bundles REACT_APP_* variables, so it never reached the build.
       # INLINE_RUNTIME_CHUNK=false: the same bundle Dockerfile.frontend ships,
-      # which nginx's CSP (script-src 'self') needs.
-      - run: npm run build
+      # which nginx's CSP (script-src 'self') needs. REACT_APP_VERSION from
+      # package.json, as Dockerfile.frontend sets it (crash-screen-actions).
+      - run: REACT_APP_VERSION="$(node -p "require('./package.json').version")" npm run build
         env:
           CI: false
           INLINE_RUNTIME_CHUNK: "false"

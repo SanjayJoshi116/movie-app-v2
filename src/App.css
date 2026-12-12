@@ -39,6 +39,42 @@
   margin-bottom: 16px;
 }
 
+/* The phone drawer's theme choice (system-theme). */
+.theme-segmented-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 16px;
+}
+
+/* New-version notice (deploy-safe-tabs): bottom right on wider screens,
+   above the bottom nav on phones. Colors come from theme tokens inline. */
+.update-notice {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 210;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  width: calc(100% - 32px);
+  max-width: 440px;
+  padding: 10px 14px;
+}
+
+@media (max-width: 767px) {
+  .update-notice {
+    right: 8px;
+    left: 8px;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-width: none;
+  }
+}
+
 /* Mobile: hide sidebar, show bottom nav */
 @media (max-width: 767px) {
   .app-sidebar {
@@ -1179,6 +1215,93 @@ body:not(.dark-theme) .welcome-tile-rated .welcome-poster {
   }
   .ant-modal .profile-tabs.ant-tabs > .ant-tabs-nav .ant-tabs-tab + .ant-tabs-tab {
     margin-left: 10px;
+  }
+}
+
+/* Windows contrast themes (forced-colors-support). The browser swaps every
+   color for a few system ones and drops backgrounds and shadows, so states
+   shown by color or a background alone vanish. System colors only, so no
+   light/dark pair is needed; forced-color-adjust: none only on small state
+   marks, never on text. A new control that shows state by color alone gets a
+   rule here. */
+@media (forced-colors: active) {
+  /* Rating: picked stars Highlight, the rest GrayText (both are icon color). */
+  .ant-rate .ant-rate-star-full .ant-rate-star-second,
+  .ant-rate .ant-rate-star-half .ant-rate-star-first {
+    forced-color-adjust: none;
+    color: Highlight;
+  }
+  .ant-rate .ant-rate-star-zero .ant-rate-star-second,
+  .ant-rate .ant-rate-star-zero .ant-rate-star-first,
+  .ant-rate .ant-rate-star-half .ant-rate-star-second {
+    forced-color-adjust: none;
+    color: GrayText;
+  }
+
+  /* Selected entries and choices: menus, radio buttons, the segmented thumb,
+     a pressed category button (its gold fill is dropped). */
+  .ant-btn[aria-pressed="true"],
+  .ant-menu-item-selected,
+  .ant-dropdown-menu-item-selected,
+  .ant-radio-button-wrapper-checked,
+  .ant-segmented-item-selected,
+  .ant-segmented-thumb {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* Active tab: the ink bar is a background. */
+  .ant-tabs-ink-bar {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  /* Switch: a bordered track, filled with Highlight when on. !important,
+     because antd's :hover track rules are more specific and forced colors no
+     longer overrides them once forced-color-adjust is none. */
+  .ant-switch {
+    forced-color-adjust: none;
+    background: Canvas !important;
+    border: 1px solid ButtonText;
+  }
+  .ant-switch.ant-switch-checked {
+    background: Highlight !important;
+  }
+  .ant-switch .ant-switch-handle::before {
+    background: ButtonText;
+  }
+  .ant-switch.ant-switch-checked .ant-switch-handle::before {
+    background: HighlightText;
+  }
+
+  /* Radio: the dot is a background. */
+  .ant-radio-checked .ant-radio-inner {
+    border-color: Highlight;
+  }
+  .ant-radio-checked .ant-radio-inner::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  /* Progress and the password strength meter (an inline stroke color). */
+  .ant-progress-inner {
+    forced-color-adjust: none;
+    background: Canvas;
+    border: 1px solid ButtonText;
+  }
+  .ant-progress-bg,
+  .ant-progress-success-bg {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+
+  /* Edges drawn with background or shadow. */
+  /* !important: antd's own modal and drawer rules (".ant-modal .ant-modal-content")
+     are more specific and set no border. */
+  .glass-card,
+  .ant-modal-content,
+  .ant-drawer-content {
+    border: 1px solid CanvasText !important;
   }
 }
 

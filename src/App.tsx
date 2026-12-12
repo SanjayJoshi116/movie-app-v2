@@ -1,4 +1,4 @@
-import { useState, Suspense, lazy } from "react";
+import { useState, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
 import { ConfigProvider, App as AntApp } from "antd";
@@ -7,6 +7,7 @@ import BottomNav from "./components/BottomNav";
 import { FilterPanel } from "./components/layout/FilterPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import RouteAnnouncer from "./components/RouteAnnouncer";
+import UpdateNotice from "./components/UpdateNotice";
 import TmdbStatusNotice from "./components/TmdbStatusNotice";
 import { TmdbImportOffer } from "./components/TmdbImportOffer";
 import { useUIContext } from "./context/UIContext";
@@ -17,38 +18,39 @@ import { animeModeOf, browseScope, DEFAULT_SORT, type BrowseScope } from "./util
 import {
   isAuthOnlyPath, isPublicLinkPath, postLoginPath, loginRedirectState,
 } from "./utils/postLoginPath";
+import { lazyPage } from "./utils/lazyPage";
 import "./App.css";
 
-const HomePage = lazy(() => import("./pages/HomePage"));
-const MovieDetailPage = lazy(() => import("./pages/MovieDetailPage"));
-const TVDetailPage = lazy(() => import("./pages/TVDetailPage"));
-const PersonPage = lazy(() => import("./pages/PersonPage"));
-const ListDetailPage = lazy(() => import("./pages/ListDetailPage"));
-const PeoplePage = lazy(() => import("./pages/PeoplePage"));
-const WatchlistPage = lazy(() => import("./pages/WatchlistPage"));
-const RecommendationsPage = lazy(() => import("./pages/RecommendationsPage"));
-const WatchedPage = lazy(() => import("./pages/WatchedPage"));
-const RateQueuePage = lazy(() => import("./pages/RateQueuePage"));
-const DidNotFinishPage = lazy(() => import("./pages/DidNotFinishPage"));
-const RatingsPage = lazy(() => import("./pages/RatingsPage"));
-const PersonalHomePage = lazy(() => import("./pages/PersonalHomePage"));
-const CollectionPage = lazy(() => import("./pages/CollectionPage"));
-const DiscoverByPage = lazy(() => import("./pages/DiscoverByPage"));
-const WelcomePage = lazy(() => import("./pages/WelcomePage"));
-const AnimePage = lazy(() => import("./pages/AnimePage"));
-const CalendarPage = lazy(() => import("./pages/CalendarPage"));
-const ListsPage = lazy(() => import("./pages/ListsPage"));
-const SearchPage = lazy(() => import("./pages/SearchPage"));
-const StatsPage = lazy(() => import("./pages/StatsPage"));
-const FollowingPage = lazy(() => import("./pages/FollowingPage"));
-const LoginPage = lazy(() => import("./pages/LoginPage"));
-const RegisterPage = lazy(() => import("./pages/RegisterPage"));
-const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
-const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
-const VerifyEmailPage = lazy(() => import("./pages/VerifyEmailPage"));
-const UndoChangePage = lazy(() => import("./pages/UndoChangePage"));
-const TMDBCallbackPage = lazy(() => import("./pages/TMDBCallbackPage"));
-const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
+const HomePage = lazyPage(() => import("./pages/HomePage"));
+const MovieDetailPage = lazyPage(() => import("./pages/MovieDetailPage"));
+const TVDetailPage = lazyPage(() => import("./pages/TVDetailPage"));
+const PersonPage = lazyPage(() => import("./pages/PersonPage"));
+const ListDetailPage = lazyPage(() => import("./pages/ListDetailPage"));
+const PeoplePage = lazyPage(() => import("./pages/PeoplePage"));
+const WatchlistPage = lazyPage(() => import("./pages/WatchlistPage"));
+const RecommendationsPage = lazyPage(() => import("./pages/RecommendationsPage"));
+const WatchedPage = lazyPage(() => import("./pages/WatchedPage"));
+const RateQueuePage = lazyPage(() => import("./pages/RateQueuePage"));
+const DidNotFinishPage = lazyPage(() => import("./pages/DidNotFinishPage"));
+const RatingsPage = lazyPage(() => import("./pages/RatingsPage"));
+const PersonalHomePage = lazyPage(() => import("./pages/PersonalHomePage"));
+const CollectionPage = lazyPage(() => import("./pages/CollectionPage"));
+const DiscoverByPage = lazyPage(() => import("./pages/DiscoverByPage"));
+const WelcomePage = lazyPage(() => import("./pages/WelcomePage"));
+const AnimePage = lazyPage(() => import("./pages/AnimePage"));
+const CalendarPage = lazyPage(() => import("./pages/CalendarPage"));
+const ListsPage = lazyPage(() => import("./pages/ListsPage"));
+const SearchPage = lazyPage(() => import("./pages/SearchPage"));
+const StatsPage = lazyPage(() => import("./pages/StatsPage"));
+const FollowingPage = lazyPage(() => import("./pages/FollowingPage"));
+const LoginPage = lazyPage(() => import("./pages/LoginPage"));
+const RegisterPage = lazyPage(() => import("./pages/RegisterPage"));
+const ForgotPasswordPage = lazyPage(() => import("./pages/ForgotPasswordPage"));
+const ResetPasswordPage = lazyPage(() => import("./pages/ResetPasswordPage"));
+const VerifyEmailPage = lazyPage(() => import("./pages/VerifyEmailPage"));
+const UndoChangePage = lazyPage(() => import("./pages/UndoChangePage"));
+const TMDBCallbackPage = lazyPage(() => import("./pages/TMDBCallbackPage"));
+const NotFoundPage = lazyPage(() => import("./pages/NotFoundPage"));
 
 function AppInner() {
   const location = useLocation();
@@ -247,6 +249,8 @@ function AppInner() {
           </AnimatePresence>
           </Suspense>
         </main>
+
+        <UpdateNotice />
 
         {isAuthenticated && (
           <BottomNav

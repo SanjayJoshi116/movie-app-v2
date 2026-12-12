@@ -12,10 +12,14 @@
     <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
     <title>CINE DB</title>
+    <!-- The saved or device theme from the first paint (system-theme): sets
+         html.theme-light/theme-dark, color-scheme and theme-color before the
+         body paints. Blocking on purpose, and a file because the CSP is
+         script-src 'self' (no inline scripts). After the theme-color meta. -->
+    <script src="%PUBLIC_URL%/theme-boot.js"></script>
   </head>
-  <!-- Dark (the default theme) from the first paint; index.tsx applies the
-       saved theme before React renders. An inline script can't do it sooner:
-       the CSP is script-src 'self'. -->
+  <!-- The body class is dark until index.tsx applies the resolved theme;
+       index.css's html.theme-light rule keeps a light first paint light. -->
   <body class="dark-theme">
     <noscript>You need to enable JavaScript to run this app.</noscript>
     <div id="root"></div>

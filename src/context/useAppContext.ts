@@ -27,7 +27,6 @@ export function useAppContext(): AppContextType {
     includeAdult: ui.includeAdult,
     setIncludeAdult: ui.setIncludeAdult,
     theme: ui.theme,
-    toggleTheme: ui.toggleTheme,
     watchlist: watchlist.watchlist,
     addToWatchlist: watchlist.add,
     removeFromWatchlist: watchlist.remove,

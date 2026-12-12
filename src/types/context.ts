@@ -1,5 +1,6 @@
 import type {
   Theme,
+  ThemePreference,
   WatchlistEntry,
   WatchlistInput,
   RatingEntry,
@@ -19,8 +20,11 @@ export interface UIContextType {
   clearSearch(): void;
   includeAdult: boolean;
   setIncludeAdult(v: boolean): void;
+  /** The resolved theme every reader styles by: never `system`. */
   theme: Theme;
-  toggleTheme(): void;
+  /** The stored choice (system-theme): Dark, Light or System (follows the device). */
+  themePreference: ThemePreference;
+  setThemePreference(pref: ThemePreference): void;
   /** Region for where-to-watch data (ISO 3166-1, e.g. "IN"); a device preference. */
   region: string;
   setRegion(code: string): void;
@@ -30,7 +34,7 @@ export interface UIContextType {
  *  own (not restated), so the two can't drift; components that need only
  *  those read `useUIContext()` instead, so library changes don't re-render them. */
 export interface AppContextType
-  extends Pick<UIContextType, "searchTerm" | "setSearchTerm" | "clearSearch" | "includeAdult" | "setIncludeAdult" | "theme" | "toggleTheme"> {
+  extends Pick<UIContextType, "searchTerm" | "setSearchTerm" | "clearSearch" | "includeAdult" | "setIncludeAdult" | "theme"> {
   // Watchlist
   watchlist: WatchlistEntry[];
   addToWatchlist(entry: WatchlistInput): Promise<void>;

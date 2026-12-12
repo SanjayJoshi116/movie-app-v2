@@ -49,6 +49,8 @@ class NginxConfTests(SimpleTestCase):
     def test_entry_page_is_revalidated(self):
         entry_map = _blocks(self.conf, "map")["$uri $entry_cache_control"]
         self.assertRegex(entry_map, r'/index\.html\s+"no-cache"\s*;')
+        # system-theme: the unhashed first-paint script is revalidated too.
+        self.assertRegex(entry_map, r'/theme-boot\.js\s+"no-cache"\s*;')
         self.assertRegex(entry_map, r'default\s+""\s*;')  # empty: header not sent elsewhere
         server = _blocks(self.conf, "server")[""]
         self.assertRegex(server, r"add_header\s+Cache-Control\s+\$entry_cache_control\s+always\s*;")

@@ -48,6 +48,13 @@ for path in / /movies; do
   security_headers "$h" "$path"
 done
 
+# system-theme: the first-paint theme script is unhashed, so it is revalidated.
+h="$(headers /theme-boot.js)"
+[ "$(status_of "$h")" = "200" ] || fail "/theme-boot.js: status $(status_of "$h"), expected 200"
+has "$h" "Cache-Control" "no-cache" "/theme-boot.js"
+lacks "$h" "Cache-Control" "immutable" "/theme-boot.js"
+security_headers "$h" "/theme-boot.js"
+
 bundle="$(curl -sS "$BASE/" | grep -oE '/static/js/main\.[0-9a-f]+\.js' | head -n 1)"
 if [ -z "$bundle" ]; then
   fail "no /static/js/main.<hash>.js referenced from index.html"

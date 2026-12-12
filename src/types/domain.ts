@@ -1,5 +1,7 @@
 export type MediaType = "movie" | "tv";
 export type Theme = "dark" | "light";
+/** The stored theme choice; `system` follows the device (system-theme). */
+export type ThemePreference = Theme | "system";
 
 export interface Paginated<T> {
   count: number;

@@ -20,6 +20,10 @@ export default defineConfig({
     // A fixed locale: the app's region default (Where to Watch, certification)
     // comes from it, and otherwise follows the machine running the tests.
     locale: "en-US",
+    // A dark device: with no saved theme the app follows the device (System,
+    // system-theme), and Playwright's default is light. Specs that seed
+    // cinedb_theme, or set colorScheme themselves, are unaffected.
+    colorScheme: "dark",
     // With no retries, "on-first-retry" would never record; CI uploads these
     // with the HTML report when the job fails.
     trace: "retain-on-failure",

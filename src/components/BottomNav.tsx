@@ -26,6 +26,7 @@ import { useAuth } from "../context/AuthContext";
 import SearchBox from "./SearchBox";
 import ProfileModal from "./ProfileModal";
 import NotificationBell from "./NotificationBell";
+import { ThemeSegmented } from "./ThemeChoice";
 import { FONT_SIZE } from "../constants/typography";
 import { resolveAvatarUrl } from "../constants/media";
 import { useFlashTooltip } from "../hooks/useFlashTooltip";
@@ -237,6 +238,11 @@ const BottomNav = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props
             );
           })}
         </div>
+
+        <Divider style={{ margin: "4px 0" }} />
+
+        {/* system-theme: phones have no sidebar, so the theme choice lives here. */}
+        <ThemeSegmented />
 
         <Divider style={{ margin: "4px 0" }} />
 

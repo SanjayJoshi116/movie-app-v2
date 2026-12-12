@@ -165,3 +165,12 @@ class FrontendImageNpmConfigTests(SimpleTestCase):
         self.assertRegex(dockerfile, r"(?m)^COPY\s+[^\n]*\.eslintrc\.js[^\n]*\./$")
         ignored = (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines()
         self.assertNotIn(".eslintrc.js", [line.strip() for line in ignored])
+
+    def test_image_build_names_the_app_version(self):
+        # crash-screen-actions: the crash report names the version, read from
+        # package.json at build time (CRA bundles only REACT_APP_* values).
+        dockerfile = _strip_comments((REPO / "Dockerfile.frontend").read_text(encoding="utf-8"))
+        self.assertRegex(
+            dockerfile,
+            r"""(?m)^RUN REACT_APP_VERSION="\$\(node -p "require\('\./package\.json'\)\.version"\)" npm run build$""",
+        )

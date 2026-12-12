@@ -22,7 +22,9 @@ ENV REACT_APP_MEDIA_BASE_URL=
 # Emit the webpack runtime as a file, so nginx's CSP needs no inline script.
 ENV INLINE_RUNTIME_CHUNK=false
 
-RUN npm run build
+# The version the crash screen's report names (crash-screen-actions), from
+# package.json at build time; .env.* files are untracked by policy.
+RUN REACT_APP_VERSION="$(node -p "require('./package.json').version")" npm run build
 
 FROM nginx:1.31.5-alpine3.24@sha256:72ba65eb42c10344912a84ff42408db7d34f2feb642204570ab8fc5ffd29f1d3
 

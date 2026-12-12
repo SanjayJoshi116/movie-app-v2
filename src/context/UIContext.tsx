@@ -1,16 +1,24 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from "react";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { AuthContext } from "./AuthContext";
-import type { Theme, UIContextType } from "../types";
+import type { ThemePreference, UIContextType } from "../types";
 import { deviceRegion } from "../utils/region";
-import { applyDocumentTheme } from "../utils/documentTheme";
+import {
+  applyDocumentTheme, DEFAULT_THEME_PREFERENCE, lightSchemeQuery, resolveTheme, systemPrefersLight,
+  THEME_STORAGE_KEY, toThemePreference,
+} from "../utils/documentTheme";
 
 export const UIContext = createContext<UIContextType | null>(null);
 
 export function UIProvider({ children }: { children: ReactNode }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [includeAdult, setIncludeAdult] = useState(false);
-  const [theme, setTheme] = useLocalStorage<Theme>("cinedb_theme", "dark");
+  // The stored choice (system-theme): a device that never chose follows the
+  // device's light/dark setting. Normalized, so a garbage value reads as System.
+  const [storedPreference, setStoredPreference] = useLocalStorage<ThemePreference>(THEME_STORAGE_KEY, DEFAULT_THEME_PREFERENCE);
+  const themePreference = toThemePreference(storedPreference);
+  const [prefersLight, setPrefersLight] = useState(systemPrefersLight);
+  const theme = resolveTheme(themePreference, prefersLight);
   // Like the theme, a device preference: kept across sign-out.
   const [region, setRegion] = useLocalStorage<string>("cinedb_region", deviceRegion());
 
@@ -29,14 +37,28 @@ export function UIProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  // Follow the device's setting live, only while the choice is System.
+  useEffect(() => {
+    if (themePreference !== "system") return;
+    const query = lightSchemeQuery();
+    if (!query) return;
+    const onChange = () => setPrefersLight(query.matches);
+    onChange();
+    // Safari before 14 has only the deprecated addListener.
+    if (typeof query.addEventListener === "function") {
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    }
+    query.addListener(onChange);
+    return () => query.removeListener(onChange);
+  }, [themePreference]);
+
   useEffect(() => {
     applyDocumentTheme(theme);
   }, [theme]);
 
-  const toggleTheme = useCallback(
-    () => setTheme((t) => (t === "dark" ? "light" : "dark")),
-    [setTheme]
-  );
+  // Typed input, and reads normalize anyway: the stored setter is enough.
+  const setThemePreference = setStoredPreference;
 
   const clearSearch = useCallback(() => setSearchTerm(""), []);
 
@@ -47,13 +69,14 @@ export function UIProvider({ children }: { children: ReactNode }) {
     includeAdult,
     setIncludeAdult,
     theme,
-    toggleTheme,
+    themePreference,
+    setThemePreference,
     region,
     setRegion,
   }), [
     searchTerm, clearSearch,
     includeAdult,
-    theme, toggleTheme,
+    theme, themePreference, setThemePreference,
     region, setRegion,
   ]);
 

@@ -1,5 +1,5 @@
 """
-Profile modal tests: open, show user data, save changes, validation, theme toggle.
+Profile modal tests: open, show user data, save changes, validation, theme choice.
 """
 import json
 import re
@@ -137,40 +137,44 @@ class TestProfileValidation:
         expect(modal.get_by_text("Passwords do not match.")).to_be_visible(timeout=5_000)
 
 
-class TestThemeToggle:
-    def test_theme_toggle_is_accessible_via_aria_label(self, authed_page: Page):
-        mock_tmdb_movies(authed_page)
-        authed_page.goto("/movies")
-        expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
-        toggle = authed_page.locator("[aria-label*='Switch to']").first
-        expect(toggle).to_be_visible()
+def pick_theme(page: Page, current: str, choice: str) -> None:
+    """Opens the sidebar's theme menu (system-theme) and picks a choice."""
+    page.get_by_role("button", name=f"Theme: {current}").click()
+    page.get_by_role("menu").get_by_role("menuitem", name=re.compile(choice)).click()
 
-    def test_theme_toggle_changes_aria_label_after_click(self, authed_page: Page):
+
+class TestThemeToggle:
+    def test_theme_control_is_named_for_the_current_choice(self, authed_page: Page):
         mock_tmdb_movies(authed_page)
         authed_page.goto("/movies")
         expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
-        toggle = authed_page.get_by_role("button", name="Switch to light mode")
+        # No saved theme: System, on the dark device conftest pins.
+        expect(authed_page.get_by_role("button", name="Theme: System")).to_be_visible()
+
+    def test_theme_choice_changes_the_page_and_the_button_name(self, authed_page: Page):
+        mock_tmdb_movies(authed_page)
+        authed_page.goto("/movies")
+        expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
         expect(authed_page.locator("body")).to_have_class(re.compile(r"dark-theme"))
-        toggle.click()
-        expect(authed_page.get_by_role("button", name="Switch to dark mode")).to_be_visible()
+        pick_theme(authed_page, "System", "Light")
+        expect(authed_page.get_by_role("button", name="Theme: Light")).to_be_visible()
         expect(authed_page.locator("body")).not_to_have_class(re.compile(r"dark-theme"))
 
-    def test_theme_toggle_persists_after_navigation(self, authed_page: Page):
+    def test_theme_choice_persists_after_navigation(self, authed_page: Page):
         mock_tmdb_movies(authed_page)
         authed_page.route("**/api/watchlist/**", lambda r: fulfill_json(r, paginated([])))
         authed_page.goto("/movies")
         expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
-        toggle = authed_page.get_by_role("button", name="Switch to light mode")
         expect(authed_page.locator("body")).to_have_class(re.compile(r"dark-theme"))
-        toggle.click()
-        expect(authed_page.get_by_role("button", name="Switch to dark mode")).to_be_visible()
+        pick_theme(authed_page, "System", "Light")
+        expect(authed_page.get_by_role("button", name="Theme: Light")).to_be_visible()
         expect(authed_page.locator("body")).not_to_have_class(re.compile(r"dark-theme"))
         # Navigate away and back (full page loads, so it comes from storage)
         authed_page.goto("/watchlist")
         expect(authed_page.get_by_text("My Watchlist (0)")).to_be_visible(timeout=8_000)
         authed_page.goto("/movies")
         expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
-        expect(authed_page.get_by_role("button", name="Switch to dark mode")).to_be_visible()
+        expect(authed_page.get_by_role("button", name="Theme: Light")).to_be_visible()
         expect(authed_page.locator("body")).not_to_have_class(re.compile(r"dark-theme"))
 
 

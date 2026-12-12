@@ -311,10 +311,10 @@ When a person page's photos answer is missing, empty or malformed (no list of pr
 - **THEN** the person page renders with its credits and no Photos tab, and no error is shown
 
 ### Requirement: A page that fails to render keeps the app usable
-Every route, including the sign-in, register, password, TMDB callback and not-found pages, SHALL show its own error state inside the app's layout and theme when it fails to render or its code fails to load. The rest of the app (navigation, theme) SHALL stay in place. State restored from browser history that isn't in the expected shape SHALL be ignored, not crash the app.
+Every route, including the sign-in, register, password, TMDB callback and not-found pages, SHALL show its own error state inside the app's layout and theme when it fails to render or its code fails to load. A page whose code fails to load because the tab is out of date SHALL first reload the tab once (see `app-updates`) and show the error state only when the code still fails after that. The rest of the app (navigation, theme) SHALL stay in place. State restored from browser history that isn't in the expected shape SHALL be ignored, not crash the app.
 
 #### Scenario: Stale page code after a deploy
-- **WHEN** a tab opened before a deploy navigates to `/tmdb-callback` and that page's code fails to load
+- **WHEN** a tab opened before a deploy navigates to `/tmdb-callback` and that page's code fails to load, and fails again after the automatic reload
 - **THEN** an error with a reload action is shown in the app's theme, not a blank or unstyled full-page error
 
 #### Scenario: Malformed restored Anime state
@@ -390,3 +390,22 @@ An import offered here SHALL open the same import dialog as Edit Profile, on the
 #### Scenario: Status check fails
 - **WHEN** the TMDB connection status request fails
 - **THEN** the empty state shows its other actions and no TMDB import
+
+### Requirement: A page's error screen offers a way back and a report
+When a page fails to render, its error screen SHALL offer, besides refreshing: going back to the previous page of the app (or to a fixed page of the app when there is none, never leaving the app), and copying a short report. The report SHALL contain the app's version, the page's route pattern with every address value replaced by its parameter name, the error's name and its message, and the time. It SHALL NOT contain the address's query string or hash, any value from the address (ids, tokens, search terms), or anything after a `?` in the error message. When copying is not possible, the report SHALL be shown as selectable text instead. The rest of the app SHALL stay usable around the error screen.
+
+#### Scenario: Go back
+- **WHEN** a page reached from the Watchlist fails to render and the user presses Go back
+- **THEN** the Watchlist opens
+
+#### Scenario: Opened directly
+- **WHEN** a page opened in a new tab fails to render and the user presses Go back
+- **THEN** a fixed page of the app opens, not the previous site
+
+#### Scenario: Copy details on a mailed link
+- **WHEN** the password-reset page, opened from its mailed link, fails to render and the user presses Copy details
+- **THEN** the copied text names the reset route by its pattern and contains neither the link's token nor its user id
+
+#### Scenario: Clipboard unavailable
+- **WHEN** the browser refuses clipboard access and the user presses Copy details
+- **THEN** the report is shown on the error screen as selectable text

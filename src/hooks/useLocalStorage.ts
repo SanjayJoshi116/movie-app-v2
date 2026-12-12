@@ -51,7 +51,7 @@ export function useLocalStorage<T>(key: string, initialValue: T): [T, SetValue<T
   }, [key]);
 
   // Stable: it reads only refs and `key`, so consumers' memos and effects
-  // that depend on it (UIContext's value, toggleTheme) don't change each render.
+  // that depend on it (UIContext's value, setThemePreference) don't change each render.
   const setValue: SetValue<T> = useCallback((value) => {
     const next = value instanceof Function ? value(latestRef.current) : value;
     latestRef.current = next;

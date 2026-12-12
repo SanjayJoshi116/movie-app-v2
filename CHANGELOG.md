@@ -5,6 +5,48 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-12
+
+Two more F5 shell and theme ideas from `ideas.md` (226, 73), built as two OpenSpec changes: `crash-screen-actions` and `forced-colors-support`. Both archived 2026-12-12 with their specs synced (`load-states`, `accessibility`); typecheck, lint, Jest and the backend config tests pass, and the browser survey (forced-colors 1.1, 2.2; system-theme's 1366×768 sidebar check) is done. The e2e specs run in CI. No backend logic, migration or API change. `/simplify`, `/code-review` and `/security-review` ran (backlog item 78).
+
+### Added
+- **Friendlier crash screen** (`crash-screen-actions`, idea 226). A page that fails to render offers **Go back** (to the page the user came from, else Home, never out of the app; not shown where it would land on the same page, and any navigation clears the error screen) and **Copy details** beside Refresh. The report is four lines from `crashReport()` (`src/utils/crashReport.ts`): `CINE DB <version>`, the route pattern rebuilt from `useParams()` (`/movie/:id`, `/reset-password/:uid/:token`; no ids, tokens, search terms, query string or hash, and only the first segment on an unmatched mailed-link path), the error with query strings cut and capped at 300 characters, and the UTC time. No user agent; nothing is sent anywhere. When the clipboard refuses, the report shows as selectable text ("Error details"). The root boundary, outside the router, keeps Refresh only.
+- **App version in the bundle.** `APP_VERSION` (`src/constants/app.ts`) from `REACT_APP_VERSION`, which `Dockerfile.frontend` and CI's build set from `package.json`; `dev` otherwise. `test_compose_config.py` checks the Dockerfile line.
+- **Windows contrast themes** (`forced-colors-support`, idea 73). One `@media (forced-colors: active)` block in `App.css` (system colors only, `forced-color-adjust: none` only on state marks) keeps every state visible: picked rating stars, the selected menu entry, the active tab's ink bar, switches, radio buttons, segmented choices, the pressed category button on Movies, TV and Anime (which now carries `aria-pressed`), progress and password-strength bars, and a border on cards, dialogs and drawers (`!important`, since antd's own modal and drawer rules are more specific). Nothing changes outside forced colors.
+
+### Tests
+- Jest: `crashReport.test.ts` (patterns, mailed links, query strings cut, long messages) and `ErrorBoundary.test.tsx` (the three actions, Go back to `from` or `/home`, Copy, refused or missing clipboard, the root boundary, an axe check of the open error screen).
+- e2e: `forced-colors.spec.ts` (desktop, `forcedColors: "active"`): computed-style checks of each mark against the browser's `Highlight`.
+- `test_compose_config.py`: the build sets `REACT_APP_VERSION`.
+- None of these have run yet.
+
+### Docs
+- README (new files, tests and e2e spec), features.txt, CLAUDE.md (the route fallback's actions and the report's no-address-values rule, `APP_VERSION`; the forced-colors block and when a new control needs a rule there).
+- `ideas.md` 226 and 73 marked built in 0.48.0; backlog item 78 widened to the four F5 changes, with what's left (forced-colors survey, the no-change look, Stats charts under forced colors).
+
+## [0.47.0] - 2026-12-12
+
+The first two F5 shell and theme ideas from `ideas.md` (219 with 220, 221), built as two OpenSpec changes: `deploy-safe-tabs` and `system-theme`. Both archived 2026-12-12 with their specs synced (new `app-updates`; `load-states`, `theme-readability`), after the tests and the sidebar height check at 1366×768 passed (see 0.48.0). No backend logic, migration or API change. Reviewed under backlog item 78.
+
+### Added
+- **Tabs that survive a deploy** (`deploy-safe-tabs`, ideas 219 and 220). Every route page loads through `lazyPage()` (`src/utils/lazyPage.ts`): when a page's chunk is gone after a deploy (`ChunkLoadError`, "Loading (CSS) chunk"), the tab reloads once at the same address, and a second failure within 60 s (`cinedb_chunk_reload` in sessionStorage) shows the route's error state instead of looping. A tab open for 10 minutes checks, when it comes back to the foreground and at most every 10 minutes, whether the served `index.html` names other `/static/js/` scripts than the ones it runs (`src/utils/appVersion.ts`, one `GET /`, `no-store`), and shows "A new version of CINE DB is available" with Reload and Later (`UpdateNotice`, above the bottom nav on phones). The running set is recorded before React renders, and webpack's own chunk scripts are skipped, so a page still loading is never taken for a new version. No `version.json`, build step or nginx change; nothing shows under `npm run dev`.
+- **System theme** (`system-theme`, idea 221). The theme choice is Dark, Light or System; System follows the device's light/dark setting live and is the default on a device that never chose (a saved Dark or Light is kept). `cinedb_theme` gains the value `"system"`; `UIContext` exposes `themePreference`/`setThemePreference` and the resolved `theme`.
+- **A theme control on phones.** The bottom nav's More drawer has a labelled Dark / Light / System switch (`ThemeSegmented`); phones had no theme control before.
+
+### Changed
+- The sidebar's theme button opens a Dark / Light / System menu in the same footer cell (named "Theme: <choice>"), so the sidebar gets no taller; its tooltip hides while the menu is open. The Python e2e theme tests drive the new menu. `toggleTheme` is removed.
+- First paint follows the resolved theme, System included: `public/theme-boot.js`, a blocking same-origin script in `<head>` (the CSP forbids inline ones), sets `html.theme-light`/`theme-dark`, `color-scheme` and `theme-color` before the body paints, and `index.css`'s `html.theme-light body` keeps a light device from painting dark first. nginx serves `/theme-boot.js` `no-cache`; `test_nginx_conf.py` and the frontend smoke script check it.
+- Both Playwright configs pin a dark device (`colorScheme: "dark"`, Python `color_scheme`), so tests with no saved theme keep today's dark default.
+
+### Tests
+- Jest: `lazyPage.test.tsx`, `appVersion.test.ts`, `UpdateNotice.test.tsx`, `themeBoot.test.ts` (the boot script against `readStoredThemePreference` + `resolveTheme` for every stored value and device, and the light first-paint CSS against the light config), `ThemeChoice.test.tsx`, an extended `documentTheme.test.ts`; the two `toggleTheme` tests rewritten for `setThemePreference`.
+- e2e: `app-updates.spec.ts` (a 404 page chunk reloads once then shows the error state; a changed `index.html` under `page.clock` shows the notice and Reload reloads) and `system-theme.spec.ts` (light first paint before the bundle, following the device live, saved Dark kept, the sidebar menu and the phone drawer).
+- None of these have run yet.
+
+### Docs
+- README (Dark / Light / System, new files and tests), features.txt, CLAUDE.md (pages load through `lazyPage`; the version check needs `INLINE_RUNTIME_CHUNK=false` and `index.html` `no-cache`; preference vs resolved theme, `theme-boot.js`, the Playwright `colorScheme` pin).
+- `ideas.md` 219 and 221 marked built in 0.47.0; backlog item 78 (the review) opened.
+
 ## [0.46.0] - 2026-12-11
 
 The F4 component ideas from `ideas.md` (212 with 242, 210, 70, 208), built as four OpenSpec changes: `shared-detail-header`, `your-take-card`, `card-year-and-score` (archived 2026-12-11, specs synced: requirements added to `ratings` and `title-details`, new `media-cards`) and `axe-checks` (still open until a CI run shows its shard times). No migration or API change. A `/security-review` of the whole diff found nothing; `/simplify` and `/code-review` are still open as backlog item 77.

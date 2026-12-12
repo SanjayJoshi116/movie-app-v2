@@ -32,7 +32,7 @@ it("keeps the settings while the session continues, and keeps the theme on sign-
   const { result, setSignedIn } = renderUI();
   act(() => {
     result.current.setIncludeAdult(true);
-    result.current.toggleTheme();
+    result.current.setThemePreference("light");
   });
   const theme = result.current.theme;
   setSignedIn(true);

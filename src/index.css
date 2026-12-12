@@ -8,3 +8,12 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* system-theme: public/theme-boot.js sets html.theme-light before the bundle
+   runs, so a light first paint isn't painted dark by the body's dark-theme
+   class. The light config's colorBgLayout and colorText (src/theme/antdTheme.ts;
+   themeBoot.test.ts checks they match). */
+html.theme-light body {
+  background-color: #f8f3e8;
+  color: #2b2620;
+}

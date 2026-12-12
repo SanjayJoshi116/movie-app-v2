@@ -22,7 +22,9 @@ def base_url():
 def browser_context_args(browser_context_args):
     # A fixed locale: the app's region default (Where to Watch, certification)
     # comes from it, and otherwise follows the machine running the tests.
-    return {**browser_context_args, "locale": "en-US"}
+    # A dark device: with no saved theme the app follows the device (System,
+    # system-theme), and Playwright's default is light.
+    return {**browser_context_args, "locale": "en-US", "color_scheme": "dark"}
 
 
 # ---------------------------------------------------------------------------

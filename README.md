@@ -78,7 +78,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 | Library | Watchlist, Watched, ratings/reviews, custom lists, CSV import/export, Stats dashboard, Release Calendar |
 | Social | Follow people (everything, acting only, or directing & writing), personalized/followed-people recommendations, in-app notification bell for new releases from people you follow and new episodes of shows you track, "Not interested" per title |
 | Auth | JWT login/register, email password reset, profile photo upload |
-| UI/UX | Dark/light themes, toasts, skeleton loaders, responsive 3-tier layout, Framer Motion transitions |
+| UI/UX | Dark/light/system themes, toasts, skeleton loaders, responsive 3-tier layout, Framer Motion transitions |
 
 ## Features
 
@@ -154,7 +154,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Back Stays in the App** — A detail or person page's Back button goes back in history only when there's an in-app page to return to; opened in a new tab or from another site, it goes to Movies, TV Shows or People. Browser Back to People restores its loaded pages and scroll
 - **Confirm Buttons Stay Tappable** — On library cards, an icon's tooltip hides while its confirmation is open, so the confirm button is never covered (on touch screens too)
 - **Toast Notifications** — Feedback on watchlist, watched, list, follow, and rating actions, shown only after the server confirms; a double-click sends one request and shows one toast
-- **Dark / Light Mode** — Cinema-dark (`#0d0f1a`) and light themes; preference saved per account. Primary buttons carry dark text on gold and links are gold (dark) or brass (light), both set as theme tokens
+- **Dark / Light / System** — Cinema-dark (`#0d0f1a`) and light themes, or System (the default on a new device), which follows the device's light/dark setting live; chosen from the sidebar or the phone More drawer, saved per device, and painted from the first frame by `public/theme-boot.js`. Primary buttons carry dark text on gold and links are gold (dark) or brass (light), both set as theme tokens
 - **Info Tooltips** — `(i)` tooltips next to non-obvious labels/stats (Stats, Calendar, Lists, Watched, Recommendations, Movie/TV Detail)
 - **Password Strength Meter** — Live strength bar under the New Password field when changing your password
 - **Unified Typography Scale** — Poppins font throughout; a small `FONT_SIZE` scale (caption/body/emphasis/display) replaces ad-hoc inline sizes
@@ -307,7 +307,10 @@ src/
 │   │   └── StarRating.tsx       # Ant Design Rate (1–10, gold, keyboard accessible)
 │   ├── watchlist/
 │   │   └── RatingModal.tsx      # Modal + Form for rating + review
-│   ├── ErrorBoundary.tsx
+│   ├── ErrorBoundary.tsx        # Per-route error screen: Go back, Copy details (crashReport), Refresh; root one Refresh only
+│   ├── ThemeChoice.tsx          # Dark/Light/System choices; ThemeSegmented for the phone More drawer (sidebar uses a Dropdown)
+│   ├── UpdateNotice.tsx         # "A new version is available" bar (Reload / Later); checks on return to the tab,
+│   │                            #   at most every 10 min (deploy-safe-tabs)
 │   ├── Sidebar.tsx              # Desktop (≥992px): 220px left nav, shows username/sign-out when authed;
 │   │                            #   collapses to a 64px icon-only rail on tablet (768-991px, CSS-only via App.css)
 │   │                            #   or manually via footer toggle on desktop (persisted, .sidebar-collapsed class)
@@ -380,7 +383,8 @@ src/
 │   └── TVShowDetails.tsx        # Includes episode progress tracker; add-to-list with toggle
 ├── context/
 │   ├── AppContext.tsx            # Composes UIContext + WatchlistContext + WatchedContext + RatingsContext
-│   ├── UIContext.tsx             # theme, search, adult toggle, region (applied genres live in App.tsx)
+│   ├── UIContext.tsx             # theme preference (Dark/Light/System) + resolved theme, search, adult toggle, region
+│   │                             #   (applied genres live in App.tsx)
 │   ├── WatchlistContext.tsx      # Wraps useWatchlist()
 │   ├── WatchedContext.tsx        # Wraps useWatched()
 │   ├── RatingsContext.tsx        # Wraps useRatings()
@@ -464,7 +468,11 @@ src/
 │   ├── letterboxdExport.ts      # Letterboxd import CSV from watched + rated movies (letterboxd-export)
 │   ├── export.ts                # downloadCSV / downloadJSON helpers; CSV cells neutralized against formulas;
 │   │                            #   templateRows() for the CSV import templates
-│   ├── documentTheme.ts         # applyDocumentTheme(): body class, color-scheme, theme-color (before render + on change)
+│   ├── crashReport.ts           # Crash screen's report: version, route pattern (no address values), cleaned error, time
+│   ├── lazyPage.ts              # React.lazy for route pages: a missing chunk after a deploy reloads the tab once
+│   ├── appVersion.ts            # Running vs served /static/js/ script set (the new-version check)
+│   ├── documentTheme.ts         # applyDocumentTheme(): body/html class, color-scheme, theme-color (before render + on change);
+│   │                            #   readStoredThemePreference/resolveTheme (System follows prefers-color-scheme)
 │   ├── backup.ts                # Backup ZIP v3 build/parse (manifest, ratings, lists, follows, episode progress); v1/v2-compatible import
 │   ├── backupDiff.ts            # Backup vs library before a restore: account read, diff, picked subset, list pairing
 │   ├── csvParse.ts              # RFC 4180 CSV parser (quoted newlines, BOM, delimiter detection),
@@ -532,6 +540,7 @@ src/
 │   │                            #   AVATAR_INITIALS_TEXT — shared across pages
 │   ├── genres.ts                # Static TMDB genre list for filter UI
 │   ├── limits.ts                # INT32_MAX (the server's integer bound: imported ids, route ids)
+│   ├── app.ts                   # APP_VERSION (REACT_APP_VERSION from package.json at build time, else "dev")
 │   ├── network.ts               # REQUEST_TIMEOUT_MS (45 s, every client's default) and LONG_REQUEST_TIMEOUT_MS
 │   │                            #   (180 s: bulk chunks/removes, avatar, clear library, delete account)
 │   ├── providers.ts             # PROVIDER_SEARCH_URLS — TMDB provider_id → deep-link URL builder
@@ -902,6 +911,9 @@ src/api/__tests__/
                                   #   live; a HIT, a 502 or a network error leaves it
 
 src/utils/__tests__/
+├── crashReport.test.ts           # Route values become :name (mailed links included); query strings cut; message capped
+├── lazyPage.test.tsx             # Chunk error reloads once (60 s marker), second shows the boundary, other errors rethrow
+├── appVersion.test.ts            # Script set from a document; set comparison; empty served set = failed check
 ├── apiError.test.ts              # Object bodies only; HTML/string bodies → fallback; network → connection message
 ├── backup.test.ts                # Backup v3 build/parse, v1/v2 compatibility; follows/progress per-row bounds
 ├── browseFilters.test.ts         # Genres per media type, active-filter detection, scopes, sort vote floors
@@ -955,7 +967,9 @@ src/utils/__tests__/
 ├── mutedBackup.test.ts          # muted.csv in and out; older backups import
 ├── dismissedBackup.test.ts      # dismissed.csv in and out; older backups import
 ├── backupDiff.test.ts           # Missing / added since / changed per section, list pairing, picked subset
-└── documentTheme.test.ts         # Body class, color-scheme and theme-color follow the theme
+├── themeBoot.test.ts             # public/theme-boot.js resolves like documentTheme for every stored value and device;
+│                                 #   index.css light first-paint colors match the light config
+└── documentTheme.test.ts         # Body class, color-scheme and theme-color follow the theme; preference parsing
 
 src/components/__tests__/
 ├── CrossTabSync.test.tsx         # Same account reloads named collections once per batch, quietly; other account
@@ -984,6 +998,9 @@ src/components/__tests__/
 ├── finishShowOffer.test.tsx     # Offer at the final episode of an ended show; Not now; opens Mark as Watched
 ├── followNudge.test.tsx         # 9+ rating offers follows with matching scopes; waits for follow state
 ├── listTools.test.tsx           # Duplicate, merge (source deleted only when all in), save as list
+├── ErrorBoundary.test.tsx        # Go back (from or /home; hidden onto the same page), same-path navigation clears it, Copy details, refused clipboard shows text, root boundary, axe
+├── UpdateNotice.test.tsx         # New script set → notice; Later until a different set; no check <10 min or hidden; a loading page chunk isn't a new version
+├── ThemeChoice.test.tsx          # Sidebar menu and drawer set the preference; System follows matchMedia; saved Light kept
 ├── LoadMoreError.test.tsx        # Inline load-more failure + Retry
 ├── TmdbStatusNotice.test.tsx     # One notice (saved data, or "can't load" when nothing is saved); hides on a live
 │                                 #   answer; a closed one stays closed until live → saved
@@ -1226,6 +1243,9 @@ e2e/
 ├── write-feedback.spec.ts # Failed clear/follow/rating save leave the UI as it was; unfollow
 │                           #   from Following
 ├── accessibility.spec.ts  # Ctrl/Cmd-click opens a new tab; light-theme focus outline
+├── system-theme.spec.ts   # Light device: light first paint, follows the device live; saved Dark kept; sidebar/drawer choice
+├── forced-colors.spec.ts  # Contrast theme: stars, selected menu, tab ink bar, switch, segmented, radio, pressed category, card/dialog edges
+├── app-updates.spec.ts    # Missing page chunk → one reload, then the error state; newer index.html → notice, Reload
 ├── load-failures.spec.ts  # Following/Calendar/profile TMDB-status failures shown, not empty states
 ├── a11y-titles.spec.ts    # Page titles + announcer, nav entries as links, card buttons named by title,
 │                           #   password autocomplete, reduced motion

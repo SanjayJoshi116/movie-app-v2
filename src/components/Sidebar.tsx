@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { MenuProps } from "antd";
-import { Menu, Badge, Button, Typography, Divider, Avatar, Tooltip } from "antd";
+import { Menu, Badge, Button, Typography, Divider, Avatar, Tooltip, Dropdown } from "antd";
 import {
   VideoCameraOutlined,
   PlaySquareOutlined,
   BookOutlined,
   UserOutlined,
   FilterOutlined,
-  SunOutlined,
-  MoonOutlined,
+  CheckOutlined,
   BulbOutlined,
   EyeOutlined,
   FireOutlined,
@@ -23,6 +22,9 @@ import {
 } from "@ant-design/icons";
 import { motion } from "framer-motion";
 import { useAppContext } from "../context/useAppContext";
+import { useUIContext } from "../context/UIContext";
+import { THEME_CHOICES, themeChoice } from "./ThemeChoice";
+import type { ThemePreference } from "../types";
 import { useAuth } from "../context/AuthContext";
 import SearchBox from "./SearchBox";
 import ProfileModal from "./ProfileModal";
@@ -46,7 +48,13 @@ interface Props {
 const Sidebar = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { theme, toggleTheme, watchlist, watchedList } = useAppContext();
+  const { watchlist, watchedList } = useAppContext();
+  const { themePreference, setThemePreference } = useUIContext();
+  const currentTheme = themeChoice(themePreference);
+  const themeLabel = `Theme: ${currentTheme.label}`;
+  // The tooltip is hidden while the menu is open: left to itself it stays up
+  // over the menu (on touch, for good), as ConfirmIconButton's does.
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const { user, isAuthenticated, logout } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
   const [flashKey, triggerFlash] = useFlashTooltip();
@@ -156,15 +164,40 @@ const Sidebar = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props) 
         )}
         <div className="sidebar-footer-icons">
           {isAuthenticated && <NotificationBell placement="topLeft" autoAdjustOverflow={false} />}
-          <Tooltip title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
-            <Button
-              type="text"
-              icon={theme === "dark" ? <SunOutlined /> : <MoonOutlined />}
-              onClick={toggleTheme}
-              style={{ color: RATING_GOLD, padding: "0 4px" }}
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            />
-          </Tooltip>
+          {/* system-theme: one cell, a Dark / Light / System menu. Mounted
+              inside the sidebar like the bell's, so it scrolls with it. */}
+          <Dropdown
+            trigger={["click"]}
+            placement="topLeft"
+            autoAdjustOverflow={false}
+            open={themeMenuOpen}
+            onOpenChange={setThemeMenuOpen}
+            getPopupContainer={(triggerNode) => (triggerNode.parentElement as HTMLElement) ?? document.body}
+            menu={{
+              selectable: true,
+              selectedKeys: [themePreference],
+              onClick: ({ key }) => {
+                setThemePreference(key as ThemePreference);
+                setThemeMenuOpen(false);
+              },
+              items: THEME_CHOICES.map(({ value, label, icon }) => ({
+                key: value,
+                label,
+                icon,
+                extra: value === themePreference ? <CheckOutlined /> : undefined,
+              })),
+            }}
+          >
+            <Tooltip title={themeLabel} open={themeMenuOpen ? false : undefined}>
+              <Button
+                type="text"
+                icon={currentTheme.icon}
+                style={{ color: RATING_GOLD, padding: "0 4px" }}
+                aria-label={themeLabel}
+                aria-haspopup="menu"
+              />
+            </Tooltip>
+          </Dropdown>
           <Tooltip title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             <Button
               className="sidebar-collapse-toggle"

@@ -1,5 +1,5 @@
 """
-Browse tests: movies page, TV page, anime page, sidebar navigation, theme toggle.
+Browse tests: movies page, TV page, anime page, sidebar navigation, theme choice.
 """
 import re
 
@@ -170,20 +170,21 @@ class TestSidebar:
         expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
         expect(authed_page.get_by_text("testuser")).to_be_visible()
 
-    def test_theme_toggle_button_exists(self, authed_page: Page):
+    def test_theme_button_exists(self, authed_page: Page):
         mock_tmdb_movies(authed_page)
         authed_page.goto("/movies")
         expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
-        # The theme toggle button has an aria-label
-        toggle = authed_page.locator("[aria-label*='Switch to']").first
-        expect(toggle).to_be_visible()
+        # The sidebar's theme control (system-theme) is named for the current choice.
+        expect(authed_page.get_by_role("button", name="Theme: System")).to_be_visible()
 
-    def test_theme_toggle_changes_aria_label(self, authed_page: Page):
+    def test_theme_menu_offers_three_choices_and_applies_one(self, authed_page: Page):
         mock_tmdb_movies(authed_page)
         authed_page.goto("/movies")
         expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
-        toggle = authed_page.get_by_role("button", name="Switch to light mode")
         expect(authed_page.locator("body")).to_have_class(re.compile(r"dark-theme"))
-        toggle.click()
-        expect(authed_page.get_by_role("button", name="Switch to dark mode")).to_be_visible()
+        authed_page.get_by_role("button", name="Theme: System").click()
+        menu = authed_page.get_by_role("menu")
+        expect(menu.get_by_role("menuitem")).to_have_text(["Dark", "Light", "System"])
+        menu.get_by_role("menuitem", name=re.compile("Light")).click()
+        expect(authed_page.get_by_role("button", name="Theme: Light")).to_be_visible()
         expect(authed_page.locator("body")).not_to_have_class(re.compile(r"dark-theme"))
