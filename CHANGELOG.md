@@ -5,6 +5,17 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.50.2] - 2026-12-12
+
+### Security
+- **Vulnerability gate enforced.** CI's 0.50.1 run left only Trivy findings in the base images' OS packages (glibc, OpenSSL, zstd in `python:3.12.16-slim`; BusyBox in `nginx:1.31.11-alpine3.24`), fixed upstream but not yet in a rebuilt Docker Hub tag. The backend's runtime stage now runs `apt-get upgrade` and the nginx stage `apk upgrade --no-cache` at build time, and `VULN_GATE_MODE` is `enforce`: an unlisted high or critical finding now fails CI.
+
+### Changed
+- **TS e2e on four CI shards.** A manual run's shard 1 of 3 reached Playwright's 12-minute `globalTimeout` with 12 tests not run; the suite is now split `--shard=N/4`.
+
+### Tests
+- **Visual regression baselines committed** (`visual-regression`): 42 screenshots in `e2e/visual.spec.ts-snapshots/` from the `update-visual-baselines` run (48971023944) on CI's runner image, so the `visual` job now compares instead of skipping.
+
 ## [0.50.1] - 2026-12-12
 
 ### Changed

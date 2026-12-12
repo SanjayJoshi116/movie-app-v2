@@ -9,6 +9,12 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt -c constrai
 
 FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
+# Debian security fixes land before Docker Hub rebuilds the pinned tag, so the
+# runtime stage takes them at build time (Trivy gates the result in CI).
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # /app stays root-owned and read-only to the app user, so skip __pycache__ writes.
 ENV PYTHONDONTWRITEBYTECODE=1
 

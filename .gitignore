@@ -70,6 +70,9 @@ start.ps1
 /e2e/verify_*.ts
 /typo_*.png
 /*.png
+# visual-regression baselines are made only on CI's Linux runner
+/e2e/visual.spec.ts-snapshots/*-win32.png
+/e2e/visual.spec.ts-snapshots/*-darwin.png
 
 npm-debug.log*
 yarn-debug.log*

@@ -42,7 +42,7 @@ permissions:
 # vulnerability-scans: report = summary only; enforce = an unlisted high or
 # critical finding, or a stale allowlist entry, fails. One switch for both gates.
 env:
-  VULN_GATE_MODE: report
+  VULN_GATE_MODE: enforce
 
 # Third-party actions are pinned to a commit SHA (the version is in the
 # comment): a moved tag can't change what runs. Bump by replacing both.
@@ -251,7 +251,7 @@ jobs:
           retention-days: 7
 
   e2e-ts:
-    name: E2E (Playwright TS, shard ${{ matrix.shard }}/3)
+    name: E2E (Playwright TS, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     # One worker per runner (playwright.config.ts), so the suite is split
     # across runners instead: unsplit, 412 tests outgrew a 15-minute job.
@@ -261,7 +261,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -286,7 +286,7 @@ jobs:
       # playwright.config.ts starts the CRA dev server itself; every API call
       # is mocked (e2e/fixtures.ts). ipv4first: see the e2e-python job.
       # The screenshot spec has its own job (visual), off the shards' budget.
-      - run: npx playwright test --shard=${{ matrix.shard }}/3 --grep-invert @visual
+      - run: npx playwright test --shard=${{ matrix.shard }}/4 --grep-invert @visual
         env:
           CI: true
           NODE_OPTIONS: --dns-result-order=ipv4first

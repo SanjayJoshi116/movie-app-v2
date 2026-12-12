@@ -1,4 +1,4 @@
-CINE DB — Feature List (v0.50.1)
+CINE DB — Feature List (v0.50.2)
 
 DISCOVERY
 - Browse Discover/Now Playing/Top Rated/Upcoming/Popular for movies, TV, anime
@@ -127,7 +127,7 @@ SECURITY & OPERATIONS
 - `manage.py seed_demo <username>` creates an account with a realistic two-year library (watched titles with times, zones, runtimes and platforms, ratings and reviews, a watchlist with pins, a Didn't finish shelf, four lists, followed people, episode progress) from bundled data, with no TMDB call, under the same account and library rules as registration and a restore
 - The database itself refuses impossible library values (an unknown media type, an id of 0, a score outside 0–10 or not a number, a rating off the half-point scale, a negative runtime, an impossible year or follow scope), so a validation slip fails one write instead of breaking every later read; the upgrade repairs any such rows already stored first
 - Content-Security-Policy, HSTS (behind HTTPS) and other security headers on every response; password-reset and TMDB-callback pages send no referrer, so their one-time tokens never reach a server log
-- Every change is checked against the full production stack before it ships (database, backend and web server started together, an account signed up and a title added through the web server), an upgrade from the previous version over an existing library has to keep every title, known vulnerabilities in the backend packages, the browser bundle and both images are reported, and the live TMDB checks run weekly on their own
+- Every change is checked against the full production stack before it ships (database, backend and web server started together, an account signed up and a title added through the web server), an upgrade from the previous version over an existing library has to keep every title, a known high or critical vulnerability in the backend packages, the browser bundle or either image fails the check unless accepted, and the live TMDB checks run weekly on their own
 - Docker stack starts serving right after migrations (cleanup and cache warm-up run alongside), and a redeployed backend is found again without restarting the web server
 - The TMDB API key, TMDB session ids (guest sessions included) and request tokens are redacted from every server log line, and unexpected server errors are logged with a traceback in production
 - Password-reset links and TMDB callback tokens never appear in the web server's access log; production refuses to start without a configured email backend (so reset links are never printed to the log) or without the app's real address (so reset links never point at localhost)
@@ -157,4 +157,4 @@ SECURITY & OPERATIONS
 - Node 22 and the Python linter are pinned, so local, CI and Docker builds use the same versions; a fresh clone runs `npm run dev` with any Python environment (set DJANGO_PYTHON), and the example env files list every setting; CI never retries a failed test, lints the e2e specs, builds and checks both Docker images (the backend one with production settings), and caps every job's run time
 - Dependency updates arrive as weekly pull requests (actions, base images, npm and pip pins), minor and patch grouped, majors the project can't take yet held back; nothing merges by itself
 - CI fails when the app's bundle grows past its budget (entry chunk and total, gzipped, shown in the run summary), and compares key pages in both themes at three widths against stored screenshots
-- Every CI run scans the backend's and frontend's packages and both server images for known vulnerabilities and lists them in the run summary; accepting one takes a written reason and a review date at most 90 days out
+- Every CI run scans the backend's and frontend's packages and both server images for known vulnerabilities and lists them in the run summary; an unaccepted high or critical one fails the run, and accepting one takes a written reason and a review date at most 90 days out. Both images take their operating system's security fixes when built, without waiting for a new base image

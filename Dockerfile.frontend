@@ -28,6 +28,10 @@ RUN REACT_APP_VERSION="$(node -p "require('./package.json').version")" npm run b
 
 FROM nginx:1.31.11-alpine3.24@sha256:05bbdd396baa23e1a0d84ea5d8794b5fc2ff3f1039570159041fd859d7fec96e
 
+# Alpine security fixes land before Docker Hub rebuilds the pinned tag, so take
+# them at build time (Trivy gates the result in CI).
+RUN apk upgrade --no-cache
+
 COPY --from=builder /app/build /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
