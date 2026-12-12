@@ -2,20 +2,20 @@
 # fresh venv after `pip install -r requirements.txt`, Python 3.12). CI installs
 # with `-c constraints.txt`. Regenerate the same way when requirements.txt changes.
 # colorama is pytest's Windows-only dependency; on Linux it's simply not installed.
-certifi==2026.7.22
-charset-normalizer==3.5.2
+certifi==2026.11.20
+charset-normalizer==3.5.3
 colorama==0.4.6
 greenlet==3.5.6
-idna==3.20
+idna==3.21
 iniconfig==2.3.1
-packaging==26.3
-playwright==1.60.0
-pluggy==1.6.0
+packaging==26.4
+playwright==1.65.3
+pluggy==1.7.0
 pyee==13.0.1
 Pygments==2.21.0
-pytest==9.1.1
+pytest==9.2.0
 pytest-base-url==2.1.0
-pytest-playwright==0.8.0
+pytest-playwright==0.10.0
 pytest-timeout==2.4.0
 python-slugify==8.0.4
 requests==2.34.2
