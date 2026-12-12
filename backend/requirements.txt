@@ -4,15 +4,15 @@
 # To change a version: edit the pin here, regenerate constraints.txt (see its
 # header), run the backend tests.
 Django==5.2.17  # 5.2 LTS; userdata/tests/test_dependency_versions.py checks the installed major.minor
-djangorestframework==3.16.1
+djangorestframework==3.18.3
 djangorestframework-simplejwt==5.5.1  # 5.5.0+ records rotated refresh tokens as outstanding (needed for revoke-all)
 psycopg2-binary==2.9.13
 django-cors-headers==4.9.0
 Pillow==12.3.0
-python-dotenv==1.2.2
+python-dotenv==1.2.4
 requests==2.34.2
-scikit-learn==1.8.0
-numpy==2.2.6
+scikit-learn==1.9.1
+numpy==2.5.5
 gunicorn==23.0.0
 cryptography==50.0.2  # Fernet for TMDB session ids at rest (userdata/secret_fields.py)
-tzdata==2026.5  # IANA zone database for zoneinfo (per-request/per-entry time zones); Linux images may lack a system one
+tzdata==2026.6  # IANA zone database for zoneinfo (per-request/per-entry time zones); Linux images may lack a system one
