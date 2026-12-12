@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expectNoAxeViolations } from "../../testUtils/axe";
 import { RatingModal } from "../watchlist/RatingModal";
 import { MarkWatchedModal } from "../MarkWatchedModal";
@@ -6,6 +6,7 @@ import { AddToListModal } from "../AddToListModal";
 import CSVUploadModal from "../CSVUploadModal";
 import CSVImportAllModal from "../lists/CSVImportAllModal";
 import TmdbImportModal from "../TmdbImportModal";
+import KeyboardHelp from "../KeyboardHelp";
 import { fetchMovieDetails } from "../../api/tmdb";
 
 // axe-checks: the app's own dialogs, open, scanned for rule violations in
@@ -84,6 +85,13 @@ it("the backup import dialog", async () => {
 
 it("TmdbImportModal", async () => {
   render(<TmdbImportModal open onClose={jest.fn()} />);
+  await screen.findByRole("dialog");
+  await expectNoAxeViolations();
+});
+
+it("KeyboardHelp", async () => {
+  render(<KeyboardHelp />);
+  fireEvent.keyDown(document.body, { key: "?" });
   await screen.findByRole("dialog");
   await expectNoAxeViolations();
 });

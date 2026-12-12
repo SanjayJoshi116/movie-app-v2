@@ -12,6 +12,7 @@ import { LoadError } from "../components/LoadError";
 import { PosterPlaceholder } from "../components/PosterPlaceholder";
 import { getApiError } from "../utils/apiError";
 import { mediaLabel } from "../utils/mediaLabel";
+import { hasCommandModifier, isForeignTarget } from "../utils/keyTargets";
 import { formatWatchedDate } from "../utils/formatDate";
 import { buildRatingQueue, knownYear, sortByWatchedDesc, titleKey } from "../utils/ratingQueue";
 import { FONT_SIZE } from "../constants/typography";
@@ -22,15 +23,6 @@ const SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 /** A rating saved on this visit; `tap` orders the stack by when it was tapped. */
 type Saved = { id: number; type: MediaType; tap: number };
-
-/** Keys typed into a field, or pressed in a dialog, popover, menu or drawer
- *  open over the page, belong there, not to the queue behind it. */
-function isForeignTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable
-    || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
-    || target.closest('[role="dialog"], [role="menu"], .ant-popover, .ant-dropdown, .ant-drawer') != null;
-}
 
 /**
  * Rate the watched titles that have no rating, one tap each. The queue is
@@ -142,7 +134,7 @@ function RateQueuePage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // A held key repeats: one press, one rating.
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isForeignTarget(e.target)) return;
+      if (e.repeat || hasCommandModifier(e) || isForeignTarget(e.target)) return;
       const { current: entry, rate: doRate, skip: doSkip, undo: doUndo } = actions.current;
       const key = e.key.toLowerCase();
       if (key === "u") { e.preventDefault(); doUndo(); return; }

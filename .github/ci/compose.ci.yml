@@ -1,0 +1,21 @@
+# CI only (compose-stack-smoke): runs docker-compose.yml with the images the
+# docker job just built, never a build of its own (`up --no-build`).
+#   COMPOSE_FILE=docker-compose.yml:.github/ci/compose.ci.yml docker compose up -d --no-build --wait
+# (the docker job sets COMPOSE_FILE once at job level).
+# Secrets come from .env.docker / .env.db, which the job writes with values
+# generated per run. CINEDB_BACKEND_IMAGE picks the backend for the upgrade
+# check (the base commit's build first, then this commit's).
+# test_compose_config checks this file names only compose's services and only
+# the CI image tags.
+services:
+  backend:
+    image: ${CINEDB_BACKEND_IMAGE:-cinedb-backend:ci}
+    environment:
+      # Registration queues a verification mail; nothing leaves the runner.
+      EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
+      # The healthcheck and nginx both send Host: localhost.
+      ALLOWED_HOSTS: localhost
+      FRONTEND_URL: http://localhost
+
+  frontend:
+    image: cinedb-frontend:ci

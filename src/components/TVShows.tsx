@@ -1,8 +1,9 @@
-import { Row, Col, Empty, theme } from "antd";
+import { Empty, theme } from "antd";
 import { FilterOutlined, InboxOutlined } from "@ant-design/icons";
 import type { MediaType, TMDBTVSummary } from "../types";
 import MediaCard from "./MediaCard";
 import { toMediaSummary } from "../utils/mediaSummary";
+import MediaGrid from "./MediaGrid";
 
 interface Props {
   tvShows: TMDBTVSummary[];
@@ -32,13 +33,11 @@ const TVShows = ({ tvShows, onKnowMore, hasFilters }: Props) => {
 
   return (
     <section aria-label="TV show results">
-      <Row gutter={[16, 20]}>
-        {tvShows.map((tvShow) => (
-          <Col key={tvShow.id} xs={12} sm={8} md={6} lg={4} xl={4}>
-            <MediaCard {...toMediaSummary(tvShow, "tv")} onKnowMore={onKnowMore} />
-          </Col>
-        ))}
-      </Row>
+      <MediaGrid
+        items={tvShows}
+        keyFn={(tvShow) => String(tvShow.id)}
+        renderCard={(tvShow) => <MediaCard {...toMediaSummary(tvShow, "tv")} onKnowMore={onKnowMore} />}
+      />
     </section>
   );
 };

@@ -5,6 +5,41 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-12
+
+Keyboard-driven poster grids (F5, idea 72's first step) and three I1 deploy-and-CI ideas from `ideas.md` (232 with 235, 233 with 238, 231), built as four OpenSpec changes: `keyboard-grids`, `compose-stack-smoke`, `ci-schedule-and-skips` and `vulnerability-scans`. `keyboard-grids`, `compose-stack-smoke` and `ci-schedule-and-skips` archived 2026-12-12 with their specs synced (`accessibility`, `ci-pipeline`, `tmdb-live-checks`) after the local checks passed; `vulnerability-scans` stays open until the first CI scan report fills the allowlist (backlog item 79). The stack, upgrade and image-scan checks, the schedule and the path filter run only on GitHub.
+
+### Added
+- **Keyboard grids** (`keyboard-grids`, idea 72). In every poster grid (Movies, TV, Anime, Search's three tabs, company and keyword pages, People, the library pages and the detail, person and collection grids) the arrow keys move focus card to card by position on screen (no column count or width check), Home/End to the first and last loaded card; Tab order is unchanged. On a focused movie or TV card, `w` and `m` click the card's own watchlist and watched buttons (`data-card-action`), so the write, the Mark as Watched dialog and the message are the button's; `m` never unmarks (the watched button drops its marker once watched), since a stray key would delete the watch's date, zone, runtime and platform. `?` opens a "Keyboard shortcuts" dialog (`KeyboardHelp`) listing grid, card and rate-page keys. None of these fire in a field, dialog, drawer or menu, or with Ctrl/Alt/Meta held: the rate page's guard moved to `src/utils/keyTargets.ts` and all three share it. New `useGridKeys` hook (`src/hooks/useGridKeys.ts`).
+- **Full-stack check in CI** (`compose-stack-smoke`, ideas 232 and 235). The `docker` job starts the real `docker-compose.yml` with the images it just built (`.github/ci/compose.ci.yml`, `--no-build`, secrets generated per run, `DEBUG` off) and, through nginx alone (`.github/scripts/smoke-stack.sh`), checks health, registration, sign-in, a watchlist add and read-back, and the API's security headers with no compression. An upgrade check builds the backend from the change's starting commit (PR base or the previous `main` commit; there are no release tags), seeds a demo library with `seed_demo`, swaps in the new backend on the same volumes and fails if the library's counts change. Job cap 20 → 35 minutes.
+- **Weekly CI run and live TMDB checks** (`ci-schedule-and-skips`, idea 233). The workflow also runs Mondays 06:17 UTC and by hand; those runs add a `live-tmdb` job (`RUN_LIVE_TMDB=1 pytest -m live_tmdb`), the only job given the `TMDB_API_KEY` repository secret, never on a push or pull request, passing with a notice while the secret isn't set.
+- **Vulnerability scans in CI** (`vulnerability-scans`, idea 231). A `security` job runs `pip-audit` over `backend/constraints.txt` (pinned in `backend/requirements-audit.txt`) and `npm audit --omit=dev`; the `docker` job scans both built images with Trivy (`aquasec/trivy` pinned by digest, `--ignore-unfixed`). One stdlib gate, `.github/scripts/vuln_gate.py`, lists every finding in the job summary and, in `enforce` mode, fails on an unlisted high or critical finding (pip-audit's advisories carry no severity, so they count as high) or on a `security/allowlist.json` entry without a reason or past (or more than 90 days before) its review date. A report that can't be read fails in either mode. Lands in `report` mode until the first CI report fills the allowlist.
+
+### Changed
+- Pushes and pull requests that change only Markdown, `docs/` or `openspec/` no longer start CI (`ci-schedule-and-skips`, idea 238). With required checks this would need job-level filters instead (CLAUDE.md).
+- `react-scripts` moved to `devDependencies` (the build toolchain, not bundle code; the image's `npm ci` still installs it). `npm audit --omit=dev` drops from 87 findings to 3 (`follow-redirects`, `react-router`, `react-router-dom`).
+- `requirements-audit.txt` and `security/` are kept out of the image build contexts; scanner reports are git-ignored.
+
+### Review fixes (before release)
+- `m` on a card never unmarks: `MediaCard`'s watched button carries `data-card-action` only while it would mark, since a stray key would delete the watch's date, zone, runtime and platform. Unmarking stays a click; the `?` list says "Mark as watched".
+- The Movies, TV, Anime, Search, company/keyword and People grids render through `MediaGrid` (new `label` option for a named region), so `useGridKeys` is applied only in `MediaGrid` and `MediaCardGrid`.
+- CI `concurrency` is per pull request, else per run (`github.run_id`): the weekly and manual runs shared main's group, where GitHub cancels an older pending run even with `cancel-in-progress` off.
+- The docker job sets `COMPOSE_FILE` once; Trivy scans `docker save` archives with one DB cache, without the Docker socket, and runs right after the image builds; `VULN_GATE_MODE` is set once for the workflow.
+- `live-tmdb` turns `RUN_LIVE_TMDB` on only when the secret is set (one notice step, no per-step guards), reuses the backend job's Postgres service through a YAML anchor and collects only `test_tmdb_live.py`.
+- `vuln_gate.py`: severity alone decides what blocks; a package pip-audit couldn't audit (`skip_reason`) is an `unaudited` blocking finding, allowlistable.
+- `smoke-stack.sh`: one JSON payload helper, the check's password masked in the log, and no bundle cache-header check (`smoke-frontend.sh` checks it on the same image).
+- `test_compose_config.py`: one `_block` helper and one parsed `ci.yml`, a shared action-pin pattern, and new checks that CI's Postgres image equals compose's and that Trivy mounts no Docker socket.
+
+### Tests
+- Jest: `useGridKeys.test.tsx` (stubbed 3-column layout: row ends, up/down, Home/End, edges, fields, portalled dialogs, modifiers, Tab untouched), `gridCardKeys.test.tsx` (`w`/`m` through the card's own buttons and messages; `m` does nothing on a watched title), `KeyboardHelp.test.tsx`, and `KeyboardHelp` in `dialogsAxe.test.tsx`.
+- e2e: `keyboard-grids.spec.ts` (desktop): arrows across the Movies grid, `w` adds to the watchlist, `?` opens the key list.
+- `test_compose_config.py`: the CI override (only compose's services, only the CI image tags, no build/volume/port), the docker job's stack steps, the schedule and path filter, the key only in `live-tmdb` and only on schedule or by hand, the Trivy digest, the exact pip-audit pin, the security job, `react-scripts` a dev dependency and the image install keeping dev dependencies.
+- `test_vuln_gate.py`: fixture reports (listed, unlisted, expired and bad entries, report mode, unreadable reports).
+- Typecheck, lint, the changed Jest files, `test_compose_config.py`, `test_vuln_gate.py` and `bash -n` pass locally (2026-12-12); e2e, the Docker steps, the schedule and the scans run only in CI. The run caught a `vuln_gate.py` summary missing its final newline and `noUncheckedIndexedAccess` guards in `useGridKeys`.
+
+### Docs
+- README (keyboard keys, new files, the CI jobs, schedule, scans and the 60-day schedule pause), features.txt, CLAUDE.md (keyboard grids, the CI stack and upgrade checks, the weekly live job and the path-filter caveat, the scanners and the allowlist rule), `docs/ARCHITECTURE.md` (why the upgrade base is the change's starting commit; the schedule, live job and path filter), BUG_BACKLOG (item 79, the "Deploy checks" note), `ideas.md` 72, 231, 232, 233 and 238 marked built in 0.49.0.
+
 ## [0.48.0] - 2026-12-12
 
 Two more F5 shell and theme ideas from `ideas.md` (226, 73), built as two OpenSpec changes: `crash-screen-actions` and `forced-colors-support`. Both archived 2026-12-12 with their specs synced (`load-states`, `accessibility`); typecheck, lint, Jest and the backend config tests pass, and the browser survey (forced-colors 1.1, 2.2; system-theme's 1366×768 sidebar check) is done. The e2e specs run in CI. No backend logic, migration or API change. `/simplify`, `/code-review` and `/security-review` ran (backlog item 78).

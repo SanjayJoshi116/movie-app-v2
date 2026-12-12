@@ -1,0 +1,3 @@
+# CI's security job only (vulnerability-scans): not in the image or the test
+# env. Exact pin, bumped on purpose like every other CI tool.
+pip-audit==2.10.1

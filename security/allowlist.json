@@ -1,0 +1,4 @@
+{
+  "_comment": "Accepted vulnerability findings (vulnerability-scans). Each entry: id (the advisory id the scan summary shows), package, reason, review_by (YYYY-MM-DD, at most 90 days out). A passed review date fails CI in enforce mode: re-read the entry, then renew or remove it. Filled from the first CI report.",
+  "entries": []
+}

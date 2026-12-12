@@ -4,6 +4,7 @@ import { FONT_SIZE } from "../constants/typography";
 import { SectionHeader } from "./SectionHeader";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import CardLink from "./CardLink";
+import { useGridKeys } from "../hooks/useGridKeys";
 
 export interface MediaCardGridItem {
   id: number;
@@ -22,12 +23,13 @@ interface MediaCardGridProps {
 }
 
 export function MediaCardGrid({ title, items, mediaType, limit = 20 }: MediaCardGridProps) {
+  const onGridKeyDown = useGridKeys();
   if (!items || items.length === 0) return null;
 
   return (
     <>
       {title && <SectionHeader title={title} />}
-      <Row gutter={[12, 16]}>
+      <Row gutter={[12, 16]} onKeyDown={onGridKeyDown}>
         {items.slice(0, limit).map((item) => (
           <Col key={`${item.mediaType ?? mediaType}-${item.id}`} xs={8} sm={6} md={4} lg={3}>
             <CardLink to={`/${item.mediaType ?? mediaType}/${item.id}`} label={item.name}>

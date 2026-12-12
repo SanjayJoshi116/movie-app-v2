@@ -1,7 +1,8 @@
-import { Row, Col, Empty, theme } from "antd";
+import { Empty, theme } from "antd";
 import { FilterOutlined, InboxOutlined } from "@ant-design/icons";
 import MediaCard from "./MediaCard";
 import { toMediaSummary } from "../utils/mediaSummary";
+import MediaGrid from "./MediaGrid";
 import type { MediaType, TMDBMovieSummary } from "../types";
 
 interface Props {
@@ -33,13 +34,11 @@ function Movies({ movies, onKnowMore, hasFilters }: Props) {
 
   return (
     <section aria-label="Movie results">
-      <Row gutter={[16, 20]}>
-        {movies.map((movie) => (
-          <Col key={movie.id} xs={12} sm={8} md={6} lg={4} xl={4}>
-            <MediaCard {...toMediaSummary(movie, "movie")} onKnowMore={onKnowMore} />
-          </Col>
-        ))}
-      </Row>
+      <MediaGrid
+        items={movies}
+        keyFn={(movie) => String(movie.id)}
+        renderCard={(movie) => <MediaCard {...toMediaSummary(movie, "movie")} onKnowMore={onKnowMore} />}
+      />
     </section>
   );
 }

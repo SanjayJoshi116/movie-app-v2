@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Row, Col, Typography, Tabs, Empty, theme } from "antd";
+import { Typography, Tabs, Empty, theme } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 import { useUIContext } from "../context/UIContext";
 import SkeletonCard from "../components/SkeletonCard";
@@ -20,6 +20,7 @@ import { pageableTotal } from "../utils/tmdbPages";
 import { pickKey } from "../utils/queryParams";
 import { toMediaSummary } from "../utils/mediaSummary";
 import { usePageTitle } from "../hooks/usePageTitle";
+import MediaGrid from "../components/MediaGrid";
 
 // ── Shared paginated hook ────────────────────────────────────────────────────
 
@@ -173,13 +174,11 @@ function MoviesTab({ query, adult, active }: TabProps) {
   // The browse grids' card: same watched/watchlist controls, named per title.
   return (
     <>
-      <Row gutter={[16, 20]}>
-        {items.map((m: TMDBMovieSummary) => (
-          <Col key={m.id} xs={12} sm={8} md={6} lg={4}>
-            <MediaCard {...toMediaSummary(m, "movie")} onKnowMore={openTitle} />
-          </Col>
-        ))}
-      </Row>
+      <MediaGrid
+        items={items}
+        keyFn={(m: TMDBMovieSummary) => String(m.id)}
+        renderCard={(m: TMDBMovieSummary) => <MediaCard {...toMediaSummary(m, "movie")} onKnowMore={openTitle} />}
+      />
       {loadingMore && <div style={{ marginTop: 16 }}><SkeletonCard count={6} /></div>}
       {loadMoreError != null && !loadingMore && <LoadMoreError error={loadMoreError} onRetry={retryLoadMore} />}
       <div ref={sentinelRef} style={{ height: 1 }} />
@@ -209,13 +208,11 @@ function TVTab({ query, adult, active }: TabProps) {
   // The browse grids' card: same watched/watchlist controls, named per title.
   return (
     <>
-      <Row gutter={[16, 20]}>
-        {items.map((t: TMDBTVSummary) => (
-          <Col key={t.id} xs={12} sm={8} md={6} lg={4}>
-            <MediaCard {...toMediaSummary(t, "tv")} onKnowMore={openTitle} />
-          </Col>
-        ))}
-      </Row>
+      <MediaGrid
+        items={items}
+        keyFn={(t: TMDBTVSummary) => String(t.id)}
+        renderCard={(t: TMDBTVSummary) => <MediaCard {...toMediaSummary(t, "tv")} onKnowMore={openTitle} />}
+      />
       {loadingMore && <div style={{ marginTop: 16 }}><SkeletonCard count={6} /></div>}
       {loadMoreError != null && !loadingMore && <LoadMoreError error={loadMoreError} onRetry={retryLoadMore} />}
       <div ref={sentinelRef} style={{ height: 1 }} />
@@ -243,13 +240,11 @@ function PeopleTab({ query, adult, active }: TabProps) {
 
   return (
     <>
-      <Row gutter={[16, 20]}>
-        {items.map((p: TMDBPersonSummary) => (
-          <Col key={p.id} xs={12} sm={8} md={6} lg={4}>
-            <PersonCard person={p} onClick={() => navigate(`/person/${p.id}`)} />
-          </Col>
-        ))}
-      </Row>
+      <MediaGrid
+        items={items}
+        keyFn={(p: TMDBPersonSummary) => String(p.id)}
+        renderCard={(p: TMDBPersonSummary) => <PersonCard person={p} onClick={() => navigate(`/person/${p.id}`)} />}
+      />
       {loadingMore && <div style={{ marginTop: 16 }}><SkeletonCard count={6} /></div>}
       {loadMoreError != null && !loadingMore && <LoadMoreError error={loadMoreError} onRetry={retryLoadMore} />}
       <div ref={sentinelRef} style={{ height: 1 }} />

@@ -97,7 +97,7 @@ CI SHALL run the frontend unit test suite and SHALL fail when any test fails or 
 - **THEN** the CI run fails at the unit test step instead of passing
 
 ### Requirement: CI builds the production images
-CI SHALL build the backend and frontend production images on every run, and SHALL fail when either build fails. CI SHALL start the built frontend image and fail unless its web server sends the security headers, revalidates the entry page, returns 404 for a missing static asset, serves a hashed asset compressed with a long-lived cache, and sends `no-referrer` for the password-reset and TMDB-callback pages. CI SHALL also run the backend's deployment checks inside the built backend image, with debug mode off and placeholder production settings, and fail when they report an error or the code it ships can't load.
+CI SHALL build the backend and frontend production images on every run, and SHALL fail when either build fails. CI SHALL start the built frontend image and fail unless its web server sends the security headers, revalidates the entry page, returns 404 for a missing static asset, serves a hashed asset compressed with a long-lived cache, and sends `no-referrer` for the password-reset and TMDB-callback pages. CI SHALL also run the backend's deployment checks inside the built backend image, with debug mode off and placeholder production settings, and fail when they report an error or the code it ships can't load. CI SHALL then start the built images together as the compose stack (database, backend, web server) with generated placeholder secrets and debug mode off, and SHALL fail unless every service becomes healthy and, through the web server alone, an account can register, sign in, add a watchlist title and read it back, with the API's responses carrying the security headers and no compression.
 
 #### Scenario: Broken Dockerfile
 - **WHEN** a pull request changes a Dockerfile so the image no longer builds
@@ -114,6 +114,14 @@ CI SHALL build the backend and frontend production images on every run, and SHAL
 #### Scenario: Setting that fails only in production mode
 - **WHEN** a pull request adds a setting that raises a configuration error only with debug mode off
 - **THEN** the CI run fails at the backend image check
+
+#### Scenario: Entrypoint step out of order
+- **WHEN** a pull request makes the backend's entrypoint start the server before the cache table exists
+- **THEN** the CI run fails at the stack check, naming the request that failed
+
+#### Scenario: Proxy loses the API
+- **WHEN** a pull request changes `nginx.conf` so `/api/` no longer reaches the backend
+- **THEN** the CI run fails at the stack check
 
 ### Requirement: Every tool and action CI runs is pinned
 Every tool CI installs or runs SHALL come from a pinned version recorded in the repository: npm tools through the lockfile, Python packages through a constraints file, third-party actions by commit SHA, service containers by exact version and content digest, and the Node.js and Python runtimes by exact version, equal to the versions the production images use. The Playwright version used by the Python e2e suite SHALL equal the one used by the TypeScript e2e suite, and CI SHALL fail when they differ. The backend test suite SHALL fail when a CI service image lacks a digest or a runtime version differs from its image's.
@@ -188,3 +196,40 @@ The frontend unit tests SHALL check the import parsers against generated inputs 
 #### Scenario: Repeatable failure
 - **WHEN** a property fails in CI
 - **THEN** running the same test locally reproduces the same counterexample
+
+### Requirement: CI checks that the backend upgrades an existing database
+CI SHALL build the backend image from the commit a change starts from (a pull request's base, or the previous commit for a push), run it on an empty database, and fill that database with a demo library. CI SHALL then start the new backend image on the same database and fail unless it migrates and becomes healthy, the stack check passes, and the demo account still signs in with its library's counts unchanged. When there is no previous commit to build, CI SHALL skip this check and say so in the job's log.
+
+#### Scenario: Migration that fails on existing rows
+- **WHEN** a pull request adds a migration that runs on an empty database but fails on rows the previous version wrote
+- **THEN** the CI run fails at the upgrade check
+
+#### Scenario: Migration that loses data
+- **WHEN** a pull request adds a migration that deletes rows of an existing library
+- **THEN** the CI run fails because the demo account's counts changed
+
+#### Scenario: No schema change
+- **WHEN** a pull request changes only frontend code
+- **THEN** the upgrade check passes
+
+### Requirement: CI runs weekly without a push
+CI SHALL run the whole workflow on the main branch once a week on a schedule, and SHALL be startable by hand. A scheduled run SHALL fail the same way a push run would.
+
+#### Scenario: Runner image moves
+- **WHEN** a pinned runner image or a base image registry stops serving what the workflow needs, in a week with no commits
+- **THEN** the next scheduled run fails and shows which job broke
+
+#### Scenario: Manual start
+- **WHEN** the owner starts the workflow by hand on `main`
+- **THEN** every job runs, the live TMDB checks included
+
+### Requirement: Documentation-only changes don't run CI
+A push or pull request that changes only Markdown files, files under `docs/` or files under `openspec/` SHALL NOT start CI. A change that touches any other file SHALL run every job as before. No test SHALL read a file in those paths.
+
+#### Scenario: Changelog edit
+- **WHEN** a push to `main` changes only `CHANGELOG.md` and `ideas.md`
+- **THEN** no CI run starts
+
+#### Scenario: Docs plus code
+- **WHEN** a pull request changes `README.md` and `src/App.tsx`
+- **THEN** every CI job runs

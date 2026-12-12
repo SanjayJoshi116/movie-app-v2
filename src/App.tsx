@@ -8,6 +8,7 @@ import { FilterPanel } from "./components/layout/FilterPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import RouteAnnouncer from "./components/RouteAnnouncer";
 import UpdateNotice from "./components/UpdateNotice";
+import KeyboardHelp from "./components/KeyboardHelp";
 import TmdbStatusNotice from "./components/TmdbStatusNotice";
 import { TmdbImportOffer } from "./components/TmdbImportOffer";
 import { useUIContext } from "./context/UIContext";
@@ -251,6 +252,7 @@ function AppInner() {
         </main>
 
         <UpdateNotice />
+        {isAuthenticated && <KeyboardHelp />}
 
         {isAuthenticated && (
           <BottomNav

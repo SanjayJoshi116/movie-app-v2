@@ -22,5 +22,6 @@ conftest.py
 pytest.ini
 pytest_dev_env.py
 requirements-test.txt
+requirements-audit.txt
 start.py
 .ruff_cache/

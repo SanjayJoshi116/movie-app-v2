@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Button, Col, Empty, Row, Segmented, Select, Space, Typography } from "antd";
+import { Button, Empty, Segmented, Select, Space, Typography } from "antd";
 import { LeftOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { discoverMovies, discoverTV, fetchCompany, fetchKeyword, filtersToTMDBParams } from "../api/tmdb";
 import { usePaginatedFetch } from "../hooks/usePaginatedFetch";
@@ -9,6 +9,7 @@ import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
 import { useValidId } from "../hooks/useValidId";
 import { usePageTitle, detailPageTitle, type DetailHeadings } from "../hooks/usePageTitle";
 import MediaCard from "../components/MediaCard";
+import MediaGrid from "../components/MediaGrid";
 import SkeletonCard from "../components/SkeletonCard";
 import { LoadError } from "../components/LoadError";
 import { LoadMoreError } from "../components/LoadMoreError";
@@ -204,13 +205,12 @@ function DiscoverByPage({ kind }: { kind: Kind }) {
         <Empty description={mediaType === "movie" ? "No movies found." : "No TV shows found."} style={{ padding: "40px 0" }} />
       ) : (
         <>
-          <Row gutter={[16, 20]} role="region" aria-label={mediaType === "movie" ? "Movie results" : "TV results"}>
-            {items.map((it) => (
-              <Col key={it.id} xs={12} sm={8} md={6} lg={4}>
-                <MediaCard {...summarize(it, mediaType)} onKnowMore={openTitle} />
-              </Col>
-            ))}
-          </Row>
+          <MediaGrid
+            items={items}
+            keyFn={(it) => String(it.id)}
+            renderCard={(it) => <MediaCard {...summarize(it, mediaType)} onKnowMore={openTitle} />}
+            label={mediaType === "movie" ? "Movie results" : "TV results"}
+          />
           {loadMoreError != null && !loadingMore && <LoadMoreError error={loadMoreError} onRetry={retryLoadMore} />}
           {loadingMore && <SkeletonCard count={6} />}
           <div ref={sentinelRef} style={{ height: 1 }} />

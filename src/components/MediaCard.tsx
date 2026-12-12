@@ -24,6 +24,11 @@ import CardLink from "./CardLink";
 // Props are flat so memo's shallow compare holds (callers keep onKnowMore stable);
 // build them with toMediaSummary. Writes are explicit add/remove, never toggle:
 // the toast must match what ran, and marking goes through MarkWatchedModal.
+// The grids' `m`/`w` keys (useGridKeys) click the `data-card-action` buttons,
+// so they share these handlers; never add a second write path for them. The
+// watched button carries its marker only while it would mark: a stray `m`
+// must never delete a watch's date, zone, runtime and platform, so unmarking
+// stays a click.
 interface Props extends MediaSummary {
   // Gets the card's own type, so a plain click and the poster link's href
   // always agree on /movie or /tv.
@@ -123,6 +128,7 @@ const MediaCard = ({ id, type, title, posterPath, voteAverage, year, onKnowMore 
                       }
                     }}
                     aria-label={`${watchedLabel}: ${title}`}
+                    data-card-action={watched ? undefined : "watched"}
                   />
                 </Tooltip>
                 <Tooltip title={watchlistLabel}>
@@ -144,6 +150,7 @@ const MediaCard = ({ id, type, title, posterPath, voteAverage, year, onKnowMore 
                       }
                     }}
                     aria-label={`${watchlistLabel}: ${title}`}
+                    data-card-action="watchlist"
                   />
                 </Tooltip>
                 <Button

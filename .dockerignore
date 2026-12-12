@@ -21,6 +21,7 @@ backend
 openspec
 scripts
 docs
+security
 .eslintcache
 .ruff_cache
 .pytest_cache

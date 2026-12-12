@@ -3,19 +3,39 @@ name: CI
 on:
   push:
     branches: [main]
+    # Docs-only changes start no run (ci-schedule-and-skips): no test reads
+    # these paths. Fine while no check is required; with branch protection's
+    # required checks, a skipped workflow leaves them pending, so move this to
+    # job-level path conditions plus an always-run summary job first.
+    paths-ignore: ["**/*.md", "docs/**", "openspec/**"]
   pull_request:
     branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", "openspec/**"]
+  # Weekly drift check (runner images, registries, TMDB) with no push needed,
+  # off the top of the hour. GitHub pauses a schedule after 60 days without
+  # repository activity; re-enable it from the Actions tab.
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
 
-# A new push to a pull request cancels that PR's older run. Runs on main are
-# never cancelled, so every commit there keeps its own result.
+# A new push to a pull request cancels that PR's older run. Every other run
+# (pushes to main, the weekly schedule, a manual start) gets a group of its own
+# (run_id): GitHub keeps one pending run per group and cancels the older one
+# even with cancel-in-progress off, so a shared group would drop a commit's
+# result or the weekly live check.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only token: no job pushes, comments or publishes. upload-artifact
 # uses the runner's own runtime token, not these scopes.
 permissions:
   contents: read
+
+# vulnerability-scans: report = summary only; enforce = an unlisted high or
+# critical finding, or a stale allowlist entry, fails. One switch for both gates.
+env:
+  VULN_GATE_MODE: report
 
 # Third-party actions are pinned to a commit SHA (the version is in the
 # comment): a moved tag can't change what runs. Bump by replacing both.
@@ -70,7 +90,8 @@ jobs:
       DEBUG: "True"
       TMDB_API_KEY: dummy
     services:
-      postgres:
+      # Anchored: live-tmdb reuses this service as is.
+      postgres: &postgres-service
         # The same pinned image as docker-compose.yml (test_compose_config).
         image: postgres:15.19-alpine3.24@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
         env:
@@ -100,6 +121,63 @@ jobs:
       # Fails when a model change has no migration.
       - run: python backend/manage.py makemigrations --check --dry-run
       - run: pytest backend/ -v --tb=short
+
+  # vulnerability-scans: known advisories in what ships. pip-audit over the
+  # backend's whole pinned set, npm audit over the runtime packages only
+  # (react-scripts is a dev dependency), one gate for both and for the image
+  # scan in the docker job (.github/scripts/vuln_gate.py, security/allowlist.json).
+  security:
+    name: Vulnerability scan (pip-audit + npm audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12.14"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.23.2"
+      - run: pip install -r backend/requirements-audit.txt
+      # Audits exactly the pinned set: no resolver, no pip install of it. It
+      # exits 1 when it finds something; the gate reads the JSON, and an empty
+      # or broken report (a network error) fails the gate.
+      - run: pip-audit -r backend/constraints.txt --no-deps --disable-pip --format json --output pip-audit.json || true
+      # Reads package-lock.json only; no install needed. Same exit rule.
+      - run: npm audit --omit=dev --json > npm-audit.json || true
+      - run: python3 .github/scripts/vuln_gate.py --pip-audit pip-audit.json --npm-audit npm-audit.json
+
+  # Live TMDB checks (test_tmdb_live.py): only on the weekly schedule or a
+  # manual start, never on a push or pull request, and the only job that can
+  # read the key. Failure output never carries it (backend_call(), muted logs).
+  live-tmdb:
+    name: Live TMDB checks
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SECRET_KEY: ci-test-secret-key-not-for-production
+      DB_NAME: cinedb_test
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DEBUG: "True"
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      RUN_LIVE_TMDB: ${{ secrets.TMDB_API_KEY != '' && '1' || '' }}
+    services:
+      postgres: *postgres-service
+    steps:
+      # Without the secret the flag stays off and every live check skips.
+      - if: env.RUN_LIVE_TMDB != '1'
+        run: echo "::notice::TMDB_API_KEY repository secret is not set; live TMDB checks skipped."
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12.14"
+          cache: pip
+      - run: pip install -r backend/requirements-test.txt -c backend/constraints.txt
+      - run: pytest backend/userdata/tests/test_tmdb_live.py -m live_tmdb -v --tb=short
 
   e2e-python:
     name: E2E (pytest-playwright)
@@ -208,9 +286,14 @@ jobs:
           retention-days: 7
 
   docker:
-    name: Docker images (build + frontend smoke)
+    name: Docker images (build + frontend smoke + stack + upgrade)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Two compose stacks plus the base commit's backend build (compose-stack-smoke).
+    timeout-minutes: 35
+    # Every `docker compose` call runs the real compose file plus the CI
+    # override (built image tags, no build); each step names its project.
+    env:
+      COMPOSE_FILE: docker-compose.yml:.github/ci/compose.ci.yml
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
@@ -262,3 +345,120 @@ jobs:
           echo "nginx did not come up"; docker logs web; exit 1
       - name: Check served headers
         run: bash .github/scripts/smoke-frontend.sh http://localhost:8080 web
+      # vulnerability-scans: OS and language packages inside both built images.
+      # Trivy from its image pinned by digest (like the base images), reading
+      # the loaded images through the Docker socket. --ignore-unfixed: a
+      # finding with no fixed version can only go with a base-image bump.
+      # A scan error fails the step (no || true): a silent no-scan can't pass.
+      # Runs before the stack checks (it needs only the loaded images), with
+      # one DB cache for both scans so the vulnerability DB downloads once.
+      - name: Scan the images
+        run: |
+          # Each image is scanned from a `docker save` archive, so the scanner
+          # never gets the Docker socket.
+          mkdir -p trivy "$RUNNER_TEMP/trivy-images"
+          for image in cinedb-backend:ci cinedb-frontend:ci; do
+            name="${image%%:*}"
+            docker save -o "$RUNNER_TEMP/trivy-images/$name.tar" "$image"
+            docker run --rm -v "$RUNNER_TEMP/trivy-images:/images:ro" -v "$PWD/trivy:/out" \
+              -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --scanners vuln --ignore-unfixed --format json --output "/out/$name.json" --input "/images/$name.tar"
+            rm -f "$RUNNER_TEMP/trivy-images/$name.tar"
+          done
+      - name: Image vulnerability gate
+        run: python3 .github/scripts/vuln_gate.py --trivy trivy/cinedb-backend.json --trivy trivy/cinedb-frontend.json
+      # compose-stack-smoke: the real docker-compose.yml with the images just
+      # built (.github/ci/compose.ci.yml, --no-build), DEBUG off, secrets
+      # generated per run. Nothing here calls TMDB.
+      - name: Write stack env files
+        run: |
+          python3 - <<'EOF'
+          import base64, os, secrets
+          with open(".env.docker", "w") as f:
+              f.write("DEBUG=False\n")
+              f.write(f"SECRET_KEY={secrets.token_urlsafe(50)}\n")
+              f.write("TMDB_API_KEY=ci-placeholder\n")
+              f.write(f"TMDB_SESSION_KEYS={base64.urlsafe_b64encode(os.urandom(32)).decode()}\n")
+          with open(".env.db", "w") as f:
+              f.write(f"POSTGRES_PASSWORD={secrets.token_urlsafe(24)}\n")
+          EOF
+          chmod 600 .env.docker .env.db
+      - name: Start the compose stack
+        run: |
+          docker rm -f web
+          docker compose -p cinedb-ci up -d --no-build --wait --wait-timeout 300
+      - name: Check the stack through nginx
+        run: bash .github/scripts/smoke-stack.sh check http://localhost
+      - name: Stack logs
+        if: failure()
+        run: docker compose -p cinedb-ci logs --no-color --tail 200
+      - name: Stop the compose stack
+        if: always()
+        # || true: an earlier failure may have left no env files to read.
+        run: docker compose -p cinedb-ci down -v || true
+      # Upgrade check: the backend from the commit this change starts from (the
+      # PR's base, or the previous commit on main) fills a database, then this
+      # commit's backend migrates it. No tags exist, and the change's starting
+      # commit tests exactly the migrations it adds (docs/ARCHITECTURE.md).
+      - name: Resolve the upgrade base
+        id: base
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          sha="${PR_BASE:-$PUSH_BEFORE}"
+          if [ -z "$sha" ] || [ -z "${sha//0/}" ]; then
+            echo "Upgrade check skipped: no base commit to build (new branch or first push)."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$sha"
+          git worktree add --detach "$RUNNER_TEMP/base" "$sha"
+          if [ ! -f "$RUNNER_TEMP/base/backend/userdata/management/commands/seed_demo.py" ]; then
+            echo "Upgrade check skipped: base $sha predates seed_demo."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Upgrade base: $sha"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "dir=$RUNNER_TEMP/base" >> "$GITHUB_OUTPUT"
+      - name: Build the base backend image
+        if: steps.base.outputs.skip == 'false'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: ${{ steps.base.outputs.dir }}/backend
+          file: ${{ steps.base.outputs.dir }}/backend/Dockerfile
+          push: false
+          load: true
+          tags: cinedb-backend:base
+          # Same scope as this commit's build: unchanged layers hit; no cache-to,
+          # so the base never overwrites the head's cache.
+          cache-from: type=gha,scope=backend
+      - name: Upgrade a seeded database
+        if: steps.base.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          compose="docker compose -p cinedb-upgrade"
+          password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+          echo "::add-mask::$password"
+          CINEDB_BACKEND_IMAGE=cinedb-backend:base $compose up -d --no-build --wait --wait-timeout 300
+          printf '%s\n' "$password" | $compose exec -T backend python manage.py seed_demo ci-demo --password-stdin
+          before="$(printf '%s\n' "$password" | bash .github/scripts/smoke-stack.sh counts http://localhost ci-demo)"
+          echo "Base counts: $before"
+          # Same project, same volumes: the new backend's entrypoint migrates them.
+          CINEDB_BACKEND_IMAGE=cinedb-backend:ci $compose up -d --no-build --wait --wait-timeout 300
+          bash .github/scripts/smoke-stack.sh check http://localhost
+          after="$(printf '%s\n' "$password" | bash .github/scripts/smoke-stack.sh counts http://localhost ci-demo)"
+          echo "Upgraded counts: $after"
+          if [ "$before" != "$after" ]; then
+            echo "FAIL: the demo library changed across the upgrade"
+            exit 1
+          fi
+          echo "Upgrade check passed."
+      - name: Upgrade stack logs
+        if: failure() && steps.base.outputs.skip == 'false'
+        run: docker compose -p cinedb-upgrade logs --no-color --tail 200
+      - name: Stop the upgrade stack
+        if: always() && steps.base.outputs.skip == 'false'
+        run: docker compose -p cinedb-upgrade down -v

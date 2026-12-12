@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Row, Col, Typography, Input, Empty } from "antd";
+import { Typography, Input, Empty } from "antd";
 import { useUIContext } from "../context/UIContext";
 import SkeletonCard from "../components/SkeletonCard";
 import { LoadMoreError } from "../components/LoadMoreError";
@@ -15,6 +15,7 @@ import { pageVariants } from "../constants/ui";
 import { pageableTotal } from "../utils/tmdbPages";
 import { stashReturnState } from "../utils/browseReturnState";
 import { usePageTitle } from "../hooks/usePageTitle";
+import MediaGrid from "../components/MediaGrid";
 
 function PeoplePage() {
   usePageTitle("People");
@@ -122,13 +123,11 @@ function PeoplePage() {
         />
       ) : (
         <>
-          <Row gutter={[16, 20]}>
-            {allPeople.map((person) => (
-              <Col key={person.id} xs={12} sm={8} md={6} lg={4}>
-                <PersonCard person={person} onClick={() => handlePersonClick(person)} />
-              </Col>
-            ))}
-          </Row>
+          <MediaGrid
+            items={allPeople}
+            keyFn={(person) => String(person.id)}
+            renderCard={(person) => <PersonCard person={person} onClick={() => handlePersonClick(person)} />}
+          />
 
           {loadingMore && (
             <div style={{ marginTop: 16 }}>

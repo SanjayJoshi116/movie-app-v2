@@ -77,3 +77,8 @@ yarn-error.log*
 
 # ESLint --cache
 .eslintcache
+
+# Vulnerability scan reports (vulnerability-scans; CI writes them, local runs too)
+/pip-audit.json
+/npm-audit.json
+/trivy/
