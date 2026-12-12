@@ -9,13 +9,13 @@
   "dependencies": {
     "@ant-design/icons": "^5.3.7",
     "antd": "^5.17.0",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "framer-motion": "^11.14.4",
-    "jszip": "^3.10.1",
+    "jszip": "^3.10.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.30.6",
-    "recharts": "^3.8.1"
+    "recharts": "^3.11.3"
   },
   "scripts": {
     "prestart": "kill-port 3000 8000",
@@ -49,19 +49,19 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@babel/plugin-proposal-private-property-in-object": "^7.21.11",
-    "@playwright/test": "1.60.0",
+    "@playwright/test": "1.65.2",
     "@testing-library/jest-dom": "^5.17.0",
     "@testing-library/react": "^15.0.7",
     "@types/node": "^22.20.4",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "axe-core": "4.14.1",
-    "caniuse-lite": "^1.0.30001781",
+    "caniuse-lite": "^1.0.30001832",
     "concurrently": "^9.2.5",
     "fast-check": "3.23.2",
     "kill-port": "^2.0.1",
     "react-scripts": "5.0.1",
     "typescript": "^5.9.3",
-    "wait-on": "9.1.0"
+    "wait-on": "9.5.1"
   }
 }
