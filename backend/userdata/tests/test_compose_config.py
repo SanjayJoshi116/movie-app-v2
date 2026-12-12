@@ -374,7 +374,8 @@ class DependabotCoverageTests(SimpleTestCase):
                 entry = self._entry(ecosystem, directory)
                 self.assertRegex(entry, r"interval: weekly")
                 self.assertRegex(entry, r"update-types: \[minor, patch\]")
-                self.assertRegex(entry, r"(?m)^    open-pull-requests-limit: 5$")
+                # Paused: 0 stops version-update PRs (see dependabot.yml).
+                self.assertRegex(entry, r"(?m)^    open-pull-requests-limit: 0$")
 
     def test_updates_the_project_cant_take_are_held_back(self):
         major = r'update-types: \["version-update:semver-major"\]'

@@ -1,4 +1,4 @@
-CINE DB — Feature List (v0.50.0)
+CINE DB — Feature List (v0.50.1)
 
 DISCOVERY
 - Browse Discover/Now Playing/Top Rated/Upcoming/Popular for movies, TV, anime
@@ -157,3 +157,4 @@ SECURITY & OPERATIONS
 - Node 22 and the Python linter are pinned, so local, CI and Docker builds use the same versions; a fresh clone runs `npm run dev` with any Python environment (set DJANGO_PYTHON), and the example env files list every setting; CI never retries a failed test, lints the e2e specs, builds and checks both Docker images (the backend one with production settings), and caps every job's run time
 - Dependency updates arrive as weekly pull requests (actions, base images, npm and pip pins), minor and patch grouped, majors the project can't take yet held back; nothing merges by itself
 - CI fails when the app's bundle grows past its budget (entry chunk and total, gzipped, shown in the run summary), and compares key pages in both themes at three widths against stored screenshots
+- Every CI run scans the backend's and frontend's packages and both server images for known vulnerabilities and lists them in the run summary; accepting one takes a written reason and a review date at most 90 days out

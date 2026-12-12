@@ -7,13 +7,18 @@
 # and Postgres service with the Docker bases) fail the pin tests, which name the
 # other half; README "Finishing a dependency PR" says how to finish one.
 # test_compose_config.py checks every pin location has an entry here.
+#
+# PAUSED (2026-12-12): open-pull-requests-limit is 0 on every entry, which
+# stops version-update PRs. The first run opened 21 PRs at once, each with a
+# full CI run, and main's run queued behind them. To resume, set the limit
+# back (5) on the entries wanted, one ecosystem at a time.
 version: 2
 updates:
   # Action SHAs and their `# vX.Y.Z` comments.
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       actions-minor-patch:
         update-types: [minor, patch]
@@ -22,7 +27,7 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       frontend-images-minor-patch:
         update-types: [minor, patch]
@@ -35,7 +40,7 @@ updates:
   - package-ecosystem: docker
     directory: /backend
     schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       backend-images-minor-patch:
         update-types: [minor, patch]
@@ -44,7 +49,7 @@ updates:
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       compose-images-minor-patch:
         update-types: [minor, patch]
@@ -58,7 +63,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
@@ -83,7 +88,7 @@ updates:
   - package-ecosystem: pip
     directory: /backend
     schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       backend-pip-minor-patch:
         update-types: [minor, patch]
@@ -92,7 +97,7 @@ updates:
   - package-ecosystem: pip
     directory: /e2e/python
     schedule: { interval: weekly, day: monday, time: "04:00", timezone: Etc/UTC }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       e2e-pip-minor-patch:
         update-types: [minor, patch]

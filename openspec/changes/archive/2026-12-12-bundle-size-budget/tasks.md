@@ -6,6 +6,6 @@
 
 ## 2. Budget and docs
 
-- [ ] 2.1 Take CI's first measured sizes (from the step's output in report form, or a local Linux-equivalent build), set budgets at 110% in `bundle-budget.json`. (Provisional budgets set from the 2026-12-11 local build; replace with CI's first numbers.)
-- [ ] 2.2 Run `node --test "scripts/__tests__/*.test.js"` and the check against a local build.
+- [x] 2.1 Take CI's first measured sizes (from the step's output in report form, or a local Linux-equivalent build), set budgets at 110% in `bundle-budget.json`. (2026-12-12: run 48950882858 measured entry 503.2 KiB (515,277 B) and total 850.9 KiB (871,322 B); budgets set to 567,000 B and 958,500 B.)
+- [x] 2.2 Run `node --test "scripts/__tests__/*.test.js"` and the check against a local build. (2026-12-12: `node --test` passed locally (5); the check ran against CI's real build in run 48950882858 and passed: entry 503.2 KB, total 850.9 KB, both under the provisional budgets.)
 - [x] 2.3 CLAUDE.md (Verification: the budget file and when to raise it), README CI section, CHANGELOG.

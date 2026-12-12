@@ -18,5 +18,5 @@
 ## 4. Checks and docs
 
 - [x] 4.1 `npm run typecheck`, `npm run lint`, and the new Jest tests.
-- [ ] 4.2 Check shard times in the CI run stay well under the 12-minute `globalTimeout`.
+- [x] 4.2 Check shard times in the CI run stay well under the 12-minute `globalTimeout`. (2026-12-12, run 48950882858 on 0.50.0: shard 1 ran 9.1 min of tests, shard 2 5.8, shard 3 7.6, all under 12 min; shard 1 is close, so a fourth shard is next if it grows.)
 - [x] 4.3 CLAUDE.md: a line under Verification on the axe spec and baseline (a new page joins the route table; a new dialog gets a Jest axe test), and the exact-pin pair.

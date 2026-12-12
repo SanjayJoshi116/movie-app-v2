@@ -6,6 +6,6 @@
 
 ## 2. Checks and docs
 
-- [ ] 2.1 Run `test_compose_config.py`. Dependabot itself runs only on GitHub: after the change lands, check its first run on the Insights → Dependency graph → Dependabot tab and report what it opened.
+- [x] 2.1 Run `test_compose_config.py`. Dependabot itself runs only on GitHub: after the change lands, check its first run on the Insights → Dependency graph → Dependabot tab and report what it opened. (2026-12-12: `test_compose_config.py` passes. The first run, right after the push, opened 21 PRs at once, each with a full CI run that queued main's behind them; their runs were cancelled, all 21 closed, and every entry set to `open-pull-requests-limit: 0`, so Dependabot is paused until resumed one ecosystem at a time.)
 - [x] 2.2 README: "Finishing a dependency PR" (regenerate constraints, move the paired pin named by the failing test, CI's own Node/Python/Postgres values).
 - [x] 2.3 CLAUDE.md (Everything CI runs is pinned: Dependabot proposes bumps; paired pins still move by hand), CHANGELOG.

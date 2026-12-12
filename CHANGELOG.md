@@ -5,6 +5,15 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.50.1] - 2026-12-12
+
+### Changed
+- **Dependabot paused.** Its first run opened 21 update PRs at once, each with a full CI run, and main's run queued behind them. Every entry in `.github/dependabot.yml` now has `open-pull-requests-limit: 0` (no version-update PRs; the config stays, to resume one ecosystem at a time), and `test_compose_config.py` pins the 0.
+- **Bundle budgets from CI's sizes.** `bundle-budget.json` now holds 110% of the first CI build (entry 515,277 B, all JS + CSS 871,322 B gzipped), replacing the provisional local numbers.
+
+### Security
+- **Fixes from the first vulnerability scan.** Django 5.2.17 → 5.2.20, Django REST framework 3.16.1 → 3.18.3 (not 3.18.2, whose API slip 3.18.3 reverted), Pillow 12.3.0 → 13.0.0, certifi → 2026.10.18, follow-redirects 1.16.1 → 1.16.3 (lockfile only). Base images: `python:3.12.16-slim` (CI's `python-version` with it) and `nginx:1.31.11-alpine3.24`, for the Debian and Alpine library fixes Trivy reported. React Router's ReDoS advisory (GHSA-x8j4-g9rr-8j87) is fixed only in v7, so it is allowlisted with a reason until 2027-03-10 (backlog 81). The gate stays in `report` mode until a CI run shows no unlisted finding.
+
 ## [0.50.0] - 2026-12-12
 
 ### Added

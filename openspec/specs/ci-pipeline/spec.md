@@ -244,3 +244,52 @@ On the compose stack it starts, CI SHALL seed an account's library, take a backu
 #### Scenario: Restore works
 - **WHEN** the drill restores the backup it just took
 - **THEN** the seeded account's counts match and the step passes
+
+### Requirement: CI checks pages and dialogs for accessibility violations
+CI SHALL run an automated accessibility rule check on every routed page, over mocked data, in both themes at desktop width and in one theme at phone width. It SHALL also run the check on the rating, mark-as-watched, add-to-list and import dialogs. A violation that isn't listed in the recorded baseline SHALL fail CI. Each baseline entry SHALL name the page, the rule and a reason. An entry that no longer occurs SHALL also fail CI, so it gets removed. The checker SHALL be pinned to an exact version. The check SHALL NOT make any API request beyond the mocks the e2e suite already allows.
+
+#### Scenario: New unlabeled control
+- **WHEN** a change adds a form field with no accessible name to a page
+- **THEN** the accessibility check fails in CI and names the page, the rule and the element
+
+#### Scenario: Baseline entry fixed
+- **WHEN** a recorded violation stops occurring
+- **THEN** the check fails until the entry is removed from the baseline
+
+#### Scenario: Dialog without a name
+- **WHEN** a change renders one of the checked dialogs without an accessible name
+- **THEN** its unit test fails
+
+### Requirement: Pinned versions are offered for update weekly
+The repository SHALL configure automated update pull requests, checked weekly, for every place a version is pinned: workflow actions, Dockerfile and compose base images, npm packages, and the backend's and the Python e2e suite's pip packages. Minor and patch updates of one ecosystem SHALL arrive together in one pull request. Updates the project cannot take (a Node major other than 22, a major of a package held back by the frontend's test runner) SHALL NOT be offered. No update SHALL merge without the owner. An update that needs its paired pin moved too SHALL fail CI through the existing pin checks rather than pass with the pair out of step. The owner MAY pause update pull requests by setting every entry's open pull request limit to zero, keeping the configuration so updates can resume one ecosystem at a time; while paused, no update pull request SHALL be opened.
+
+#### Scenario: Action release
+- **WHEN** a pinned action publishes a new patch release
+- **THEN** a weekly pull request updates its SHA and version comment together
+
+#### Scenario: Node major
+- **WHEN** a Node 24 base image is published
+- **THEN** no pull request offers it
+
+#### Scenario: Playwright bump alone
+- **WHEN** an update pull request bumps `@playwright/test` but not the pip `playwright` pin
+- **THEN** CI fails at the dependency-version check, naming the pin to move with it
+
+#### Scenario: Updates paused
+- **WHEN** every entry's open pull request limit is zero
+- **THEN** no update pull request is opened, and the configuration still lists every pin location
+
+### Requirement: CI fails when the shipped bundle outgrows its budget
+CI SHALL measure the compressed size of the production bundle it builds, both the entry chunk alone and all scripts and stylesheets together, and SHALL fail when either exceeds its budget. The budgets SHALL be kept in a file in the repository. Every run SHALL report both sizes next to their budgets, passing or not.
+
+#### Scenario: Library pulled into the entry chunk
+- **WHEN** a pull request imports a large library from a component every page loads
+- **THEN** CI fails at the bundle check, showing the entry chunk's size and its budget
+
+#### Scenario: Within budget
+- **WHEN** a pull request leaves both sizes under their budgets
+- **THEN** the check passes and the run's summary shows both sizes and budgets
+
+#### Scenario: Deliberate growth
+- **WHEN** a pull request raises a budget in the budget file together with the code that needs it
+- **THEN** the check passes against the new budget

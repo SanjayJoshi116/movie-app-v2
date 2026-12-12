@@ -26,7 +26,7 @@ ENV INLINE_RUNTIME_CHUNK=false
 # package.json at build time; .env.* files are untracked by policy.
 RUN REACT_APP_VERSION="$(node -p "require('./package.json').version")" npm run build
 
-FROM nginx:1.31.5-alpine3.24@sha256:72ba65eb42c10344912a84ff42408db7d34f2feb642204570ab8fc5ffd29f1d3
+FROM nginx:1.31.11-alpine3.24@sha256:05bbdd396baa23e1a0d84ea5d8794b5fc2ff3f1039570159041fd859d7fec96e
 
 COPY --from=builder /app/build /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
