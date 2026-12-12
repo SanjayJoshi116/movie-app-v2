@@ -1,13 +1,13 @@
 # Python 3.12 matches dev and CI; constraints.txt pins every transitive
 # package, so the image installs exactly what the tests run on. The base is
 # pinned by exact version and digest; bump both on purpose.
-FROM python:3.12.14-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f AS builder
+FROM python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 
 WORKDIR /app
 COPY requirements.txt constraints.txt ./
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt -c constraints.txt
 
-FROM python:3.12.14-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+FROM python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 # /app stays root-owned and read-only to the app user, so skip __pycache__ writes.
 ENV PYTHONDONTWRITEBYTECODE=1
