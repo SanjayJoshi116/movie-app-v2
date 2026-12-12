@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:15.19-alpine3.24@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    image: postgres:15.19-alpine3.24@sha256:eab009ce9447a891d9482702d370bbf132c18563bb87cfdcc2b815c6d3b0372f
     # Only its own secret (POSTGRES_PASSWORD). The app's keys stay in
     # .env.docker, which this container never sees.
     env_file: .env.db
@@ -70,7 +70,7 @@ services:
   #   docker compose exec backup sh /backup/backup.sh once
   # A new volume holding user data joins backup/backup.sh and restore.sh.
   backup:
-    image: postgres:15.19-alpine3.24@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    image: postgres:15.19-alpine3.24@sha256:eab009ce9447a891d9482702d370bbf132c18563bb87cfdcc2b815c6d3b0372f
     depends_on:
       db:
         condition: service_healthy
@@ -95,7 +95,7 @@ services:
   #   docker compose --profile restore run --rm restore <timestamp>
   #   docker compose start backend
   restore:
-    image: postgres:15.19-alpine3.24@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    image: postgres:15.19-alpine3.24@sha256:eab009ce9447a891d9482702d370bbf132c18563bb87cfdcc2b815c6d3b0372f
     profiles: ["restore"]
     depends_on:
       db:
