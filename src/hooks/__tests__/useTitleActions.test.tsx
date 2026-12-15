@@ -5,8 +5,9 @@ import { useTitleActions, type TitleSummary } from "../useTitleActions";
 
 const mockWatched = { isWatched: jest.fn(), add: jest.fn(), remove: jest.fn() };
 jest.mock("../../context/WatchedContext", () => ({ useWatchedContext: () => mockWatched }));
+const mockWatchlistAdd = jest.fn();
 jest.mock("../../context/WatchlistContext", () => ({
-  useWatchlistContext: () => ({ isIn: () => false, add: jest.fn(), remove: jest.fn() }),
+  useWatchlistContext: () => ({ isIn: () => false, add: mockWatchlistAdd, remove: jest.fn() }),
 }));
 jest.mock("../../context/RatingsContext", () => ({
   useRatingsContext: () => ({ get: () => undefined, set: jest.fn(), remove: jest.fn() }),
@@ -19,6 +20,8 @@ const MOVIE: TitleSummary = { id: 550, type: "movie", title: "Fight Club", poste
 beforeEach(() => {
   // resetMocks empties implementations before each test: set them here.
   mockWatched.remove.mockResolvedValue(undefined);
+  mockWatched.add.mockResolvedValue(undefined);
+  mockWatchlistAdd.mockResolvedValue(undefined);
 });
 
 it("opens Mark as watched instead of writing when not watched", async () => {

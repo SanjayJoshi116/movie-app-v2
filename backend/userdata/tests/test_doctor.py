@@ -4,6 +4,7 @@ exits 1 when any check failed."""
 import base64
 import json
 import smtplib
+import threading
 from contextlib import ExitStack
 from io import StringIO
 from unittest.mock import patch
@@ -94,6 +95,20 @@ class DoctorTests(TestCase):
         self.assertEqual(status, 1)
         self.assertIn("TMDBDeadlineExceeded", output)
         self.assertEqual(output.count("[ok]"), 4, output)
+
+    def test_tmdb_call_runs_on_a_daemon_thread(self):
+        """An abandoned call must not hold the process open after the report:
+        the shared deadline pool's workers are joined at interpreter exit."""
+        seen = []
+
+        def record(*args, **kwargs):
+            seen.append(threading.current_thread().daemon)
+            return tmdb_ok()
+
+        self.tmdb.side_effect = record
+        status, output = self.run_doctor()
+        self.assertEqual(status, 0, output)
+        self.assertEqual(seen, [True])
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend")
     def test_console_mail_warns_without_failing(self):

@@ -45,7 +45,6 @@ export function BulkMarkWatchedDialog({ open, titles, onClose, onDone }: Props) 
       const parts = [`${result.added} marked watched`];
       if (result.skipped > 0) parts.push(`${result.skipped} already watched`);
       parts.push(...notAddedParts(result, "watched"));
-      if (result.failed > 0) parts.push(`${result.failed} failed`);
       if (noRuntime > 0) parts.push(`${noRuntime} without a runtime`);
       const text = `${parts.join(", ")}.`;
       (result.failed > 0 || result.overLimit > 0 ? showError : showSuccess)(text);

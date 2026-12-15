@@ -99,7 +99,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Add to List** — Shared modal (`AddToListModal.tsx`) with search-existing-lists and inline create-new-list, opened from the detail page or any browse/search/recommendation card — never a dead end even with zero lists yet
 - **Mark as Watched** — Opens a confirm modal (`MarkWatchedModal.tsx`) instead of an instant toggle; it stays put while saving and keeps what you entered if the save fails; auto-fetches the title's runtime and streaming platforms from TMDB so you just pick (or type "Other") rather than typing anything — feeds the Stats page's Hours Watched and Platform Breakdown. A "Date watched" choice (Today, Yesterday or a picked day, no future dates) logs a film seen last week, or years ago, on its real day in the heatmap, monthly activity and the Watched order. Un-marking stays a one-click toggle.
 - **Episode Guide** — Season/episode breakdown on TV detail pages, with the episode list for the selected season behind its own toggle. A link to `/tv/:id?season=n` (the bell's show news) opens that season; otherwise, for a show you track (and haven't marked watched), it opens on your current season. It hides the title, still and overview of every episode after your progress; air date, runtime and score stay visible, "Show details for episode N" reveals one episode, and a "Hide spoilers" switch turns the shield off on this device
-- **Episode Progress Tracker** — Track your current season and episode per show, with +/- controls bounded by the show's actual season and episode counts; edit or delete progress at any time. Reaching the final episode of a show that has ended (or been canceled) offers to mark it watched, through the usual Mark as Watched dialog; "Not now" hides the offer for that visit. A failed load shows Retry instead of "not tracked" (so a save can't overwrite real progress), and a double click on Next or Save sends one write
+- **Episode Progress Tracker** — Track your current season and episode per show, with +/- controls bounded by the show's actual season and episode counts; edit or delete progress at any time. Reaching the final episode of a show that has ended (or been canceled) offers to mark it watched, through the usual Mark as Watched dialog, once the watched history has loaded; "Not now" hides the offer for that visit. A failed load shows Retry instead of "not tracked" (so a save can't overwrite real progress), and a double click on Next or Save sends one write
 - **Person Pages** — Actor/crew bios with Movies/TV/Photos tabs (full, uncapped filmography with role/character per credit); info panel includes Known For, Birthday/Deathday, Place of Birth, IMDb, and Website links (a homepage becomes a link only for an `http`/`https` address, since TMDB data is community-edited); a malformed id such as `/person/abc` shows the not-found page without fetching anything; failed credit requests show an error with Retry (credits only), never "No credits"
 - **Follow Actors & Directors** — Follow any person from their detail page or browse/search card; their acting and crew work both count (talk-show and news appearances don't). Manage followed people at `/following`, including a search/sort bar and a "Recommended From People You Follow" section ("New from {name}": their last two years and upcoming work, newest first); a failed load shows an error with Retry instead of "not following anyone". A new follow shows first, and notifications refresh right after a follow or unfollow. Each follow has a scope, set on its Following card or the person page: everything, acting only, or directing & writing (directing, writing and creator credits); items say the person's role ("as Tyler Durden", "Director"). Rating a title 9 or more on its detail page offers to follow its director or creators (directing & writing) and its lead (acting), only people not followed yet. Up to 1,000 followed people
 - **Follow Studios** — Follow a production company from its company page (Follow / Following); the Following page lists followed studios (newest first, each linking to its page) with Unfollow. The bell lists what a followed studio produced in the last 30 days and the next couple ("From A24"), leaving out watched and hidden titles and titles already listed for a person you follow. Up to 200 studios; they are part of the backup and of Clear my library
@@ -113,7 +113,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Open Tabs Stay in Step** — A change in one tab (marking watched, rating, a list edit, a follow, reading the bell, an import or a library clear) shows in your other open tabs within a moment, without reloading: they refresh that part in the background and keep the page on screen meanwhile. A tab in the background catches up once you return to it. Only the same account's tabs listen.
 - **Stored Titles Stay Current** — Opening a movie or TV page updates the title, poster and score stored with your library rows for it when they're out of date (a title added before release gets its poster and score), without ever erasing a stored poster
 - **Watchlist & Watched Filters** — Watchlist filters by media type (Movie/TV) and watched status; Watched filters by media type. Both persist search/sort/filter state in `sessionStorage` across navigation and offer a one-click "Clear filters" reset once any filter is active
-- **Search, Sort & Export** — Both Watchlist and Watched pages support title search (accents and case ignored, as in every in-app filter: "amelie" finds "Amélie"), multiple sort options (newest, title, rating), and one-click CSV export (the Watched page's Export menu also writes a Letterboxd import file: watched and rated movies with their diary date, rating rounded to whole 1–10, and review). Every exported CSV is spreadsheet-safe: a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'` so Excel/Sheets show it as text, and the app's own importers remove it again, so backups round-trip exactly
+- **Search, Sort & Export** — Both Watchlist and Watched pages support title search (accents and case ignored, as in every in-app filter: "amelie" finds "Amélie"), multiple sort options (newest, title, rating), and one-click CSV export (the Watched page's Export menu also writes a Letterboxd import file: watched and rated movies with their diary date, rating rounded to whole 1–10, and review, written without the spreadsheet formula guard so Letterboxd stores each review exactly as written). Every exported CSV is spreadsheet-safe: a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'` so Excel/Sheets show it as text, and the app's own importers remove it again, so backups round-trip exactly
 - **Ratings & Reviews** — Rate anything 1–10 and write personal notes; remove a rating from the same dialog. A failed save keeps the dialog open with what you typed, and the dialog can't be closed while a save is in flight. Editing only the review doesn't re-send the score to TMDB. **Rate your watched titles** (`/watched/rate`, linked from Watched and Recommendations when titles are unrated) goes through every watched title without a rating, newest first, one tap (or key) per score; skip, undo, and a failed save puts the title back
 - **Home** — `/home`, where `/` and sign-in land: Continue watching (shows in progress with their episode), To rate, New from people you follow, From your watchlist (pins first), For You and On this day (titles watched on today's date in earlier years), each hidden when empty and retried on its own; a new account gets ways to start. The sidebar wordmark and the phone More drawer open it
 - **Ratings page** — `/watched/ratings` (linked from Watched as "Ratings (n)") lists every rating, watched or not: your score, TMDB's score when the library knows it, the date rated and the start of the review; search covers titles and review text, with type filter, sorts and pagination; each row edits through the rating dialog or deletes after a confirm
@@ -146,7 +146,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 
 ### UI & UX
 - **Skeleton Loaders** — Content placeholders while data loads
-- **Keyboard & Screen-Reader Friendly** — Every poster card that opens a page is a real link: Tab to it, Enter to open, Ctrl/middle-click for a new tab, with a visible focus outline in both themes; sidebar and bottom-nav entries are links too; icon-only buttons are labelled, and card buttons name their title ("Remove from watchlist: Dune"). Each page has its own tab title ("Watchlist · CINE DB", a movie page uses the movie's name), announced to screen readers after navigation. Password fields tell password managers which is current and which is new. Secondary and muted text meets WCAG AA (4.5:1) in both themes. In poster grids the arrow keys move card to card (Home/End to the first and last), `w` adds or removes a focused browse card from the watchlist and `m` marks it watched (never unmarks), through the card's own buttons; `?` lists the keys. An axe scan (WCAG 2.1 A/AA) checks every page in both themes and the main dialogs; known violations are listed in `e2e/axe-baseline.ts` and backlog item 76, and a new one fails CI
+- **Keyboard & Screen-Reader Friendly** — Every poster card that opens a page is a real link: Tab to it, Enter to open, Ctrl/middle-click for a new tab, with a visible focus outline in both themes; sidebar and bottom-nav entries are links too; icon-only buttons are labelled, and card buttons name their title ("Remove from watchlist: Dune"). Each page has its own tab title ("Watchlist · CINE DB", a movie page uses the movie's name), announced to screen readers after navigation. Password fields tell password managers which is current and which is new. Secondary and muted text meets WCAG AA (4.5:1) in both themes. In poster grids the arrow keys move card to card (Home/End to the first and last), `w` adds or removes a focused browse card from the watchlist and `m` marks it watched (never unmarks), through the card's own buttons; `?` lists the keys. An axe scan (WCAG 2.1 A/AA) checks every page in both themes and the main dialogs; its baseline (`e2e/axe-baseline.ts`) is empty since backlog item 76 was fixed, so any violation fails CI
 - **Reduced Motion** — With the OS "reduce motion" setting on, page transitions, card hover effects, the Stats count-up, the Stats charts and the title marquee don't animate, and page changes and the Calendar's Jump to Today scroll instantly
 - **Fast Pages** — Each movie/TV detail page loads in one TMDB request (`append_to_response`), identical requests in flight are shared, the Django proxy caches TMDB answers (10 min–24 h by kind), library lists load 500 rows per request, images are sized for display (`w342` grid posters, `w1280` backdrops), and trailers load the YouTube player only when you press play
 - **TMDB Outages** — When TMDB can't be reached, the server answers with the last copy it fetched (details and genres up to 7 days old, browse lists up to a day; searches only while fresh), and the app shows one notice above the page: "Showing saved data, which may be out of date", or, when nothing was saved, that some pages can't load until TMDB is back. After repeated failures across several requests the server stops asking TMDB for 30 seconds instead of making every request wait out a timeout. Movie and TV detail answers carry only the images and credits the page shows, so they're much smaller
@@ -364,7 +364,7 @@ src/
 │   ├── PasswordStrengthMeter.tsx # Live strength bar + label under New Password, used by ProfileModal
 │   ├── RegionSelect.tsx         # Region setting (Data & TMDB tab), options from TMDB's watch-provider regions
 │   ├── Movies.tsx / TVShows.tsx # Browse/Anime grids; both map a memoized per-item MediaCard
-│   ├── MediaCard.tsx            # Movie/TV poster card (browse grids + Search tabs), fed by utils/mediaSummary's toMediaSummary
+│   ├── MediaCard.tsx            # Movie/TV poster card (browse grids + Search tabs), fed by utils/mediaSummary's toMediaSummary; icon-only actions that wrap
 │   ├── DidNotFinishButton.tsx   # Detail-page "Didn't finish" action + dialog (optionally leaves the watchlist)
 │   ├── SelectionBar.tsx         # Select mode bar: count, select all on page, Done
 │   ├── LibrarySelectTools.tsx   # Select-mode actions: Add to list, Mark watched, Remove
@@ -485,7 +485,7 @@ src/
 │   ├── goBack.ts                # Detail/person Back: `from`, else history only if an in-app entry, else section
 │   ├── pacedLookup.ts           # Paced TMDB lookups (90/min, 4 in flight, waits out 429 Retry-After)
 │   ├── importPosters.ts         # Import poster/score lookups through pacedLookup: once per title, file values win, reports misses
-│   ├── importSummary.ts         # notAddedParts(): import result text for rows without an id or past a library limit
+│   ├── importSummary.ts         # notAddedParts(): import result text for rows without an id, past a library limit or failed
 │   ├── safeUrl.ts               # safeHttpUrl(): third-party URL → link target only if http(s)
 │   ├── ics.ts                   # Calendar .ics builder (DTSTAMP, text escaping, 75-octet folding)
 │   ├── tmdbPages.ts             # Caps TMDB total_pages at its 500-page limit
@@ -495,7 +495,7 @@ src/
 │   ├── guardedReload.ts         # Library reload rerun if a write settled while it was in flight;
 │   │                            #   only the newest of overlapping reloads applies, older ones settle with it
 │   ├── personLabel.ts           # Followed person's name, "Person <id>" when blank
-│   ├── mediaLabel.ts            # Stored library title, "Untitled (#<id>)" when blank
+│   ├── mediaLabel.ts            # Stored library title, "Untitled (#<id>)" when blank; the library hooks' single adds send it
 │   ├── queryParams.ts           # parseIntParam()/pickKey(): address values with safe fallbacks
 │   ├── foldText.ts              # foldText()/matchesQuery(): accent- and case-insensitive text filters
 │   ├── keyTargets.ts            # isForeignTarget()/hasCommandModifier(): page keys skip fields, dialogs, menus, drawers
@@ -970,7 +970,7 @@ src/utils/__tests__/
 ├── postLoginPath.test.ts         # Query/hash kept, missing state → /home, auth page as from → /home
 ├── foldText.test.ts              # Accents and unfoldable letters (ø, ß, ł) ignored; "amelia" doesn't match "Amélie"
 ├── csvProperties.test.ts         # fast-check (fixed seed): CSV round trip, cutChars, normalizeWatchedAt, parseId
-├── letterboxdExport.test.ts      # Letterboxd columns, watch day in its logged zone, rounded score, no BOM, series left out
+├── letterboxdExport.test.ts      # Letterboxd columns, watch day in its logged zone, rounded score, no BOM, no formula guard, series left out
 ├── watchDate.test.ts             # Today sends nothing, a picked day is noon local, future days refused
 ├── onThisDay.test.ts             # Earlier years only, by the watch's logged day; 29 February
 ├── detailLinks.test.ts           # Studios/keywords checked and capped; movie vs TV keyword shapes
@@ -1023,7 +1023,7 @@ src/components/__tests__/
 ├── MutedTitlesSection.test.tsx  # Lists hidden titles, unmute by name, failed unmute reported
 ├── NotificationBellMute.test.tsx # Not interested removes an item once the server answered; Undo
 ├── NotificationBellRole.test.tsx # Role next to the name; show-news items link to the season
-├── finishShowOffer.test.tsx     # Offer at the final episode of an ended show; Not now; opens Mark as Watched
+├── finishShowOffer.test.tsx     # Offer at the final episode of an ended show (after the watched history loads); Not now; opens Mark as Watched; TBA next episode; season stepper floor
 ├── followNudge.test.tsx         # 9+ rating offers follows with matching scopes; waits for follow state
 ├── listTools.test.tsx           # Duplicate, merge (source deleted only when all in), save as list
 ├── ErrorBoundary.test.tsx        # Go back (from or /home; hidden onto the same page), same-path navigation clears it, Copy details, refused clipboard shows text, root boundary, axe
@@ -1059,6 +1059,7 @@ src/constants/__tests__/
 src/theme/__tests__/
 └── themeContrast.test.ts         # Secondary/tertiary text and link tokens >= 4.5:1 on every background,
                                   #   primary-button text >= 4.5:1 on gold at rest/hover/active, both themes
+                                  #   (contrast math shared through src/testUtils/contrast.ts)
 
 src/components/layout/__tests__/
 └── FilterPanel.test.tsx          # Genres of the current type only; adult switch is a draft; labelled fields
@@ -1120,7 +1121,7 @@ backend/userdata/tests/
 │                                   #   rotate_tmdb_sessions, migration 0031 forward/rerun/reverse
 ├── test_list_indexes.py            # Each library list's order_by has a matching (user, -date, -id) index in Meta
 ├── test_prune_media_cache.py       # Stale unwatched cache rows deleted, watched/fresh kept
-├── test_seed_demo.py               # seed_demo: every collection over two years, no TMDB call, existing username
+├── test_seed_demo.py               # seed_demo: every collection over two years, no TMDB call, nothing queued on commit, existing username
 │                                   #   and weak password refused, failed write rolls back, backfill copies from cache
 ├── test_doctor.py                  # doctor: all ok → 0; refused key, unreachable TMDB, refused SMTP login,
 │                                   #   unreadable sessions, missing cache table, unapplied migration → 1;
@@ -1263,7 +1264,8 @@ e2e/
 ├── cross-tab-sync.spec.ts # Two tabs: marked watched in one, the other's Watchlist follows with no reload
 ├── detail-and-nav.spec.ts # No stray 0, Where to Watch, grid posters as links, Back targets, crew tab,
 │                           #   Mark as Watched runtime, Add to List states, region change in Edit Profile
-├── stats.spec.ts          # Genre tooltip label, keyboard heatmap, empty genres, gap months plotted, hot takes
+├── stats.spec.ts          # Genre tooltip label, keyboard heatmap, empty genres, gap months plotted, hot takes, donut shares in the legend
+├── statsFixtures.ts       # Stats data and page opener shared by the two specs that use it
 ├── recommendations-dismiss.spec.ts # For You: Don't recommend hides a card, Undo brings it back
 ├── recommendations-rotate.spec.ts  # For You: Show others rotates a 20-title section and wraps
 ├── notifications.spec.ts  # Both bells share one poll; unread shown until close marks seen
@@ -1272,7 +1274,7 @@ e2e/
 │                           #   from Following
 ├── accessibility.spec.ts  # Ctrl/Cmd-click opens a new tab; light-theme focus outline
 ├── system-theme.spec.ts   # Light device: light first paint, follows the device live; saved Dark kept; sidebar/drawer choice
-├── forced-colors.spec.ts  # Contrast theme: stars, selected menu, tab ink bar, switch, segmented, radio, pressed category, card/dialog edges
+├── forced-colors.spec.ts  # Contrast theme: stars, selected menu, tab ink bar, switch, segmented, radio, pressed category, card/dialog edges, Stats charts and heatmap
 ├── app-updates.spec.ts    # Missing page chunk → one reload, then the error state; newer index.html → notice, Reload
 ├── load-failures.spec.ts  # Following/Calendar/profile TMDB-status failures shown, not empty states
 ├── a11y-titles.spec.ts    # Page titles + announcer, nav entries as links, card buttons named by title,
@@ -1439,7 +1441,7 @@ Every job has a `timeout-minutes` cap (e2e 15, the others 20), and `e2e/python/p
 
 [![Contributors](https://contrib.rocks/image?repo=SanjayJoshi116/movie-app-v2)](https://github.com/SanjayJoshi116/movie-app-v2/graphs/contributors)
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for dev setup and PR guidelines.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for dev setup and PR guidelines. [`CLAUDE.md`](CLAUDE.md) holds the project's conventions as short rules, and [`CLAUDE_HISTORY.md`](CLAUDE_HISTORY.md) the detail behind each.
 
 ---
 

@@ -77,6 +77,14 @@ describe("useLists", () => {
     expect(result.current.isInList(5, 1, "movie")).toBe(true);
   });
 
+  it("addToList sends and keeps a placeholder title when TMDB gives none (the server refuses blank)", async () => {
+    const { result } = renderHook(() => useLists(), { wrapper });
+    await waitFor(() => expect(result.current.lists).toHaveLength(1));
+    await act(async () => { await result.current.addToList(5, { ...entry, title: "" }); });
+    expect(mockPost).toHaveBeenCalledWith("/lists/5/items/", expect.objectContaining({ title: "Untitled (#1)" }));
+    expect(result.current.lists[0]!.items[0]!.title).toBe("Untitled (#1)");
+  });
+
   it("double delete of a list sends one DELETE", async () => {
     const { result } = renderHook(() => useLists(), { wrapper });
     await waitFor(() => expect(result.current.lists).toHaveLength(1));

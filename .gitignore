@@ -68,11 +68,15 @@ start.ps1
 /verify_*.zip
 # temporary Playwright specs for screenshots/measurements (deleted after use)
 /e2e/verify_*.ts
+# temporary Jest probes (CRA only finds tests under src/)
+/src/verify_*
 /typo_*.png
 /*.png
 # visual-regression baselines are made only on CI's Linux runner
 /e2e/visual.spec.ts-snapshots/*-win32.png
 /e2e/visual.spec.ts-snapshots/*-darwin.png
+# the update-visual-baselines artifact as downloaded, before its PNGs are copied in
+/visual-baselines/
 
 npm-debug.log*
 yarn-debug.log*

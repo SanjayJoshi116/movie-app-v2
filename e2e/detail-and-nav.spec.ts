@@ -412,7 +412,7 @@ test.describe("Browse grids hide watched titles", () => {
     await page.goto("/search?q=Movie");
     await expect(page.getByRole("button", { name: "Add to watchlist: Movie 1" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Mark as watched: Movie 1" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Know more about Movie 1" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Details for Movie 1" })).toBeVisible();
   });
 });
 

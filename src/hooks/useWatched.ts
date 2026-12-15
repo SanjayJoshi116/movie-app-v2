@@ -3,6 +3,7 @@ import userApi, { currentSessionGeneration, isCurrentSession } from "../api/user
 import { useLibraryCollection, type CollectionLoad } from "./useLibraryCollection";
 import type { WatchedEntry, WatchedEntryDTO, WatchedInput } from "../types";
 import { titleKey } from "../utils/titleKey";
+import { mediaLabel } from "../utils/mediaLabel";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
 import { removeManyAction, removeManyTitles } from "../utils/removeMany";
 
@@ -56,11 +57,13 @@ export function useWatched() {
   const addRaw = useCallback(async (entry: WatchedInput) => {
     if (!isAuthenticated) return;
     if (watchedRef.current.some((i) => i.id === entry.id && i.type === entry.type)) return;
+    // The server refuses a blank title on a single add, and TMDB can give one.
+    const title = mediaLabel(entry.title, entry.id);
     const gen = currentSessionGeneration();
     const { data } = await userApi.post<WatchedEntryDTO>("/watched/", {
       mediaId: entry.id,
       mediaType: entry.type,
-      title: entry.title,
+      title,
       posterPath: entry.posterPath,
       voteAverage: entry.voteAverage,
       runtimeMinutes: entry.runtimeMinutes,
@@ -76,7 +79,7 @@ export function useWatched() {
       // Placed where the API order (-watched_at, -id) puts it: at the front
       // for a watch logged now (Home's Recently Watched strip takes the first
       // 8), among earlier watches for a past day (watch-date-picker).
-      return insertByWatchedAt(prev, { ...entry, watchedAt: data.watchedAt, watchedTz: data.watchedTz ?? "" });
+      return insertByWatchedAt(prev, { ...entry, title, watchedAt: data.watchedAt, watchedTz: data.watchedTz ?? "" });
     });
   }, [isAuthenticated, setWatchedList, dbIdMap, watchedRef]);
 

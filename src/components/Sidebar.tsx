@@ -223,7 +223,9 @@ const Sidebar = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props) 
               <button
                 type="button"
                 className="sidebar-avatar-btn"
-                aria-label="Edit profile"
+                // The initials, when shown, are the button's visible text, so
+                // its name carries them too (label in name, backlog 76).
+                aria-label={user.avatar_url ? "Edit profile" : `Edit profile ${getInitials(user)}`}
                 onClick={() => setProfileOpen(true)}
               >
                 <Avatar

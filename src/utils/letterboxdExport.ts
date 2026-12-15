@@ -6,9 +6,10 @@ import { titleKey } from "./titleKey";
 /**
  * A CSV in Letterboxd's import format (letterboxd-export): watched movies
  * joined with their rating and review, then movies rated but not watched (no
- * diary date). Series are left out: Letterboxd takes films only. Letterboxd
- * matches on `tmdbID`, so the formula escape `buildCSVString` puts on a title
- * or review can't mismatch a film.
+ * diary date). Series are left out: Letterboxd takes films only. Written
+ * without the formula guard: Letterboxd keeps a leading `'` as text, so a
+ * review starting with "-" or "@" would arrive changed. The file is for its
+ * importer, not a spreadsheet.
  */
 export type LetterboxdRow = {
   tmdbID: number;
@@ -62,7 +63,10 @@ export function letterboxdRows(watched: WatchedEntry[], ratings: RatingsMap): Le
   return rows;
 }
 
+/** How the Letterboxd file is written: no BOM, no formula guard. */
+export const LETTERBOXD_CSV = { bom: false, formulaGuard: false } as const;
+
 export function downloadLetterboxd(watched: WatchedEntry[], ratings: RatingsMap): void {
   // No byte order mark: a web importer may read it as part of `tmdbID`.
-  downloadCSV(letterboxdRows(watched, ratings), "letterboxd.csv", { bom: false });
+  downloadCSV(letterboxdRows(watched, ratings), "letterboxd.csv", LETTERBOXD_CSV);
 }

@@ -1,4 +1,4 @@
-import { letterboxdRows, toRating10 } from "../letterboxdExport";
+import { LETTERBOXD_CSV, letterboxdRows, toRating10 } from "../letterboxdExport";
 import { buildCSVString } from "../export";
 import { parseCSV } from "../csvParse";
 import type { RatingsMap, WatchedEntry } from "../../types";
@@ -64,8 +64,10 @@ describe("letterboxdRows", () => {
     const ratings: RatingsMap = {
       "movie-1": { id: 1, type: "movie", title: "-Dash title", userRating: 8, review, ratedAt: "2026-01-01T00:00:00Z" },
     };
-    const csv = buildCSVString(letterboxdRows([watched({ id: 1, title: "-Dash title" })], ratings) as unknown as Record<string, unknown>[], { bom: false });
+    const csv = buildCSVString(letterboxdRows([watched({ id: 1, title: "-Dash title" })], ratings) as unknown as Record<string, unknown>[], LETTERBOXD_CSV);
     expect(csv.startsWith("tmdbID,Title,Year,WatchedDate,Rating10,Review")).toBe(true);
+    // No formula guard: Letterboxd would keep a leading ' as part of the text.
+    expect(csv).not.toContain("'-");
     const [, row] = parseCSV(csv);
     expect(row).toEqual(["1", "-Dash title", "", "2026-03-14", "8", review]);
   });

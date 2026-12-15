@@ -25,10 +25,12 @@ export const PIN_LIMIT = 50;
  * Result-message parts for entries an import sent but the server neither added
  * nor found already present: rows without a TMDB id, and rows past
  * `collection`'s library limit. Also watchlist titles added without their pin
- * because the pin limit was reached. Empty when there are none.
+ * because the pin limit was reached, and entries whose request failed
+ * (`bulkImport` counts those instead of throwing). Empty when there are none.
  */
 export function notAddedParts(
-  { ignored, overLimit, pinsDropped = 0 }: Pick<BulkImportResult, "ignored" | "overLimit" | "pinsDropped">,
+  { ignored, overLimit, pinsDropped = 0, failed = 0 }:
+    Pick<BulkImportResult, "ignored" | "overLimit" | "pinsDropped"> & { failed?: number },
   collection?: LimitedCollection,
 ): string[] {
   const parts: string[] = [];
@@ -37,6 +39,7 @@ export function notAddedParts(
   if (pinsDropped > 0) {
     parts.push(`${pinsDropped} ${pinsDropped === 1 ? "pin" : "pins"} not restored: at most ${PIN_LIMIT} titles can be pinned`);
   }
+  if (failed > 0) parts.push(`${failed} failed`);
   return parts;
 }
 
@@ -52,7 +55,6 @@ export function importResultToast(
 ): { kind: "error" | "info" | "success"; text: string } {
   const summary = [`${result.added} added`, `${result.skipped} ${already}`, ...notAddedParts(result, collection)].join(", ");
   const kind = result.failed > 0 || result.overLimit > 0 ? "error" : missing > 0 ? "info" : "success";
-  const failed = result.failed > 0 ? `, ${result.failed} failed` : "";
   const lead = kind === "error" ? "Import finished" : "Import complete";
-  return { kind, text: `${lead}: ${summary}${failed}.${missingPostersNote(missing)}` };
+  return { kind, text: `${lead}: ${summary}.${missingPostersNote(missing)}` };
 }

@@ -55,6 +55,14 @@ it("loads the shelf, leaving out titles the watched history holds", async () => 
   expect(result.current.abandoned.map((a) => a.id)).toEqual([10]);
 });
 
+it("sends and keeps a placeholder title when TMDB gives none (the server refuses blank)", async () => {
+  const { result } = renderHook(() => useAbandoned(), { wrapper: wrapperWith([]) });
+  await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+  await act(async () => { await result.current.add({ id: 550, type: "movie", title: "", posterPath: null, voteAverage: 7 }); });
+  expect(mockPost).toHaveBeenCalledWith("/abandoned/", expect.objectContaining({ title: "Untitled (#550)" }));
+  expect(result.current.abandoned.find((a) => a.id === 550)?.title).toBe("Untitled (#550)");
+});
+
 it("adds and removes through explicit writes", async () => {
   const { result } = renderHook(() => useAbandoned(), { wrapper: wrapperWith([]) });
   await waitFor(() => expect(result.current.hasLoaded).toBe(true));

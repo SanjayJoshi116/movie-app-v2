@@ -93,7 +93,7 @@ it("m does nothing on a watched title: unmarking stays a click", () => {
 
 it("works from the card's own buttons too", async () => {
   renderGrid();
-  const details = screen.getByRole("button", { name: "Know more about Fight Club" });
+  const details = screen.getByRole("button", { name: "Details for Fight Club" });
   details.focus();
   fireEvent.keyDown(details, { key: "w" });
   await waitFor(() => expect(mockWatchlist.add).toHaveBeenCalledTimes(1));

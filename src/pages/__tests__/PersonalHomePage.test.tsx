@@ -200,3 +200,23 @@ it("waits for the library before showing anything", () => {
   expect(screen.queryByRole("region")).not.toBeInTheDocument();
   expect(mockForYou).not.toHaveBeenCalled();
 });
+
+it("a failed library load shows the error with Retry, never empty strips", async () => {
+  (useAuth as jest.Mock).mockReturnValue({ user: { id: 1, username: "sam", first_name: "" } });
+  (useAppContext as jest.Mock).mockReturnValue({ watchedList: [], watchlist: [], isWatched: () => false });
+  const reloadWatched = jest.fn().mockResolvedValue(undefined);
+  const reloadOther = jest.fn().mockResolvedValue(undefined);
+  (useWatchedContext as jest.Mock).mockReturnValue({ hasLoaded: false, isLoading: false, reload: reloadWatched });
+  (useWatchlistContext as jest.Mock).mockReturnValue({ hasLoaded: true, isLoading: false, reload: reloadOther });
+  (useRatingsContext as jest.Mock).mockReturnValue({ hasLoaded: true, isLoading: false, reload: reloadOther, ratings: {} });
+  (useNotifications as jest.Mock).mockReturnValue({ items: [] });
+  render(<MemoryRouter initialEntries={["/home"]}><PersonalHomePage /></MemoryRouter>);
+
+  expect(screen.getByText("Couldn't load your library")).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "For you" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+  expect(reloadWatched).toHaveBeenCalledTimes(1);
+  expect(reloadOther).not.toHaveBeenCalled();
+  // No strip request for a library that never loaded.
+  await waitFor(() => expect(mockForYou).not.toHaveBeenCalled());
+});

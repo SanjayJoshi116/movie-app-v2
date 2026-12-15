@@ -68,8 +68,7 @@ test.describe("Movies page", () => {
 
     await page.goto("/movies");
     await expect(page.getByRole("article").first()).toBeVisible({ timeout: 10_000 });
-    // Button text is "Details" but aria-label is "Know more about..." — filter by text content
-    await page.locator("button").filter({ hasText: "Details" }).first().click();
+    await page.getByRole("button", { name: /^Details for / }).first().click();
 
     await expect(page).toHaveURL(/\/movie\/100/);
   });

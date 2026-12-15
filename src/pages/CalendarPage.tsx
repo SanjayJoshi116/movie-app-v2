@@ -406,9 +406,9 @@ function CalendarPage() {
                     whileHover={{ scale: 1.04, y: -4 }}
                     transition={{ type: "spring", stiffness: 300, damping: 20 }}
                   >
+                    {/* Named by its text (title, type, score, followed by), like MediaCardGrid. */}
                     <CardLink
                       to={`/${item.type}/${item.id}`}
-                      label={item.title}
                       onNavigate={() => navigate(`/${item.type}/${item.id}`, { state: { from: "/calendar", scrollY: window.scrollY, mediaFilter, isReturn: false } })}
                     >
                     <Card
@@ -418,12 +418,12 @@ function CalendarPage() {
                         item.posterPath ? (
                           <img
                             src={`${POSTER_URL}${item.posterPath}`}
-                            alt={item.title}
+                            alt=""
                             loading="lazy"
                             className="movie-poster-img"
                           />
                         ) : (
-                          <PosterPlaceholder className="movie-poster-img" />
+                          <PosterPlaceholder className="movie-poster-img" aria-hidden />
                         )
                       }
                       styles={{ body: { padding: "8px 10px" } }}

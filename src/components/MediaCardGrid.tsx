@@ -32,7 +32,11 @@ export function MediaCardGrid({ title, items, mediaType, limit = 20 }: MediaCard
       <Row gutter={[12, 16]} onKeyDown={onGridKeyDown}>
         {items.slice(0, limit).map((item) => (
           <Col key={`${item.mediaType ?? mediaType}-${item.id}`} xs={8} sm={6} md={4} lg={3}>
-            <CardLink to={`/${item.mediaType ?? mediaType}/${item.id}`} label={item.name}>
+            {/* Named by its visible text (title, then subtitle), not an
+                aria-label: a label of the title alone left out the year or
+                role the card shows (label in name, backlog 76). So the
+                poster's alt is empty and the placeholder is hidden. */}
+            <CardLink to={`/${item.mediaType ?? mediaType}/${item.id}`}>
             <Card
               hoverable
               size="small"
@@ -40,12 +44,12 @@ export function MediaCardGrid({ title, items, mediaType, limit = 20 }: MediaCard
                 item.posterPath ? (
                   <img
                     src={`${POSTER_URL}${item.posterPath}`}
-                    alt={item.name}
+                    alt=""
                     className="rec-card-img"
                     loading="lazy"
                   />
                 ) : (
-                  <PosterPlaceholder className="rec-card-img" />
+                  <PosterPlaceholder className="rec-card-img" aria-hidden />
                 )
               }
               styles={{ body: { padding: "6px 8px" } }}

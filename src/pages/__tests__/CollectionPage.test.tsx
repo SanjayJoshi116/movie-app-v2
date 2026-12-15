@@ -90,6 +90,17 @@ it("adds the unseen released parts to the watchlist in one write, and reports it
   expect(reloadWatchlist).toHaveBeenCalled();
 });
 
+it("reports a failed request as an error, never as added", async () => {
+  // bulkImport counts a failed chunk instead of throwing.
+  mockBulk.mockResolvedValue({ added: 0, skipped: 0, ignored: 0, overLimit: 0, failed: 1 });
+  setup({ watched: [1], listed: [2] });
+  fireEvent.click(await screen.findByRole("button", { name: /Add unseen to watchlist \(1\)/ }));
+  await waitFor(() => expect(useToast().showError).toHaveBeenCalledWith(
+    "Added 0 to your watchlist, 1 failed",
+  ));
+  expect(useToast().showSuccess).not.toHaveBeenCalled();
+});
+
 it("disables the action when every released part is watched or listed", async () => {
   setup({ watched: [1, 2], listed: [3] });
   expect(await screen.findByRole("button", { name: /Add unseen to watchlist$/ })).toBeDisabled();

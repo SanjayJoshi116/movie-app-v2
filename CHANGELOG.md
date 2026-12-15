@@ -5,6 +5,83 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.50.6] - 2026-12-15
+
+Fixes from `/simplify` and `/code-review` over the 0.50.3 to 0.50.5 work (backlog 85-88, moved to Done).
+
+### Fixed
+- **The Details button fits its card at every width**: on the Movies, TV, Anime, Search, company and keyword grids the label was cut to "De" at 1280px, and on For You the button was pushed off the card. It is now an info icon with a "Details" tooltip, and the buttons move to their own line on a card too narrow for one row. Its name is "Details for <title>" on every card.
+- **A title TMDB gives without a name can be added everywhere** (backlog 85): Didn't finish, Add to List and the For You cards still sent the blank title, which the server refuses. The watched, watchlist, shelf and list hooks now send `mediaLabel`'s "Untitled (#id)" themselves, instead of two of their callers.
+- **Cast and Calendar cards are read with all they show** (backlog 86): their links were named by the name or title alone, leaving out the role, type, score and "followed by". "No Image" is now drawn by CSS, so a link named by its title no longer shows text its name lacks.
+- **The heatmap's current day stays visible in a contrast theme**: its outline kept the app theme's text color, which could match the page. It uses the system highlight now.
+
+### Changed
+- `notAddedParts()` reports failed entries too, so a `bulkImport` caller can't forget them (backlog 87). The collection page's message now ends in "1 failed".
+
+### Tests
+- Blank-title adds are tested on the four hooks. The Stats forced-colors check moved to `e2e/forced-colors.spec.ts` with one for the heatmap's current day, sharing `e2e/statsFixtures.ts` (backlog 88). The axe scan's movie and TV pages have a cast card.
+- The `visual` baselines still need their refresh (see 0.50.3), now for the card rows on Movies and For You at every width too.
+
+### Docs
+- `CLAUDE.md` trimmed to its rules; the full text moved to `CLAUDE_HISTORY.md`.
+- `docs/BUG_BACKLOG.md`: 85-88 logged and moved to Done. New, both older than this work: 89, white text on the amber and green score tags is under AA; 90, the filter bars' selects have no label. Open items are 81, 89 and 90.
+- A `/security-review` of the 0.50.3 to 0.50.6 changes found nothing to fix.
+
+## [0.50.5] - 2026-12-14
+
+Fixes from the `/code-review` passes over backlog item 75 (the eleven F2 and F3 changes, reviewed in three passes; moved to Done).
+
+### Fixed
+- **A write after an in-tab account switch is really sent** (`library-collection-core`): the per-item inflight outlives a sign-out, so the next account's click on the same title and action joined the previous account's pending request, whose result the session check then dropped, and reported success for a write never sent. `createInflight` now joins a pending run only within the session that started it; across sessions it queues behind the old run and sends its own. Covers every library hook and provider built on it (watched, watchlist, ratings, shelf, lists, follows, studios, mutes, hidden recommendations).
+- **A title just put on the Didn't finish shelf no longer vanishes** (`library-collection-core`): the shelf's trim of watched titles replaced the state with an array built at render time, overwriting a shelf add that landed in between. It now drops only the watched titles from the latest state.
+- **Letterboxd export keeps reviews exactly as written** (`letterboxd-export`): the spreadsheet formula guard put a `'` before a review or title starting with `=` `+` `-` `@`, and Letterboxd stored it as text. The file is written without the guard (`buildCSVString`'s new `formulaGuard` option); every other export keeps it.
+- **Home shows an error and Retry when the library fails to load** (`personal-home`): a failed watched, watchlist or ratings load fell through to a mostly blank Home with no message. Retry reloads only the parts that failed.
+- **Collection page's "Add unseen to watchlist" reports a failed request as an error** (`collection-pages`): `bulkImport` counts a failed chunk instead of throwing, and the page ignored that count, so a dropped connection showed a green "Added 0 to your watchlist".
+
+### Tests
+- `inflight.test.ts`: a repeat run and a repeat clear after an account switch send their own request (both fail on the old code). `letterboxdExport.test.ts`: no `'` prefix. `PersonalHomePage.test.tsx`: failed library load with Retry. `CollectionPage.test.tsx`: a failed request reported as an error. The shelf race has no test of its own (the window between a commit and its effect can't be held open in Jest); the shelf and core suites pass.
+
+### Docs
+- `docs/BUG_BACKLOG.md`: 75 moved to Done; the only open item is 81. README, CLAUDE.md and `features.txt` describe the Letterboxd export without the formula guard, the session-scoped inflight and Home's load error.
+
+## [0.50.4] - 2026-12-14
+
+Fixes from the `/code-review` passes over backlog items 73, 74 and 77 (all moved to Done).
+
+### Fixed
+- **An import or bulk remove ends quietly when another tab changes the session** (backlog 74, `/code-review`): `postBulkChunks` and `bulkRemove` counted the `SessionChangedError` the request interceptor throws as a failed chunk and kept sending, so a restore could finish with a failure toast after a sign-out in another tab. Both now rethrow any `SessionEndedError`.
+- **`manage.py doctor` exits as soon as it has reported** (backlog 73): its TMDB check ran on the shared deadline pool, whose workers Python joins at exit, so a call abandoned at `TMDB_CALL_DEADLINE` could hold the process open for minutes. The check now runs on its own daemon thread.
+- **`manage.py seed_demo` makes no TMDB call after it commits** (backlog 73): the bulk views queued a recommendations refresh on commit, which ran discover calls in the command's process and could hold its exit open. The seed drops the callbacks its transaction queued; the server's first For You visit or the startup warm-up computes the first result.
+- **TV page no longer crashes on a TBA next episode** (backlog 77): TMDB lists an upcoming episode with a null `air_date`, which `formatDateDMY` split. The Next Episode row now shows only with a date.
+- **"Mark as watched?" waits for the watched history** (backlog 77): the finish-show offer read "not watched" while the history was still loading or had failed to load, so it could offer a second watch of a watched show.
+- **Episode editor's season stepper can't reach season 0** (backlog 77): with TMDB's `number_of_seasons` at 0 (an announced show), "Next season" capped at 0 and the save failed. An unknown count no longer caps it, and the count shows as "?".
+- **Watchlist and watched adds work for a title TMDB gives without a name** (backlog 77): the detail page and poster cards sent the blank title, which the single-item endpoints refuse, while rating already sent `mediaLabel`'s "Untitled (#id)". Both now send that label.
+
+### Tests
+- `bulkImport.test.ts` covers a `SessionChangedError` mid-import and mid-remove; `test_doctor` checks the TMDB call runs on a daemon thread; `test_seed_demo` checks the seed queues nothing on commit. `finishShowOffer.test.tsx` covers the offer before the watched history loads, a TBA next episode and the season stepper with no listed seasons; `useTitleActions.test.tsx` the blank-title adds.
+
+### Docs
+- `docs/BUG_BACKLOG.md`: 73, 74 and 77 moved to Done with their findings; open items are 75 and 81. README, CLAUDE.md, `features.txt` and `docs/ARCHITECTURE.md` describe the doctor's daemon-thread TMDB check, the seed's dropped refresh, the finish offer waiting for the watched history and the blank-title label on detail-page and card adds.
+
+## [0.50.3] - 2026-12-13
+
+### Fixed
+- **Accessibility scan baseline emptied** (backlog 76): fallback avatar colors darkened to at least 4.5:1 under the white initials; the sidebar profile button's name includes the initials it shows; the selected sidebar entry reads 6.4:1 (dark, `#ffd84d`) and 5.9:1 (light, brass) on its fill; danger buttons and danger text reach 4.5:1 in both themes (dark: a lighter red with dark text on the button, like the gold one; light: `#b3261e` under white), while the bell's count keeps its red; poster cards on detail, person and collection pages are named by the title and subtitle they show. `e2e/axe-baseline.ts` is empty, and `themeContrast.test.ts` pins the new colors.
+- **Stats donut no longer cuts off its labels** (backlog 82): the Movies vs TV shares moved from labels outside the ring into the legend ("Movies 75%").
+- **Stats charts show under forced colors** (backlog 83): bars, the donut and the heatmap keep their colors in a Windows contrast theme, each with a system-color edge.
+- **Poster cards' Details button fits on phones** (backlog 84): below 768px it shows only an info icon (same accessible name) instead of a label cut to "Det".
+
+### Changed
+- **Two CI changes archived** (`vulnerability-scans`, `visual-regression`): 0.50.2's CI run (48974130196) was green with the gate in `enforce` and the 42 visual comparisons passing; their `ci-pipeline` requirements are synced into the main spec.
+
+### Tests
+- New e2e checks in `e2e/stats.spec.ts` for the donut legend and the charts under forced colors. The `visual` baselines need a refresh: the avatar color, the selected menu entry, the Stats donut and the phone card row all change the screenshots.
+
+### Docs
+- `ideas.md` opens with an "Open ideas" section, its four tiers moved under it, headed by a table: every idea not yet built (43), with effort, section and dependencies. Every tier idea was checked against the code (2026-12-12): none is built yet; notes name what already exists around each (collection progress for 8, Home's Continue watching for 13, the undo toast for 17, `seed_demo` for 29, the `?` key list for 36, `doctor` for 39), and the "Current limits" facts drop ideas built since (49, 76, 136).
+- `docs/BUG_BACKLOG.md` opens with an "Open items" table (73–77, 79–83), each checked against the code on 2026-12-12, and the two open owner decisions (README handle, registration's email-exists answer) moved under it. 78 is closed (CI ran its e2e specs green). New: 82, the Stats donut clips its labels at tablet width (seen in the first visual baselines); 83, Stats charts vanish under forced colors (78's follow-up). Re-checked 2026-12-13: 79 and 80 closed (0.50.2's CI run green with the gate enforced and 42 visual comparisons passing); the review items 73–75 and 77 kept, trimmed to what's left; new: 84, poster cards clip their Details button at phone width. The Deferred entry (each watched title fetched twice per recommendation refresh) is dropped: `shared-title-metadata` already fixed it.
+- README, CLAUDE.md and `features.txt` describe the empty axe baseline, the phone Details icon, the donut legend and the Stats charts under forced colors; `.gitignore` covers temporary Jest probes (`src/verify_*`) and the downloaded `visual-baselines/` artifact.
+
 ## [0.50.2] - 2026-12-12
 
 ### Security

@@ -73,6 +73,13 @@ class SeedDemoTests(APITestCase):
         self.assertEqual(EpisodeProgress.objects.filter(user=user).count(), len(load_data()["shows"]))
         self.tmdb.assert_not_called()
 
+    def test_queues_nothing_on_commit(self):
+        """The bulk views' refresh would call TMDB from the command's process
+        and hold its exit open; the server starts the first refresh instead."""
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            seed("demo")
+        self.assertEqual(callbacks, [])
+
     def test_existing_username_is_refused_and_unchanged(self):
         alice = User.objects.create_user(username="alice", password="Other#pass77")
         with self.assertRaises(CommandError):

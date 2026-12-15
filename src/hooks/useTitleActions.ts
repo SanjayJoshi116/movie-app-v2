@@ -30,7 +30,7 @@ export function useTitleActions(summary: TitleSummary) {
   const { id, type, title, posterPath, voteAverage } = summary;
   const { isIn: isInWatchlist, add: addToWatchlist, remove: removeFromWatchlist } = useWatchlistContext();
   const { get: getRating } = useRatingsContext();
-  const { isWatched, add: addWatched, remove: removeWatched } = useWatchedContext();
+  const { isWatched, hasLoaded: watchedLoaded, add: addWatched, remove: removeWatched } = useWatchedContext();
   const { showSuccess, showError } = useToast();
   const [ratingOpen, setRatingOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -88,6 +88,7 @@ export function useTitleActions(summary: TitleSummary) {
   return {
     summary,
     inWatchlist,
+    watchedLoaded,
     watched,
     myRating,
     onWatchlistClick,

@@ -3,6 +3,7 @@ import userApi, { currentSessionGeneration, isCurrentSession } from "../api/user
 import { useLibraryCollection, type CollectionLoad } from "./useLibraryCollection";
 import type { WatchlistEntry, WatchlistEntryDTO, WatchlistInput } from "../types";
 import { titleKey } from "../utils/titleKey";
+import { mediaLabel } from "../utils/mediaLabel";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
 import { removeManyAction, removeManyTitles } from "../utils/removeMany";
 
@@ -36,11 +37,13 @@ export function useWatchlist() {
   const addRaw = useCallback(async (entry: WatchlistInput) => {
     if (!isAuthenticated) return;
     if (watchlistRef.current.some((i) => i.id === entry.id && i.type === entry.type)) return;
+    // The server refuses a blank title on a single add, and TMDB can give one.
+    const title = mediaLabel(entry.title, entry.id);
     const gen = currentSessionGeneration();
     const { data } = await userApi.post<WatchlistEntryDTO>("/watchlist/", {
       mediaId: entry.id,
       mediaType: entry.type,
-      title: entry.title,
+      title,
       posterPath: entry.posterPath,
       voteAverage: entry.voteAverage,
     });
@@ -48,7 +51,7 @@ export function useWatchlist() {
     dbIdMap.current[titleKey(entry.id, entry.type)] = data.id;
     setWatchlist((prev) => {
       if (prev.some((i) => i.id === entry.id && i.type === entry.type)) return prev;
-      return [...prev, { ...entry, addedAt: data.addedAt, pinnedAt: data.pinnedAt ?? null }];
+      return [...prev, { ...entry, title, addedAt: data.addedAt, pinnedAt: data.pinnedAt ?? null }];
     });
   }, [isAuthenticated, setWatchlist, dbIdMap, watchlistRef]);
 

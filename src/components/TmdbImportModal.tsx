@@ -48,7 +48,6 @@ function resultLine(
   collection: "ratings" | "watchlist",
 ): string {
   const parts = [`${result.added} added`, `${result.skipped} ${already}`, ...notAddedParts(result, collection)];
-  if (result.failed > 0) parts.push(`${result.failed} failed`);
   return `${label}: ${parts.join(", ")}`;
 }
 

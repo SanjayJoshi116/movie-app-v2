@@ -1,31 +1,10 @@
 import { theme } from "antd";
 import { darkThemeConfig, lightThemeConfig } from "../antdTheme";
 import { ON_GOLD_TEXT } from "../../constants/ui";
+import { contrast, TEXT_AA } from "../../testUtils/contrast";
 
 // theme-readability spec: secondary and tertiary text reach WCAG AA (4.5:1)
 // on every page, card and popup background of both themes.
-const TEXT_AA = 4.5;
-
-function rgb(hex: string): [number, number, number] {
-  let h = hex.replace("#", "");
-  if (h.length === 3) h = h.replace(/./g, "$&$&");
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
-}
-
-function luminance([r, g, b]: [number, number, number]): number {
-  const ch = (v: number) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
-}
-
-function contrast(a: string, b: string): number {
-  const la = luminance(rgb(a));
-  const lb = luminance(rgb(b));
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
 describe.each([
   ["light", lightThemeConfig],
   ["dark", darkThemeConfig],
@@ -56,6 +35,28 @@ describe.each([
     expect(config.components?.Button?.primaryColor).toBe(ON_GOLD_TEXT);
     for (const fill of [derived.colorPrimary, derived.colorPrimaryHover, derived.colorPrimaryActive]) {
       expect(contrast(ON_GOLD_TEXT, fill)).toBeGreaterThanOrEqual(TEXT_AA);
+    }
+  });
+
+  // Backlog 76: the selected sidebar entry and danger buttons, as rendered.
+  it("the selected menu entry's text is at least 4.5:1 on its fill", () => {
+    const color = config.components?.Menu?.itemSelectedColor ?? "";
+    expect(color).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(contrast(color, theme.getDesignToken(config).controlItemBgActive)).toBeGreaterThanOrEqual(TEXT_AA);
+  });
+
+  it("danger text is at least 4.5:1 on every background", () => {
+    const { colorError } = theme.getDesignToken(config);
+    for (const bg of backgrounds) {
+      expect(contrast(colorError, bg ?? "")).toBeGreaterThanOrEqual(TEXT_AA);
+    }
+  });
+
+  it("danger button text is at least 4.5:1 on the button at rest, hover and active", () => {
+    const derived = theme.getDesignToken(config);
+    const text = config.components?.Button?.dangerColor ?? derived.colorTextLightSolid;
+    for (const fill of [derived.colorError, derived.colorErrorHover, derived.colorErrorActive]) {
+      expect(contrast(text, fill)).toBeGreaterThanOrEqual(TEXT_AA);
     }
   });
 });

@@ -36,7 +36,7 @@ class TestMoviesPage:
 
         authed_page.goto("/movies")
         expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
-        authed_page.locator("button").filter(has_text="Details").first.click()
+        authed_page.get_by_role("button", name="Details for").first.click()
         expect(authed_page).to_have_url("/movie/100", timeout=8_000)
 
     def test_movies_page_empty_tmdb_response_shows_no_cards(self, authed_page: Page):
@@ -52,7 +52,7 @@ class TestMoviesPage:
         mock_tmdb_movies(authed_page)
         authed_page.goto("/movies")
         expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
-        expect(authed_page.locator("button").filter(has_text="Details").first).to_be_visible()
+        expect(authed_page.get_by_role("button", name="Details for").first).to_be_visible()
 
 
 class TestTVPage:
@@ -131,7 +131,7 @@ class TestBrowseFilters:
         expect(authed_page.get_by_role("article").first).to_be_visible(timeout=10_000)
         authed_page.get_by_role("button", name="Top Rated").click()
         expect(authed_page.get_by_role("button", name="Top Rated")).to_have_class(PRIMARY_BTN)
-        authed_page.locator("button").filter(has_text="Details").first.click()
+        authed_page.get_by_role("button", name="Details for").first.click()
         expect(authed_page).to_have_url("/movie/100", timeout=8_000)
         authed_page.go_back()
         expect(authed_page).to_have_url("/movies")

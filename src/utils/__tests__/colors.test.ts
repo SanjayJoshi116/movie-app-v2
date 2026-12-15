@@ -1,5 +1,6 @@
 import { AVATAR_COLORS, avatarColor, ratingColor } from "../colors";
-import { RATING_BAD, RATING_WARN, WATCHED_GREEN } from "../../constants/ui";
+import { AVATAR_INITIALS_TEXT, RATING_BAD, RATING_WARN, WATCHED_GREEN } from "../../constants/ui";
+import { contrast, TEXT_AA } from "../../testUtils/contrast";
 
 describe("ratingColor", () => {
   it.each([
@@ -21,5 +22,9 @@ describe("avatarColor", () => {
     for (const name of ["", "a", "bob", "a-very-long-username-with-digits-123"]) {
       expect(AVATAR_COLORS).toContain(avatarColor(name));
     }
+  });
+
+  it.each(AVATAR_COLORS.map((c) => [c]))("white initials are at least 4.5:1 on %s", (fill) => {
+    expect(contrast(AVATAR_INITIALS_TEXT, fill)).toBeGreaterThanOrEqual(TEXT_AA);
   });
 });

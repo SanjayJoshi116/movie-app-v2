@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Alert, Row, Col, Card, Tag, Button, Typography, Empty, Spin, Divider, Tooltip, theme } from "antd";
-import { StarFilled, BulbOutlined, SearchOutlined, EyeOutlined, EyeFilled, EyeInvisibleOutlined, BookOutlined, BookFilled, StopOutlined, SwapOutlined } from "@ant-design/icons";
+import { StarFilled, BulbOutlined, SearchOutlined, EyeOutlined, InfoCircleOutlined, EyeFilled, EyeInvisibleOutlined, BookOutlined, BookFilled, StopOutlined, SwapOutlined } from "@ant-design/icons";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
 import { useToast } from "../hooks/useToast";
@@ -102,12 +102,13 @@ const RecCard = memo(function RecCard({ item, navigate, from, onMute, onDismiss 
                 {item.role}
               </Typography.Text>
             )}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+            {/* Icons only, wrapping to a second line on narrow cards, like MediaCard. */}
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", rowGap: 4, marginTop: 4 }}>
               <Tag color={ratingColor(item.voteAverage)} style={{ margin: 0 }}>
                 <StarFilled style={{ marginRight: 2 }} />
                 {item.voteAverage.toFixed(1)}
               </Tag>
-              <div style={{ display: "flex", gap: 4 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
                 <Tooltip title={isWatched(item.id, item.type) ? "Unmark watched" : "Mark as watched"}>
                   <Button
                     size="small"
@@ -174,15 +175,16 @@ const RecCard = memo(function RecCard({ item, navigate, from, onMute, onDismiss 
                     />
                   </Tooltip>
                 )}
-                <Button
-                  size="small"
-                  type="primary"
-                  ghost
-                  onClick={(e) => { e.stopPropagation(); navigate(path, { state: { from } }); }}
-                  aria-label={`Details for ${item.title}`}
-                >
-                  Details
-                </Button>
+                <Tooltip title="Details">
+                  <Button
+                    size="small"
+                    type="primary"
+                    ghost
+                    icon={<InfoCircleOutlined />}
+                    onClick={(e) => { e.stopPropagation(); navigate(path, { state: { from } }); }}
+                    aria-label={`Details for ${item.title}`}
+                  />
+                </Tooltip>
               </div>
             </div>
             </>

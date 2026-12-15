@@ -4,6 +4,7 @@ import userApi, { currentSessionGeneration, isCurrentSession } from "../api/user
 import { useLibraryCollection, type CollectionLoad } from "./useLibraryCollection";
 import type { AbandonedEntry, AbandonedEntryDTO, AbandonedInput } from "../types";
 import { titleKey } from "../utils/titleKey";
+import { mediaLabel } from "../utils/mediaLabel";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
 
 const EMPTY: AbandonedEntry[] = [];
@@ -59,21 +60,29 @@ export function useAbandoned() {
   useEffect(() => {
     if (abandoned === stored) return;
     const shown = new Set(abandoned.map((a) => titleKey(a.id, a.type)));
+    const hidden = new Set<string>();
     for (const a of stored) {
       const k = titleKey(a.id, a.type);
-      if (!shown.has(k)) delete dbIdMap.current[k];
+      if (!shown.has(k)) {
+        hidden.add(k);
+        delete dbIdMap.current[k];
+      }
     }
-    setStored(abandoned);
+    // Drop only those, from the latest state: a shelf add that landed after
+    // this render (setStored updates the ref at once) must survive.
+    setStored((prev) => prev.filter((a) => !hidden.has(titleKey(a.id, a.type))));
   }, [abandoned, stored, setStored, dbIdMap]);
 
   const addRaw = useCallback(async (entry: AbandonedInput) => {
     if (!isAuthenticated) return;
     if (storedRef.current.some((i) => i.id === entry.id && i.type === entry.type)) return;
+    // The server refuses a blank title on a single add, and TMDB can give one.
+    const title = mediaLabel(entry.title, entry.id);
     const gen = currentSessionGeneration();
     const { data } = await userApi.post<AbandonedEntryDTO>("/abandoned/", {
       mediaId: entry.id,
       mediaType: entry.type,
-      title: entry.title,
+      title,
       posterPath: entry.posterPath,
       voteAverage: entry.voteAverage,
     });
@@ -81,7 +90,7 @@ export function useAbandoned() {
     dbIdMap.current[titleKey(entry.id, entry.type)] = data.id;
     setStored((prev) => {
       if (prev.some((i) => i.id === entry.id && i.type === entry.type)) return prev;
-      return [{ ...entry, abandonedAt: data.abandonedAt }, ...prev];
+      return [{ ...entry, title, abandonedAt: data.abandonedAt }, ...prev];
     });
   }, [isAuthenticated, setStored, dbIdMap, storedRef]);
 

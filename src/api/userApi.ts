@@ -631,7 +631,9 @@ export async function bulkRemove(
       ({ data: { removed } } = await userApi.post<{ removed: number }>(
         url, { items: chunk }, { timeout: LONG_REQUEST_TIMEOUT_MS },
       ));
-    } catch {
+    } catch (err) {
+      // A session that changed in another tab ends the run, it isn't a failed chunk.
+      if (err instanceof SessionEndedError) throw err;
       removed = null;
     }
     onChunk({ items: chunk, removed });
@@ -727,7 +729,9 @@ async function postBulkChunks<T>(url: string, entries: T[], { guard }: BulkOptio
         url, { entries: chunk }, { timeout: LONG_REQUEST_TIMEOUT_MS },
       );
       addBulkResult(result, data);
-    } catch {
+    } catch (err) {
+      // A session that changed in another tab ends the import, it isn't a failed chunk.
+      if (err instanceof SessionEndedError) throw err;
       result.failed += chunk.length;
     }
   }

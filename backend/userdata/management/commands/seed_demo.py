@@ -5,7 +5,8 @@
 
 For manual checks, screenshots and demos: every page that shows library data
 has content. Titles come from the bundled `userdata/demo_library.json` (real
-TMDB ids, generated once), so no TMDB call is made; dates are relative to
+TMDB ids, generated once), so no TMDB call is made (the refresh the bulk
+writes queue on commit is dropped and left to the server); dates are relative to
 today, so the library is always the last two years. `--seed` fixes which
 titles land where.
 
@@ -258,11 +259,19 @@ class Command(BaseCommand):
         data = load_data()
         rng = random.Random(options["seed"])
         with transaction.atomic():
+            conn = transaction.get_connection()
+            queued_before = len(conn.run_on_commit)
             user = create_user(options["username"], options["email"], password)
-            # Before the library, so the refresh and backfill its writes
-            # schedule on commit find the details already stored.
+            # Before the library, so the server's first refresh and backfill
+            # find the details already stored.
             store_title_details(data["titles"])
             counts = Seeder(user, data, rng, timezone.now()).run()
+            # The bulk views queue a recommendations refresh on commit. In this
+            # short-lived process it would call TMDB (discover), spend the new
+            # account's budget and die with the command, or hold its exit open
+            # on the TMDB pools. The server starts one on the first For You
+            # visit, or the startup warm-up does. Nothing else is queued here.
+            del conn.run_on_commit[queued_before:]
         self.stdout.write(self.style.SUCCESS(
             f"Created account {user.username}: {counts['watched']} watched, {counts['ratings']} ratings, "
             f"{counts['watchlist']} on the watchlist, {counts['shelf']} on Didn't finish, {counts['lists']} lists, "

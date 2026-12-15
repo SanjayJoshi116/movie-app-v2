@@ -7,7 +7,13 @@ export function ratingColor(vote: number): string {
   return RATING_BAD;
 }
 
-export const AVATAR_COLORS = ["#e67e22", "#8e44ad", "#2980b9", "#27ae60", "#c0392b", "#16a085"] as const;
+/**
+ * Fallback avatar fills, each at least 4.5:1 under the white initials
+ * (AVATAR_INITIALS_TEXT): the initials are bold but under the large-text size.
+ * Darker shades of the earlier orange, blue, green and teal, which measured
+ * 2.9 to 4.3:1 (backlog 76).
+ */
+export const AVATAR_COLORS = ["#a8500e", "#8e44ad", "#1f6c9e", "#1e7e46", "#c0392b", "#0f7a66"] as const;
 
 /** Stable fallback avatar background for a username (same name → same color). */
 export function avatarColor(username: string): string {

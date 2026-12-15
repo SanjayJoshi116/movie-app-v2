@@ -17,7 +17,7 @@ jest.mock("../../context/WatchlistContext", () => ({
   useWatchlistContext: () => ({ isIn: mockApp.isInWatchlist, add: jest.fn(), remove: jest.fn() }),
   WatchlistContext: jest.requireActual("react").createContext(null),
 }));
-const mockWatched = { isWatched: jest.fn(), add: jest.fn(), remove: jest.fn() };
+const mockWatched = { isWatched: jest.fn(), hasLoaded: true, add: jest.fn(), remove: jest.fn() };
 jest.mock("../../context/WatchedContext", () => ({
   useWatchedContext: () => mockWatched,
   WatchedContext: jest.requireActual("react").createContext(null),
@@ -59,6 +59,7 @@ let watchedNow = false;
 beforeEach(() => {
   jest.clearAllMocks();
   watchedNow = false;
+  mockWatched.hasLoaded = true;
   mockApp.isInWatchlist.mockReturnValue(false);
   mockApp.getRating.mockReturnValue(undefined);
   mockWatched.isWatched.mockImplementation(() => watchedNow);
@@ -69,16 +70,17 @@ beforeEach(() => {
   mockEpisodes.update.mockResolvedValue(undefined);
 });
 
-const showWith = (status: string) => ({
+const showWith = (status: string, extra: object = {}) => ({
   id: 1396, name: "Show", poster_path: null, backdrop_path: null, vote_average: 8, genres: [], overview: "",
   number_of_seasons: 5, status,
   seasons: [{ season_number: 5, episode_count: 16 }],
   last_episode_to_air: { season_number: 5, episode_number: 16, runtime: 47 },
+  ...extra,
 }) as unknown as TMDBTVDetail;
 
 const OFFER = /You've reached the final episode/;
-const renderShow = (status = "Ended") => render(<MemoryRouter><TVShowDetails tvShow={showWith(status)} /></MemoryRouter>);
-const page = (status = "Ended") => <MemoryRouter><TVShowDetails tvShow={showWith(status)} /></MemoryRouter>;
+const page = (status = "Ended", extra: object = {}) => <MemoryRouter><TVShowDetails tvShow={showWith(status, extra)} /></MemoryRouter>;
+const renderShow = (status = "Ended", extra: object = {}) => render(page(status, extra));
 
 describe("finish-show offer", () => {
   it("appears after Next Episode reaches the final episode", async () => {
@@ -112,6 +114,17 @@ describe("finish-show offer", () => {
     mockEpisodes.progress = { season: 5, episode: 16 };
     renderShow();
     expect(screen.queryByText(OFFER)).toBeNull();
+  });
+
+  it("not until the watched history has loaded (watched is unknown before)", () => {
+    mockWatched.hasLoaded = false;
+    mockEpisodes.progress = { season: 5, episode: 16 };
+    const view = renderShow();
+    expect(screen.queryByText(OFFER)).toBeNull();
+
+    mockWatched.hasLoaded = true;
+    view.rerender(page());
+    expect(screen.getByText(OFFER)).toBeInTheDocument();
   });
 
   it("not while progress loads or after it failed", () => {
@@ -156,5 +169,23 @@ describe("finish-show offer", () => {
     expect(screen.queryByText(OFFER)).toBeNull();
     view.rerender(page());
     expect(screen.queryByText(OFFER)).toBeNull();
+  });
+});
+
+describe("TV page edge cases from TMDB data", () => {
+  it("a next episode with no air date yet renders the page without the row", () => {
+    renderShow("Returning Series", { next_episode_to_air: { season_number: 6, episode_number: 1, air_date: null } });
+    expect(screen.getByText("Status")).toBeInTheDocument();
+    expect(screen.queryByText("Next Episode")).toBeNull();
+  });
+
+  it("the season stepper never goes below 1 when TMDB lists no seasons", () => {
+    renderShow("Returning Series", { number_of_seasons: 0, seasons: [] });
+    fireEvent.click(screen.getByRole("button", { name: /Track episode progress/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Next season" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next season" }));
+    // S3 after two steps from S1: an unknown count (0) no longer caps it at 0.
+    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(screen.getByText("/?")).toBeInTheDocument();
   });
 });

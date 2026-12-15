@@ -1,3 +1,4 @@
+import { bindSessionUser } from "../../api/userApi";
 import { createInflight } from "../inflight";
 
 function deferred<T = void>() {
@@ -164,3 +165,40 @@ describe("createInflight", () => {
 async function waitTicks(n = 5) {
   for (let i = 0; i < n; i++) await Promise.resolve();
 }
+
+describe("createInflight across sessions", () => {
+  afterEach(() => bindSessionUser(null));
+
+  it("a repeat after an account switch queues behind the old run and sends its own", async () => {
+    bindSessionUser(1);
+    const { run } = createInflight();
+    const first = deferred<string>();
+    const a = jest.fn(() => first.promise);
+    const pa = run("movie-550", a, "add");
+
+    bindSessionUser(2); // in-tab sign-out, then another account signs in
+    const b = jest.fn(async () => "b");
+    const pb = run("movie-550", b, "add");
+    expect(pb).not.toBe(pa);
+    expect(b).not.toHaveBeenCalled(); // waits for the old run
+
+    first.resolve("a");
+    await expect(pa).resolves.toBe("a");
+    await expect(pb).resolves.toBe("b");
+    expect(b).toHaveBeenCalledTimes(1);
+  });
+
+  it("a repeated clear after an account switch runs again", async () => {
+    bindSessionUser(1);
+    const { runExclusive } = createInflight();
+    const first = deferred();
+    const pa = runExclusive(() => first.promise);
+    bindSessionUser(2);
+    const b = jest.fn(async () => undefined);
+    const pb = runExclusive(b);
+    expect(pb).not.toBe(pa);
+    first.resolve();
+    await pb;
+    expect(b).toHaveBeenCalledTimes(1);
+  });
+});

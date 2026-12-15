@@ -7,7 +7,7 @@
 
 - [x] 2.1 `ci.yml`: exclude `@visual` from the `e2e-ts` shards; a `visual` job (chromium, pinned actions, time cap, failure artifacts).
 - [x] 2.2 `workflow_dispatch` input `update-visual-baselines`: run with `--update-snapshots` and upload the snapshot folder.
-- [ ] 2.3 After the spec lands, start the manual run, download the baselines, commit them; then the `visual` job runs green on the next push (report the run). (2026-12-12: manual run 48971023944 made 42 baselines, copied into `e2e/visual.spec.ts-snapshots/`, uncommitted. Left: the next push's `visual` job green.)
+- [x] 2.3 After the spec lands, start the manual run, download the baselines, commit them; then the `visual` job runs green on the next push (report the run). (2026-12-12: manual run 48971023944 made 42 baselines, copied into `e2e/visual.spec.ts-snapshots/`, uncommitted. Done 2026-12-13: the 0.50.2 push, CI run 48974130196, ran the `visual` job green, 42 passed.)
 
 ## 3. Checks and docs
 

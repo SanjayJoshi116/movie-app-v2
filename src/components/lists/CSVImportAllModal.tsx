@@ -92,7 +92,6 @@ const mediaFields = (r: BackupRow) => ({
 function describeResult(r: SectionResult): string {
   if (r.error) return `${r.label}: failed`;
   const parts = [`${r.added} added`, `${r.skipped} skipped`, ...notAddedParts(r, r.collection)];
-  if (r.failed) parts.push(`${r.failed} failed`);
   if (r.failedLists) {
     const reason = r.failedListsReason ? ` (${r.failedListsReason})` : "";
     parts.push(`${r.failedLists} list${r.failedLists === 1 ? "" : "s"} couldn't be created${reason}`);

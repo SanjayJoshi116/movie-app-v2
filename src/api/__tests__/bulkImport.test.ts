@@ -1,5 +1,5 @@
 import userApi, {
-  bindSessionUser, bulkAddListItems, bulkImport, BULK_CHUNK_SIZE, BULK_MAX_BYTES, sessionGuard, SessionEndedError, type BulkImportEntry,
+  bindSessionUser, bulkAddListItems, bulkImport, bulkRemove, SessionChangedError, BULK_CHUNK_SIZE, BULK_MAX_BYTES, sessionGuard, SessionEndedError, type BulkImportEntry,
 } from "../userApi";
 
 function entries(n: number): BulkImportEntry[] {
@@ -34,6 +34,12 @@ describe("bulkImport", () => {
     });
     const result = await bulkImport("ratings", entries(700));
     expect(result).toEqual({ added: 200, skipped: 0, ignored: 0, overLimit: 0, failed: 500 });
+  });
+
+  it("ends the import when a request reports the session changed in another tab", async () => {
+    const post = jest.spyOn(userApi, "post").mockRejectedValue(new SessionChangedError());
+    await expect(bulkImport("watched", entries(1200))).rejects.toBeInstanceOf(SessionEndedError);
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
   it("keeps each request under BULK_MAX_BYTES when rows are large", async () => {
@@ -121,5 +127,31 @@ describe("bulk imports with a session guard", () => {
     ));
     expect(await bulkImport("watchlist", entries(600), { guard })).toEqual({ added: 600, skipped: 0, ignored: 0, overLimit: 0, failed: 0 });
     expect(guard.isCurrent()).toBe(true);
+  });
+});
+
+describe("bulkRemove", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const titles = (n: number) => Array.from({ length: n }, (_, i) => ({ mediaId: i + 1, mediaType: "movie" as const }));
+
+  it("reports a failed chunk and keeps going", async () => {
+    let call = 0;
+    jest.spyOn(userApi, "post").mockImplementation(async () => {
+      call += 1;
+      if (call === 1) throw new Error("500");
+      return { data: { removed: 200 } } as never;
+    });
+    const removed: (number | null)[] = [];
+    await bulkRemove("watched", titles(700), (chunk) => removed.push(chunk.removed));
+    expect(removed).toEqual([null, 200]);
+  });
+
+  it("stops when a request reports the session changed in another tab", async () => {
+    const post = jest.spyOn(userApi, "post").mockRejectedValue(new SessionChangedError());
+    const onChunk = jest.fn();
+    await expect(bulkRemove("watched", titles(700), onChunk)).rejects.toBeInstanceOf(SessionEndedError);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(onChunk).not.toHaveBeenCalled();
   });
 });

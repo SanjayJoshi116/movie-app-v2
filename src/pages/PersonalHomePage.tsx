@@ -15,6 +15,7 @@ import { HomeStrip, StripPoster } from "../components/home/HomeStrip";
 import { ContinueWatchingStrip } from "../components/home/ContinueWatchingStrip";
 import { ForYouStrip } from "../components/home/ForYouStrip";
 import { StartEmpty } from "../components/StartEmpty";
+import { LoadError } from "../components/LoadError";
 import { countUnrated } from "../utils/ratingQueue";
 import { onThisDay, yearsAgoLabel } from "../utils/onThisDay";
 import { mediaLabel } from "../utils/mediaLabel";
@@ -43,9 +44,9 @@ function PersonalHomePage() {
   const { token } = theme.useToken();
   const { user } = useAuth();
   const { watchedList, watchlist, isWatched } = useAppContext();
-  const { hasLoaded: watchedLoaded, isLoading: watchedLoading } = useWatchedContext();
-  const { hasLoaded: watchlistLoaded, isLoading: watchlistLoading } = useWatchlistContext();
-  const { ratings, hasLoaded: ratingsLoaded, isLoading: ratingsLoading } = useRatingsContext();
+  const { hasLoaded: watchedLoaded, isLoading: watchedLoading, reload: reloadWatched } = useWatchedContext();
+  const { hasLoaded: watchlistLoaded, isLoading: watchlistLoading, reload: reloadWatchlist } = useWatchlistContext();
+  const { ratings, hasLoaded: ratingsLoaded, isLoading: ratingsLoading, reload: reloadRatings } = useRatingsContext();
   const { items: news } = useNotifications();
 
   const unrated = useMemo(
@@ -57,11 +58,19 @@ function PersonalHomePage() {
   const anniversaries = useMemo(() => onThisDay(watchedList, new Date()), [watchedList]);
 
   const name = user?.first_name?.trim() || user?.username;
+  // Settled without loading (the load failed): an error, never empty strips.
+  const libraryFailed = !watchedLoaded || !watchlistLoaded || !ratingsLoaded;
+  const retryLibrary = () => {
+    // Each failure is recorded in its context's `error`; a still-failed one
+    // keeps this screen up.
+    if (!watchedLoaded) reloadWatched().catch(() => {});
+    if (!watchlistLoaded) reloadWatchlist().catch(() => {});
+    if (!ratingsLoaded) reloadRatings().catch(() => {});
+  };
   // A new account: nothing watched, nothing on the watchlist, nothing rated,
   // nothing from the bell. The two loading strips hide themselves when empty;
-  // Continue watching is mounted either way.
-  const libraryEmpty = watchedLoaded && watchlistLoaded && ratingsLoaded
-    && watchedList.length === 0 && watchlist.length === 0 && Object.keys(ratings).length === 0 && news.length === 0;
+  // Continue watching is mounted either way. Read only once everything loaded.
+  const libraryEmpty = watchedList.length === 0 && watchlist.length === 0 && Object.keys(ratings).length === 0 && news.length === 0;
 
   return (
     <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit" transition={{ duration: 0.2 }}>
@@ -74,12 +83,14 @@ function PersonalHomePage() {
           request made for nothing. */}
       {watchedLoading || watchlistLoading || ratingsLoading ? (
         <Skeleton active title={false} paragraph={{ rows: 6 }} />
+      ) : libraryFailed ? (
+        <LoadError title="Couldn't load your library" onRetry={retryLibrary} />
       ) : libraryEmpty ? (
         <div className="home-strips">
           {/* Episode progress isn't part of the library check: a show tracked
               but not watched, listed or rated still continues here. The strip
               hides itself when there's none. */}
-          <ContinueWatchingStrip watchedReady={watchedLoaded} isWatched={isWatched} />
+          <ContinueWatchingStrip isWatched={isWatched} />
           <StartEmpty
           icon={<HomeOutlined style={{ fontSize: 48, color: token.colorTextTertiary }} />}
           description="This page fills in with your shows in progress, titles to rate, news and picks for you."
@@ -91,7 +102,7 @@ function PersonalHomePage() {
         </div>
       ) : (
         <div className="home-strips">
-          <ContinueWatchingStrip watchedReady={watchedLoaded} isWatched={isWatched} />
+          <ContinueWatchingStrip isWatched={isWatched} />
 
           {unrated > 0 && (
             <HomeStrip title="To rate">

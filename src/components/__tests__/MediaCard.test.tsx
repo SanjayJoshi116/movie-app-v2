@@ -62,7 +62,7 @@ it.each([MOVIE, SHOW])("names $title in every action button", (item) => {
   renderCard(item, onKnowMore);
   expect(screen.getByRole("button", { name: `Mark as watched: ${item.title}` })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: `Add to watchlist: ${item.title}` })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: `Know more about ${item.title}` }));
+  fireEvent.click(screen.getByRole("button", { name: `Details for ${item.title}` }));
   expect(onKnowMore).toHaveBeenCalledWith(item.id, item.type);
 });
 
@@ -82,7 +82,9 @@ it.each([MOVIE, SHOW])("opens Mark as Watched for $type $id", (item) => {
 
 it("shows the placeholder without a poster", () => {
   renderCard(SHOW);
-  expect(poster("Breaking Bad").getByText("No Image")).toBeInTheDocument();
+  // The words come from CSS (App.css), so they aren't text the link's name lacks.
+  expect(screen.getByRole("link", { name: "Breaking Bad" })).toContainHTML("poster-placeholder-empty");
+  expect(screen.queryByText("No Image")).toBeNull();
   expect(poster("Breaking Bad").queryByRole("presentation")).toBeNull();
 });
 
@@ -90,7 +92,7 @@ it("shows the poster image when there is one", () => {
   renderCard(MOVIE);
   expect(poster("Fight Club").getByRole("presentation")).toHaveAttribute("src", expect.stringContaining("/fc.jpg"));
   expect(poster("Fight Club").getByRole("presentation")).toHaveClass("movie-poster-img");
-  expect(screen.queryByText("No Image")).toBeNull();
+  expect(screen.getByRole("link", { name: "Fight Club" })).not.toContainHTML("poster-placeholder-empty");
 });
 
 // Explicit add/remove: a card never flips a title the other way than it says.

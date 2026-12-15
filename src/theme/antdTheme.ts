@@ -2,6 +2,9 @@ import { theme as antdTheme } from "antd";
 import type { ThemeConfig } from "antd";
 import { RATING_GOLD, LINK_BRASS, ON_GOLD_TEXT } from "../constants/ui";
 
+/** Dark theme only: hovered links and the selected menu entry. */
+const BRIGHT_GOLD = "#ffd84d";
+
 const commonTokens = {
   colorPrimary: RATING_GOLD,
   fontFamily: "'Poppins', sans-serif",
@@ -30,14 +33,24 @@ export const darkThemeConfig: ThemeConfig = {
     // Brand links instead of antd's blue; hover/active set too, so neither
     // derives into a shade under 4.5:1 (themeContrast.test.ts pins all three).
     colorLink: RATING_GOLD, // derived to #d3aa17, the same as colorPrimary here
-    colorLinkHover: "#ffd84d",
+    colorLinkHover: BRIGHT_GOLD,
     colorLinkActive: "#d4a90f",
+    // Seed for the dark algorithm, which derives #dc7870: 5.5:1 as text on
+    // every background (antd's #dc4446 was 3.9:1). On a danger button's fill
+    // the text is dark instead of white, like the gold button (Button below).
+    colorError: "#ff8a80",
   },
   components: {
     // Dark text on the gold button (white measured ~1.6:1). Not
-    // colorTextLightSolid: tooltips, badges and danger buttons need white.
+    // colorTextLightSolid: tooltips and badges need white.
     Button: {
       primaryColor: ON_GOLD_TEXT,
+      // White on the dark theme's light red measured 3.0:1; dark text 7:1.
+      dangerColor: ON_GOLD_TEXT,
+    },
+    // The bell's count keeps antd's red, under its white digits as before.
+    Badge: {
+      colorError: "#dc4446",
     },
     Card: {
       colorBgContainer: "rgba(26, 29, 46, 0.72)",
@@ -52,6 +65,8 @@ export const darkThemeConfig: ThemeConfig = {
     Menu: {
       itemBg: "transparent",
       subMenuItemBg: "transparent",
+      // The derived selected color (#d3aa17) was 4.0:1 on the selected fill.
+      itemSelectedColor: BRIGHT_GOLD,
     },
   },
 };
@@ -75,6 +90,9 @@ export const lightThemeConfig: ThemeConfig = {
     colorLink: LINK_BRASS,
     colorLinkHover: "#6b5200",
     colorLinkActive: "#5a4500",
+    // antd's #ff4d4f was 3.3:1 under white text and as text; this is 5.9:1 or
+    // more both ways.
+    colorError: "#b3261e",
   },
   components: {
     Button: {
@@ -93,6 +111,8 @@ export const lightThemeConfig: ThemeConfig = {
     Menu: {
       itemBg: "transparent",
       subMenuItemBg: "transparent",
+      // Gold on the light selected fill was 1.6:1; brass like the links.
+      itemSelectedColor: LINK_BRASS,
     },
   },
 };

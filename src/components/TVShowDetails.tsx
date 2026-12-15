@@ -37,7 +37,7 @@ export type TVShowDetailData = TMDBTVDetail & {
   watchProviders?: Record<string, TMDBProviderRegion>;
   external_ids?: { imdb_id?: string };
   last_air_date?: string;
-  next_episode_to_air?: { air_date: string };
+  next_episode_to_air?: { air_date: string | null } | null;
   aggregate_credits?: TMDBAggregateCreditsFull;
   similar?: { results: TMDBTVDetail["recommendations"] };
   reviews: Array<{ id: string; author: string; content: string }>;
@@ -68,11 +68,12 @@ const TVShowDetails = ({ tvShow }: Props) => {
   // the pathname, so the next visit mounts fresh and asks again.
   const [finishDismissed, setFinishDismissed] = useState(false);
 
-  const { watched } = actions;
+  const { watched, watchedLoaded } = actions;
   // Derived, so it covers both a save that just reached the end and a page
-  // opened on an older finish.
+  // opened on an older finish. Only once the watched history has loaded:
+  // before that (or after a failed load) "not watched" is unknown.
   const offerFinish =
-    !watched && !finishDismissed && !epLoading && !epError && !epEditing && isFinalEpisode(epProgress, tvShow);
+    watchedLoaded && !watched && !finishDismissed && !epLoading && !epError && !epEditing && isFinalEpisode(epProgress, tvShow);
 
   const {
     name, overview, first_air_date, genres, vote_average,
@@ -137,7 +138,8 @@ const TVShowDetails = ({ tvShow }: Props) => {
           {creators && (
             <Descriptions.Item label="Created By">{creators}</Descriptions.Item>
           )}
-          {next_episode_to_air && (
+          {/* TMDB lists a TBA episode with a null air date. */}
+          {!!next_episode_to_air?.air_date && (
             <Descriptions.Item label="Next Episode">{formatDateDMY(next_episode_to_air.air_date)}</Descriptions.Item>
           )}
           {networks && networks.length > 0 && (
@@ -242,8 +244,8 @@ const TVShowDetails = ({ tvShow }: Props) => {
               <Typography.Text style={{ fontSize: FONT_SIZE.caption }}>S</Typography.Text>
               <Button size="small" icon={<MinusOutlined />} aria-label="Previous season" onClick={() => { setEpSeason((s) => Math.max(1, s - 1)); setEpEpisode(1); }} />
               <Typography.Text style={{ minWidth: 20, textAlign: "center" }}>{epSeason}</Typography.Text>
-              <Button size="small" icon={<PlusOutlined />} aria-label="Next season" onClick={() => { setEpSeason((s) => Math.min(s + 1, number_of_seasons ?? 99)); setEpEpisode(1); }} />
-              <Typography.Text type="secondary" style={{ fontSize: FONT_SIZE.caption }}>/{number_of_seasons ?? "?"}</Typography.Text>
+              <Button size="small" icon={<PlusOutlined />} aria-label="Next season" onClick={() => { setEpSeason((s) => Math.min(s + 1, number_of_seasons || 99)); setEpEpisode(1); }} />
+              <Typography.Text type="secondary" style={{ fontSize: FONT_SIZE.caption }}>/{number_of_seasons || "?"}</Typography.Text>
               <Typography.Text style={{ fontSize: FONT_SIZE.caption, marginLeft: 4 }}>E</Typography.Text>
               <Button size="small" icon={<MinusOutlined />} aria-label="Previous episode" onClick={() => setEpEpisode((e) => Math.max(1, e - 1))} />
               <Typography.Text style={{ minWidth: 20, textAlign: "center" }}>{epEpisode}</Typography.Text>
@@ -322,7 +324,8 @@ const TVShowDetails = ({ tvShow }: Props) => {
               {castList.slice(0, 15).map((actor, i) => (
                 // One person can be listed twice (two roles): the id alone repeats.
                 <div key={`${actor.id}-${i}`} className="cast-scroll-item">
-                  <CardLink to={`/person/${actor.id}`} label={actor.name}>
+                  {/* Named by its text (name, role), like MediaCardGrid. */}
+                  <CardLink to={`/person/${actor.id}`}>
                   <Card
                     hoverable
                     size="small"
@@ -330,12 +333,12 @@ const TVShowDetails = ({ tvShow }: Props) => {
                       actor.profile_path ? (
                         <img
                           src={`${IMG_URL}${actor.profile_path}`}
-                          alt={actor.name}
+                          alt=""
                           className="cast-card-img-lg"
                           loading="lazy"
                         />
                       ) : (
-                        <PosterPlaceholder className="cast-card-img-lg" />
+                        <PosterPlaceholder className="cast-card-img-lg" aria-hidden />
                       )
                     }
                     styles={{ body: { padding: "6px 8px" } }}

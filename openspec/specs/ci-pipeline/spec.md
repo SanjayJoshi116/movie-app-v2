@@ -293,3 +293,41 @@ CI SHALL measure the compressed size of the production bundle it builds, both th
 #### Scenario: Deliberate growth
 - **WHEN** a pull request raises a budget in the budget file together with the code that needs it
 - **THEN** the check passes against the new budget
+
+### Requirement: CI scans for known vulnerabilities
+CI SHALL check the backend's pinned Python packages, the frontend's runtime packages and both built images against public vulnerability databases on every run, with each scanner pinned to an exact version. Every finding SHALL be listed in the run's summary. A finding of high or critical severity SHALL fail CI unless an allowlist file in the repository names it with a reason and a review date that hasn't passed. An allowlist entry whose review date has passed SHALL fail CI. Packages used only to build or test the frontend SHALL NOT count as runtime packages.
+
+#### Scenario: New critical advisory
+- **WHEN** an advisory rated critical is published for a pinned backend package
+- **THEN** the next CI run fails, naming the package, the advisory and the fixed version if there is one
+
+#### Scenario: Accepted finding
+- **WHEN** a high finding is listed in the allowlist with a reason and a future review date
+- **THEN** the run lists it in the summary as accepted and passes
+
+#### Scenario: Review date passes
+- **WHEN** an allowlist entry's review date is in the past
+- **THEN** the run fails and names the entry to review
+
+#### Scenario: Build tool advisory
+- **WHEN** an advisory affects only a package the frontend uses to build, not one the browser bundle contains
+- **THEN** the runtime check does not count it
+
+### Requirement: CI compares key pages with their stored screenshots
+CI SHALL render a fixed set of key pages over mocked data, in both themes and at phone, tablet and desktop widths, and SHALL fail when a page differs from its stored screenshot beyond a small tolerance, keeping the expected, actual and difference images for download. Screenshots SHALL NOT depend on the network, the time of day, animation or the machine's fonts: remote images and fonts are answered locally, motion is reduced and the clock is fixed. Stored screenshots SHALL be made only on CI's runner image, and the owner SHALL be able to regenerate them with a manual run that offers the new images for download without committing them.
+
+#### Scenario: CSS regression
+- **WHEN** a pull request removes the gap between poster cards
+- **THEN** CI fails at the screenshot check for the grid pages, with the difference image kept
+
+#### Scenario: Theme rule missing its sibling
+- **WHEN** a pull request adds a dark-theme rule without its light counterpart and the light page changes
+- **THEN** the light-theme screenshot of that page fails
+
+#### Scenario: Intended change
+- **WHEN** the owner changes a page's look on purpose
+- **THEN** a manual run regenerates the baselines and offers them for download, and committing them makes the check pass
+
+#### Scenario: Developer machine
+- **WHEN** a developer runs the TypeScript e2e suite on Windows
+- **THEN** the screenshot spec is skipped with a reason, not failed

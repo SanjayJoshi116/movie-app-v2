@@ -9,6 +9,8 @@ requests error's text carries the URL with its api_key.
 """
 
 import sys
+import threading
+from concurrent.futures import Future
 
 import requests
 from django.conf import settings
@@ -37,10 +39,33 @@ DATABASE_CACHE = "django.core.cache.backends.db.DatabaseCache"
 # Each check returns (status, message); the command prefixes its label.
 
 
+class DaemonExecutor:
+    """Runs each call on its own daemon thread. A call abandoned at its
+    deadline then dies with the process: the shared pool's workers are joined
+    at interpreter exit, so the command would hang after printing its report
+    until urllib3 ran out of connect attempts."""
+
+    def submit(self, fn, *args, **kwargs):
+        future = Future()
+
+        def run():
+            if not future.set_running_or_notify_cancel():
+                return
+            try:
+                future.set_result(fn(*args, **kwargs))
+            except BaseException as exc:  # handed to the waiting caller, never lost
+                future.set_exception(exc)
+
+        threading.Thread(target=run, name="doctor-tmdb", daemon=True).start()
+        return future
+
+
 def check_tmdb():
     """The cheapest call that needs a valid key and touches no user data."""
     try:
-        tmdb_client.call_with_deadline(tmdb_client._get, tmdb_client.TMDB_CALL_DEADLINE, "/configuration")
+        tmdb_client.call_with_deadline(
+            tmdb_client._get, tmdb_client.TMDB_CALL_DEADLINE, "/configuration", executor=DaemonExecutor()
+        )
     except (requests.RequestException, ValueError) as exc:
         if tmdb_client.is_key_refused(exc):
             return FAIL, "the configured API key was refused"

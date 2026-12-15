@@ -67,6 +67,14 @@ describe("useWatchlist", () => {
     expect(Number.isFinite(Date.parse(entry!.addedAt))).toBe(true);
   });
 
+  it("add() sends and keeps a placeholder title when TMDB gives none (the server refuses blank)", async () => {
+    const { result } = renderHook(() => useWatchlist(), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => { await result.current.add({ id: 550, type: "movie", title: " ", posterPath: null, voteAverage: 7 }); });
+    expect(mockPost).toHaveBeenCalledWith("/watchlist/", expect.objectContaining({ title: "Untitled (#550)" }));
+    expect(result.current.watchlist.find((w) => w.id === 550)?.title).toBe("Untitled (#550)");
+  });
+
   it("add() is no-op if id+type already exists", async () => {
     const { result } = renderHook(() => useWatchlist(), { wrapper });
     await waitFor(() => expect(result.current.isLoading).toBe(false));

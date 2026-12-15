@@ -222,6 +222,12 @@
   }
 }
 
+/* PosterPlaceholder's "No Image". Drawn here, not page text: inside a link
+   named by its title, visible text the name lacks breaks label in name. */
+.poster-placeholder-empty::before {
+  content: "No Image";
+}
+
 /* ── Bottom Navigation (mobile only) ───────────────────── */
 .app-bottom-nav {
   display: none;
@@ -1295,6 +1301,36 @@ body:not(.dark-theme) .welcome-tile-rated .welcome-poster {
   .ant-progress-success-bg {
     forced-color-adjust: none;
     background: Highlight !important;
+  }
+
+  /* Stats charts (backlog 83): bars, the donut and the heatmap are drawn by
+     their fill alone, which turned into the page color. They keep their own
+     colors, the only marks here besides the small state marks above, because
+     the series and the heatmap's five steps can't map onto a few system
+     colors; each shape gets a CanvasText edge so it stands out from Canvas.
+     Text, axes and the legend's labels stay forced. */
+  .stats-page .recharts-bar-rectangle path,
+  .stats-page .recharts-pie-sector path,
+  .stats-page .recharts-area-area,
+  .stats-page .recharts-legend-icon,
+  .stats-page .heatmap-cell {
+    forced-color-adjust: none;
+  }
+  .stats-page .recharts-bar-rectangle path,
+  .stats-page .recharts-pie-sector path {
+    stroke: CanvasText;
+    stroke-width: 1px;
+  }
+  .stats-page .heatmap-cell {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  /* The arrow keys' current day: its inline outline is the app theme's text
+     color, which forced-color-adjust: none above leaves as is, so it could
+     match Canvas. */
+  .stats-page .heatmap-cell-active {
+    outline: 2px solid Highlight !important;
+    outline-offset: 1px !important;
   }
 
   /* Edges drawn with background or shadow. */

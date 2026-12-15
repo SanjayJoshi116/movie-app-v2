@@ -9,9 +9,9 @@ import { localISODate } from "./formatDate";
  */
 const FORMULA_START = /^[=+\-@\t\r']/;
 
-function escape(v: unknown): string {
+function escape(v: unknown, formulaGuard = true): string {
   const raw = String(v ?? "");
-  const s = FORMULA_START.test(raw) ? `'${raw}` : raw;
+  const s = formulaGuard && FORMULA_START.test(raw) ? `'${raw}` : raw;
   return /[,"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -25,12 +25,15 @@ export interface CSVOptions {
   /** Prepend the UTF-8 BOM (default). Off only for files a web importer reads,
    *  which may take `\uFEFF` as part of the first header (letterboxd-export). */
   bom?: boolean;
+  /** Prefix formula-like cells with `'` (default). Off only for a file made for
+   *  another app's importer, which keeps the `'` as text (letterboxd-export). */
+  formulaGuard?: boolean;
 }
 
-export function buildCSVString(rows: Record<string, unknown>[], { bom = true }: CSVOptions = {}): string {
+export function buildCSVString(rows: Record<string, unknown>[], { bom = true, formulaGuard = true }: CSVOptions = {}): string {
   if (rows.length === 0) return "";
   const headers = Object.keys(rows[0]!);
-  return (bom ? CSV_BOM : "") + [headers.join(","), ...rows.map((row) => headers.map((h) => escape(row[h])).join(","))].join("\n");
+  return (bom ? CSV_BOM : "") + [headers.join(","), ...rows.map((row) => headers.map((h) => escape(row[h], formulaGuard)).join(","))].join("\n");
 }
 
 /** Import template rows: only the columns parseCSVForImport reads (id, title and the optional type). */

@@ -174,7 +174,8 @@ const MovieDetails = ({ movie }: Props) => {
               {cast.slice(0, 15).map((actor, i) => (
                 // One person can be listed twice (two roles): the id alone repeats.
                 <div key={`${actor.id}-${i}`} className="cast-scroll-item">
-                  <CardLink to={`/person/${actor.id}`} label={actor.name}>
+                  {/* Named by its text (name, role), like MediaCardGrid. */}
+                  <CardLink to={`/person/${actor.id}`}>
                   <Card
                     hoverable
                     size="small"
@@ -182,12 +183,12 @@ const MovieDetails = ({ movie }: Props) => {
                       actor.profile_path ? (
                         <img
                           src={`${IMG_URL}${actor.profile_path}`}
-                          alt={actor.name}
+                          alt=""
                           className="cast-card-img-lg"
                           loading="lazy"
                         />
                       ) : (
-                        <PosterPlaceholder className="cast-card-img-lg" />
+                        <PosterPlaceholder className="cast-card-img-lg" aria-hidden />
                       )
                     }
                     styles={{ body: { padding: "6px 8px" } }}

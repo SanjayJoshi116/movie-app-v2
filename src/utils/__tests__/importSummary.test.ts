@@ -18,6 +18,10 @@ describe("notAddedParts", () => {
       "1 not added: episode progress is full",
     ]);
   });
+
+  it("names entries whose request failed, last", () => {
+    expect(notAddedParts({ ignored: 1, overLimit: 0, failed: 2 }, "watched")).toEqual(["1 without a TMDB id", "2 failed"]);
+  });
 });
 
 describe("importResultToast", () => {

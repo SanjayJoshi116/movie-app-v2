@@ -6,6 +6,7 @@ import { createInflight } from "../utils/inflight";
 import { guardedReload, type ReloadOptions } from "../utils/guardedReload";
 import type { UserList, UserListDTO, UserListItemDTO, WatchlistInput } from "../types";
 import { titleKey } from "../utils/titleKey";
+import { mediaLabel } from "../utils/mediaLabel";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
 import { removeManyAction, removeManyTitles } from "../utils/removeMany";
 
@@ -130,10 +131,12 @@ export function useLists() {
     const list = listsRef.current.find((l) => l.id === listId);
     if (list?.items.some((i) => i.id === entry.id && i.type === entry.type)) return;
     const gen = currentSessionGeneration();
+    // The server refuses a blank title on a single add, and TMDB can give one.
+    const title = mediaLabel(entry.title, entry.id);
     const { data } = await userApi.post<UserListItemDTO>(`/lists/${listId}/items/`, {
       mediaId: entry.id,
       mediaType: entry.type,
-      title: entry.title,
+      title,
       posterPath: entry.posterPath,
       voteAverage: entry.voteAverage,
     });
@@ -150,7 +153,7 @@ export function useLists() {
             {
               id: entry.id,
               type: entry.type,
-              title: entry.title,
+              title,
               posterPath: entry.posterPath,
               voteAverage: entry.voteAverage,
               addedAt: data.addedAt,

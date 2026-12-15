@@ -28,6 +28,9 @@ const STATS: StatsData = {
 
 const LIST = { id: 3, name: "Weekend", description: "", items: [], createdAt: "2026-01-01T00:00:00Z" } satisfies UserListDTO;
 
+/** A photo-less cast card: its link shows a name, a role and a placeholder. */
+const CAST = { id: 7, name: "Greta Gerwig", character: "Frances", profile_path: null };
+
 interface PageCase {
   /** Stable name, used by the baseline. */
   name: string;
@@ -80,12 +83,12 @@ const PAGES: PageCase[] = [
   { name: "welcome", path: "/welcome", title: "Welcome" },
   {
     name: "movie", path: "/movie/100", title: "Movie 1",
-    setup: (page) => page.route("**/api/tmdb/movie/100**", (r) => r.fulfill({ json: movieDetail() })),
+    setup: (page) => page.route("**/api/tmdb/movie/100**", (r) => r.fulfill({ json: movieDetail({ credits: { cast: [CAST], crew: [] } }) })),
   },
   {
     name: "tv-show", path: "/tv/200", title: "Show 1",
     setup: async (page) => {
-      await page.route("**/api/tmdb/tv/200**", (r) => r.fulfill({ json: tvDetail() }));
+      await page.route("**/api/tmdb/tv/200**", (r) => r.fulfill({ json: tvDetail({ aggregate_credits: { cast: [{ ...CAST, roles: [{ character: CAST.character }] }], crew: [] } }) }));
       await page.route("**/api/episode-progress/**", (r) => r.fulfill({ json: null }));
     },
   },

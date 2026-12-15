@@ -6,16 +6,16 @@ interface Props {
   className?: string;
   style?: CSSProperties;
   onClick?: () => void;
-  /** What stands in for the image: "No Image" unless given. */
+  /** What stands in for the image: "No Image" (drawn by App.css) unless given. */
   children?: ReactNode;
   "aria-hidden"?: boolean;
 }
 
-export function PosterPlaceholder({ className, style, onClick, children = "No Image", "aria-hidden": ariaHidden }: Props) {
+export function PosterPlaceholder({ className, style, onClick, children, "aria-hidden": ariaHidden }: Props) {
   const { token } = theme.useToken();
   return (
     <div
-      className={className}
+      className={children === undefined ? `${className ?? ""} poster-placeholder-empty`.trim() : className}
       onClick={onClick}
       aria-hidden={ariaHidden}
       style={{

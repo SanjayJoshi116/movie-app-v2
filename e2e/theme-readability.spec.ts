@@ -184,7 +184,7 @@ test.describe("light mode icons, empty states and placeholders", () => {
     await page.route("**/api/tmdb/discover/movie**", (route) =>
       route.fulfill({ json: { results: [MOVIE], page: 1, total_pages: 1, total_results: 1 } }));
     await page.goto("/movies");
-    const placeholder = page.getByText("No Image").first();
+    const placeholder = page.locator(".poster-placeholder-empty").first();
     await expect(placeholder).toBeVisible();
     expect(await contrast(placeholder), "placeholder text").toBeGreaterThanOrEqual(TEXT_MIN);
     // A light fill (as painted, over the card): not the dark-navy block it used to be.

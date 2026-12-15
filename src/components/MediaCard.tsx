@@ -1,7 +1,7 @@
 import { memo, useContext, useState } from "react";
 import { motion } from "framer-motion";
 import { Card, Tag, Button, Tooltip, Typography } from "antd";
-import { EyeOutlined, EyeFilled, BookOutlined, BookFilled } from "@ant-design/icons";
+import { EyeOutlined, EyeFilled, BookOutlined, BookFilled, InfoCircleOutlined } from "@ant-design/icons";
 import type { MediaType } from "../types";
 import type { MediaSummary } from "../utils/mediaSummary";
 import MarqueeTitle from "./MarqueeTitle";
@@ -102,11 +102,14 @@ const MediaCard = ({ id, type, title, posterPath, voteAverage, year, onKnowMore 
               )}
               {!year && myScore == null && "\u00a0"}
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+            {/* Every button is an icon, and the group drops to its own line when
+                the card is too narrow: a "Details" label was cut off at common
+                desktop widths. */}
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", rowGap: 4, marginTop: 4 }}>
               <Tag color={ratingColor(voteAverage)} style={{ margin: 0 }}>
                 ★ {voteAverage.toFixed(1)}
               </Tag>
-              <div style={{ display: "flex", gap: 4 }}>
+              <div style={{ display: "flex", gap: 2 }}>
                 <Tooltip title={watchedLabel}>
                   <Button
                     size="small"
@@ -153,18 +156,19 @@ const MediaCard = ({ id, type, title, posterPath, voteAverage, year, onKnowMore 
                     data-card-action="watchlist"
                   />
                 </Tooltip>
-                <Button
-                  size="small"
-                  type="primary"
-                  ghost
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onKnowMore(id, type);
-                  }}
-                  aria-label={`Know more about ${title}`}
-                >
-                  Details
-                </Button>
+                <Tooltip title="Details">
+                  <Button
+                    size="small"
+                    type="primary"
+                    ghost
+                    icon={<InfoCircleOutlined />}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onKnowMore(id, type);
+                    }}
+                    aria-label={`Details for ${title}`}
+                  />
+                </Tooltip>
               </div>
             </div>
             </>

@@ -259,6 +259,7 @@ function ActivityHeatmap({ dailyActivity }: { dailyActivity: { date: string; cou
               {week.map((day, di) => (
                 <div
                   key={di}
+                  className={day.future ? undefined : `heatmap-cell${activeIdx === wi * 7 + di ? " heatmap-cell-active" : ""}`}
                   ref={(el) => { cellRefs.current[wi * 7 + di] = el; }}
                   style={{
                     width: CELL,
@@ -291,7 +292,7 @@ function ActivityHeatmap({ dailyActivity }: { dailyActivity: { date: string; cou
         <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 8, justifyContent: "flex-end" }}>
           <span style={{ fontSize: FONT_SIZE.caption, color: token.colorTextTertiary }}>Less</span>
           {[0, 1, 2, 4, 6].map((v) => (
-            <div key={v} style={{ width: CELL, height: CELL, borderRadius: 2, backgroundColor: heatColor(v, token.colorFillTertiary) }} />
+            <div key={v} className="heatmap-cell" style={{ width: CELL, height: CELL, borderRadius: 2, backgroundColor: heatColor(v, token.colorFillTertiary) }} />
           ))}
           <span style={{ fontSize: FONT_SIZE.caption, color: token.colorTextTertiary }}>More</span>
         </div>
@@ -424,6 +425,12 @@ function StatsPage() {
     { name: "Movies", value: data.moviesCount },
     { name: "TV Shows", value: data.tvCount },
   ].filter((d) => d.value > 0);
+  // Shares go in the legend, not in labels outside the ring: those were cut off
+  // by the card at tablet width (backlog 82). Shown only when both counts are above 0.
+  const mediaTypeLegend = (name: string) => {
+    const value = name === "Movies" ? data.moviesCount : data.tvCount;
+    return `${name} ${Math.round((value / (data.moviesCount + data.tvCount)) * 100)}%`;
+  };
 
   const ratingDist = data.ratingDistribution.filter((d) => d.count > 0);
 
@@ -436,6 +443,7 @@ function StatsPage() {
 
   return (
     <motion.div
+      className="stats-page"
       variants={pageVariants}
       initial="initial"
       animate="animate"
@@ -534,15 +542,12 @@ function StatsPage() {
                     cy="50%"
                     innerRadius={55}
                     outerRadius={90}
-                    label={({ name, percent }: { name?: string; percent?: number }) =>
-                      `${name ?? ""} ${((percent ?? 0) * 100).toFixed(0)}%`
-                    }
                   >
                     {mediaTypeData.map((_, i) => (
                       <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                     ))}
                   </Pie>
-                  <Legend />
+                  <Legend formatter={mediaTypeLegend} />
                   <Tooltip content={<CustomTooltip />} />
                 </PieChart>
               </ResponsiveContainer>

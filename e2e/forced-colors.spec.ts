@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, mockAuthedBase, movieDetail, paginated } from "./fixtures";
+import { openStats, stats } from "./statsFixtures";
 import type { TMDBMovieSummary } from "../src/types/tmdb";
 import type { RatingEntryDTO } from "../src/types/domain";
 
@@ -131,4 +132,27 @@ test("the checked radio button is outlined (Anime toggle)", async ({ page }) => 
   expect(await style(pressed, "outline-style")).toBe("solid");
   const other = page.locator('.ant-btn[aria-pressed="false"]').first();
   expect(await style(other, "outline-style")).toBe("none");
+});
+
+test("the Stats charts keep their fills, with an edge", async ({ page }) => {
+  await openStats(page, stats({ totalWatched: 4, moviesCount: 3, tvCount: 1 }));
+  const bar = page.locator(".stats-page .recharts-bar-rectangle path").first();
+  const sector = page.locator(".stats-page .recharts-pie-sector path").first();
+  const cell = page.locator(".stats-page .heatmap-cell").first();
+  for (const shape of [bar, sector, cell]) {
+    await expect(shape).toBeVisible();
+    expect(await style(shape, "forced-color-adjust")).toBe("none");
+  }
+  expect(parseFloat(await style(bar, "stroke-width"))).toBeGreaterThanOrEqual(1);
+  expect(await style(sector, "stroke")).not.toBe("none");
+  expect(await style(cell, "outline-style")).toBe("solid");
+});
+
+test("the heatmap's current day is outlined in Highlight", async ({ page }) => {
+  await openStats(page, stats());
+  await page.getByRole("group", { name: /Watch activity by day/ }).focus();
+  const active = page.locator(".stats-page .heatmap-cell-active");
+  await expect(active).toHaveCount(1);
+  expect(await style(active, "outline-color")).toBe(await highlight(page));
+  expect(parseFloat(await style(active, "outline-width"))).toBeGreaterThanOrEqual(2);
 });

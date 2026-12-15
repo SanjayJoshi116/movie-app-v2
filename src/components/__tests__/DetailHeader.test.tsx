@@ -26,7 +26,7 @@ beforeAll(() => {
 
 function fakeActions(summary: TitleSummary, over: Partial<TitleActions> = {}): TitleActions {
   return {
-    summary, inWatchlist: true, watched: false, myRating: null,
+    summary, inWatchlist: true, watchedLoaded: true, watched: false, myRating: null,
     onWatchlistClick: jest.fn(), onWatchedClick: jest.fn(),
     openRating: jest.fn(), openList: jest.fn(), openMarkWatched: jest.fn(),
     ratingOpen: false, closeRating: jest.fn(), listOpen: false, closeList: jest.fn(),

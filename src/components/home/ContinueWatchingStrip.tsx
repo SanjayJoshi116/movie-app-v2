@@ -17,8 +17,6 @@ interface Show {
 }
 
 interface Props {
-  /** True once the watched history loaded: finished shows are left out. */
-  watchedReady: boolean;
   isWatched: (id: number, type: string) => boolean;
 }
 
@@ -26,9 +24,10 @@ interface Props {
  * Shows with episode progress that aren't marked watched, most recently
  * updated first (personal-home). Names and posters come from the same detail
  * request the TV page makes (shared in flight, proxy-cached); a show whose
- * details fail is still listed, by number.
+ * details fail is still listed, by number. Mount it only once the watched
+ * history loaded: finished shows are left out.
  */
-export function ContinueWatchingStrip({ watchedReady, isWatched }: Props) {
+export function ContinueWatchingStrip({ isWatched }: Props) {
   const [shows, setShows] = useState<Show[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -37,7 +36,6 @@ export function ContinueWatchingStrip({ watchedReady, isWatched }: Props) {
   const requestId = useRef(0);
 
   useEffect(() => {
-    if (!watchedReady) return;
     const id = ++requestId.current;
     // A late answer after sign-out belongs to the previous account.
     const gen = currentSessionGeneration();
@@ -63,11 +61,10 @@ export function ContinueWatchingStrip({ watchedReady, isWatched }: Props) {
         if (current()) setFailed(true);
       }
     })();
-  }, [watchedReady, retry]);
+  }, [retry]);
 
   const onRetry = useCallback(() => setRetry((n) => n + 1), []);
 
-  if (!watchedReady) return null;
   if (!failed && shows !== null && shows.length === 0) return null;
   return (
     <HomeStrip title="Continue watching" loading={!failed && shows === null} error={failed} onRetry={onRetry}>

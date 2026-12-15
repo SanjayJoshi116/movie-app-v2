@@ -1,37 +1,8 @@
 import type { Page } from "@playwright/test";
-import { test, expect, mockAuthedBase } from "./fixtures";
-import type { StatsData } from "../src/api/userApi";
+import { test, expect } from "./fixtures";
+import { localDay, openStats, stats } from "./statsFixtures";
 
-/** Local yyyy-mm-dd, `daysAgo` before today (the heatmap ends on the device's today). */
-function localDay(daysAgo = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 const dmy = (iso: string) => iso.split("-").reverse().join("-");
-
-function stats(overrides: Partial<StatsData> = {}): StatsData {
-  return {
-    totalWatched: 3, moviesCount: 3, tvCount: 0, totalRatings: 3, avgUserRating: 7.3, avgTmdbRating: 7.5,
-    ratingDistribution: Array.from({ length: 10 }, (_, i) => ({ rating: String(i + 1), count: i === 6 ? 2 : 0 })),
-    monthlyActivity: [{ month: "Jan 2026", count: 1 }, { month: "Feb 2026", count: 0 }, { month: "Mar 2026", count: 2 }],
-    topGenres: [{ genre: "Drama", count: 3 }],
-    languageBreakdown: [], decadeBreakdown: [],
-    dailyActivity: [{ date: localDay(1), count: 2 }],
-    topRatedItems: [], recentItems: [], totalRuntimeMinutes: 0, platformBreakdown: [],
-    ratingByGenre: [{ genre: "Drama", avgRating: 7.3 }],
-    reviewsWritten: 0, listsCount: 0, listsItemsCount: 0, watchlistTotal: 0, watchlistUnwatched: 0,
-    ratingHabits: { count: 3, minCount: 5, unratedCount: 2, avgOffset: null, contrarianScore: null, guiltyPleasures: [], notForYou: [] },
-    metadataPending: 0, tmdbBudgetSpent: false,
-    ...overrides,
-  };
-}
-
-async function openStats(page: Page, data: StatsData) {
-  await mockAuthedBase(page);
-  await page.route("**/api/stats/**", (route) => route.fulfill({ json: data }));
-  await page.goto("/stats");
-}
 
 const card = (page: Page, title: string) => page.locator(".ant-card").filter({ hasText: title });
 const bubble = (page: Page) => page.locator("body > div").filter({ hasText: / — \d+ items?$/ });
@@ -108,4 +79,12 @@ test("Hot takes below the minimum point to the rate page", async ({ page }) => {
   const hot = card(page, "Hot Takes");
   await expect(hot.getByText(/Rate 2 more watched titles/)).toBeVisible();
   await expect(hot.getByRole("link", { name: "Rate your watched titles" })).toHaveAttribute("href", "/watched/rate");
+});
+
+test("Movies vs TV shows each share in the legend, with no labels outside the ring", async ({ page }) => {
+  await openStats(page, stats({ totalWatched: 4, moviesCount: 3, tvCount: 1 }));
+  const donut = card(page, "Movies vs TV Shows");
+  await expect(donut.locator(".recharts-legend-item-text").filter({ hasText: "Movies 75%" })).toBeVisible();
+  await expect(donut.locator(".recharts-legend-item-text").filter({ hasText: "TV Shows 25%" })).toBeVisible();
+  await expect(donut.locator(".recharts-pie-labels")).toHaveCount(0);
 });

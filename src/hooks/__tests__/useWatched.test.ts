@@ -158,6 +158,14 @@ describe("useWatched", () => {
     expect(result.current.isWatched(7, "movie")).toBe(true);
   });
 
+  it("add() sends and keeps a placeholder title when TMDB gives none (the server refuses blank)", async () => {
+    const { result } = renderHook(() => useWatched(), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => { await result.current.add({ id: 550, type: "movie", title: "", posterPath: null, voteAverage: 7 }); });
+    expect(mockPost).toHaveBeenCalledWith("/watched/", expect.objectContaining({ title: "Untitled (#550)" }));
+    expect(result.current.watchedList.find((w) => w.id === 550)?.title).toBe("Untitled (#550)");
+  });
+
   it("toggle after the first write settles runs normally", async () => {
     const { result } = renderHook(() => useWatched(), { wrapper });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
