@@ -130,6 +130,23 @@ class PinnedBaseImageTests(SimpleTestCase):
                 self.assertRegex(ref, PINNED_IMAGE)
 
 
+class CiFreshOsPackagesTests(SimpleTestCase):
+    """ci-pipeline: the stage that upgrades OS packages never comes from CI's
+    layer cache, where an old upgrade would hide released security fixes."""
+
+    def test_the_upgrade_stage_is_built_without_cache(self):
+        for path, tag, upgrade in (
+            ("backend/Dockerfile", "cinedb-backend:ci", "apt-get upgrade"),
+            ("Dockerfile.frontend", "cinedb-frontend:ci", "apk upgrade"),
+        ):
+            with self.subTest(dockerfile=path):
+                dockerfile = _strip_comments((REPO / path).read_text(encoding="utf-8"))
+                stage = re.split(r"(?m)^FROM\s+\S+\s+AS\s+runtime$", dockerfile)
+                self.assertEqual(len(stage), 2)
+                self.assertIn(upgrade, stage[1])
+                self.assertRegex(CI, rf"tags: {tag}\s+no-cache-filters: runtime\n")
+
+
 class CiPinnedLikeTheImagesTests(SimpleTestCase):
     """ci-pipeline: CI's service images are pinned, and its runtimes are the
     versions the production images use."""

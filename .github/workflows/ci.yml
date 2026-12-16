@@ -370,6 +370,8 @@ jobs:
           push: false
           load: true
           tags: cinedb-backend:ci
+          # The stage that installs OS security fixes: from the cache it would keep old packages.
+          no-cache-filters: runtime
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend,ignore-error=true,timeout=3m
       - name: Build frontend image
@@ -380,6 +382,8 @@ jobs:
           push: false
           load: true
           tags: cinedb-frontend:ci
+          # The stage that installs OS security fixes: from the cache it would keep old packages.
+          no-cache-filters: runtime
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend,ignore-error=true,timeout=3m
       # The image as it ships: DEBUG off, read-only /app, no tests or start.py.

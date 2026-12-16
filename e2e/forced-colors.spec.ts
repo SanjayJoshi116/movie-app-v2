@@ -67,7 +67,7 @@ test("the selected sidebar entry and the poster cards keep a visible mark", asyn
 test("a switch shows whether it is on", async ({ page }) => {
   await page.goto("/movies");
   await page.getByRole("button", { name: /Toggle filters/ }).click();
-  const sw = page.getByRole("switch").first();
+  const sw = page.getByRole("switch", { name: "Include Adult Content" });
   await expect(sw).toBeVisible();
   const off = await style(sw, "background-color");
   await sw.click();
@@ -141,10 +141,11 @@ test("the Stats charts keep their fills, with an edge", async ({ page }) => {
   const cell = page.locator(".stats-page .heatmap-cell").first();
   for (const shape of [bar, sector, cell]) {
     await expect(shape).toBeVisible();
-    expect(await style(shape, "forced-color-adjust")).toBe("none");
+    // Retried: Recharts can replace a shape while it settles, and a detached one has no styles.
+    await expect(shape).toHaveCSS("forced-color-adjust", "none");
   }
-  expect(parseFloat(await style(bar, "stroke-width"))).toBeGreaterThanOrEqual(1);
-  expect(await style(sector, "stroke")).not.toBe("none");
+  await expect.poll(async () => parseFloat(await style(bar, "stroke-width"))).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => style(sector, "stroke")).toMatch(/^(?!none$)./);
   expect(await style(cell, "outline-style")).toBe("solid");
 });
 

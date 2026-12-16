@@ -43,7 +43,8 @@ class TestKeyboardCardLinks:
         ], "crew": []}}
         mock_movie_detail_routes(authed_page, 100, detail=detail)
         authed_page.goto("/movie/100")
-        expect(authed_page.get_by_role("link", name="Brad Pitt", exact=True)).to_have_attribute(
+        # The whole card is the link, so its text names it: actor, then role.
+        expect(authed_page.get_by_role("link", name="Brad Pitt Tyler Durden", exact=True)).to_have_attribute(
             "href", "/person/287", timeout=10_000
         )
 

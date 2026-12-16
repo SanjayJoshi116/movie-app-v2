@@ -153,9 +153,13 @@ test("a picked service is marked under Where to Watch", async ({ page, isMobile 
   if (isMobile) await page.getByRole("button", { name: "More navigation options" }).click();
   await page.getByRole("button", { name: "Edit profile" }).click();
   await page.getByRole("tab", { name: "Data & TMDB" }).click();
-  await page.getByRole("combobox", { name: "My services" }).fill("Netf");
+  const picker = page.getByRole("combobox", { name: "My services" });
+  // antd keeps the input read-only until the select is open.
+  await page.locator(".ant-select", { has: page.locator("#profile-services") }).click();
+  await picker.fill("Netf");
   await page.locator(".ant-select-item-option[title=\"Netflix\"]").click();
   await expect(page.getByText("Added Netflix to your services")).toBeVisible();
+  await picker.blur(); // a multiple select stays open after a pick, over the dialog
   await page.locator(".ant-modal").filter({ hasText: "Edit Profile" }).getByRole("button", { name: "Close" }).click();
 
   await expect(logos.first()).toHaveAttribute("alt", "Netflix (your service)");
@@ -310,7 +314,8 @@ test.describe("Person crew credits", () => {
     const panel = page.getByRole("tabpanel");
     const links = panel.getByRole("link");
     await expect(links).toHaveCount(2);
-    await expect(links.nth(0)).toHaveAccessibleName("New Film");
+    // A whole-card link is named by its text, the jobs included.
+    await expect(links.nth(0)).toHaveAccessibleName("New Film Director, Writer");
     await expect(links.nth(0)).toHaveAttribute("href", "/movie/3");
     await expect(panel.getByText("Director, Writer")).toBeVisible();
     // The acting cameo is still there, in its own tab.

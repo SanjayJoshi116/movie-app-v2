@@ -5,6 +5,13 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- **CI's images get current OS security fixes**: the layer that upgrades Debian and Alpine packages came from CI's build cache, so the backend image kept an old `passwd` (CVE-2026-150246) after the fix was out. CI now builds that stage without the cache.
+
+### Tests
+- e2e specs that CI failed on 0.53.0, all faults in the specs: two still expected a whole-card link to be named by its title alone (changed in 0.50.6), the services picker was typed into before it was open, the forced-colors switch check clicked the new "On my services" switch, and the Stats charts check could read a shape Recharts had just replaced.
+- The `visual` baselines are refreshed, pending since 0.50.3: 13 of 42 changed (Movies, For You, Stats on tablet), from the `update-visual-baselines` run 49786975723, each compared with the old one. They show the Details icon, the wrapped card row, the score tags' black text, the donut legend, and the avatar and selected menu colors.
+
 ## [0.53.0] - 2026-12-16
 
 Undo for instant removals and the streaming services you have. Adds a migration (`0048_streaming_services`).

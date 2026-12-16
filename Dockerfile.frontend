@@ -26,10 +26,11 @@ ENV INLINE_RUNTIME_CHUNK=false
 # package.json at build time; .env.* files are untracked by policy.
 RUN REACT_APP_VERSION="$(node -p "require('./package.json').version")" npm run build
 
-FROM nginx:1.31.11-alpine3.24@sha256:05bbdd396baa23e1a0d84ea5d8794b5fc2ff3f1039570159041fd859d7fec96e
+FROM nginx:1.31.11-alpine3.24@sha256:05bbdd396baa23e1a0d84ea5d8794b5fc2ff3f1039570159041fd859d7fec96e AS runtime
 
 # Alpine security fixes land before Docker Hub rebuilds the pinned tag, so take
-# them at build time (Trivy gates the result in CI).
+# them at build time (Trivy gates the result in CI, which builds this stage
+# without its layer cache: a cached upgrade misses new fixes).
 RUN apk upgrade --no-cache
 
 COPY --from=builder /app/build /usr/share/nginx/html
