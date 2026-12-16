@@ -29,6 +29,8 @@ it("opens on ? and closes on Escape with focus restored", async () => {
   expect(dialog).toHaveTextContent("Card above or below");
   expect(dialog).toHaveTextContent("Add to or remove from the watchlist");
   expect(dialog).toHaveTextContent("Skip this title");
+  expect(dialog).toHaveTextContent("/Go to the search box");
+  expect(dialog).toHaveTextContent("?Show this list");
   fireEvent.keyDown(dialog, { key: "Escape", code: "Escape", keyCode: 27 });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(link).toHaveFocus());

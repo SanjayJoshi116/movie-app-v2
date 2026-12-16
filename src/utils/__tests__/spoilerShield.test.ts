@@ -20,11 +20,13 @@ describe("isEpisodeHidden", () => {
     expect(isEpisodeHidden(1, 20, at)).toBe(false);
   });
 
-  it("never hides specials", () => {
-    expect(isEpisodeHidden(0, 9, { season: 1, episode: 2 })).toBe(false);
+  it("hides every special while there is progress", () => {
+    expect(isEpisodeHidden(0, 1, at)).toBe(true);
+    expect(isEpisodeHidden(0, 9, { season: 1, episode: 2 })).toBe(true);
   });
 
   it("hides nothing without progress", () => {
     expect(isEpisodeHidden(5, 5, null)).toBe(false);
+    expect(isEpisodeHidden(0, 1, null)).toBe(false);
   });
 });

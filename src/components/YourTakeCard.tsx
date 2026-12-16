@@ -2,11 +2,14 @@ import { Button, Card, Space, Typography } from "antd";
 import { EditOutlined, StarFilled } from "@ant-design/icons";
 import { FONT_SIZE } from "../constants/typography";
 import { formatDateInTz } from "../utils/formatDate";
-import { formatUserScore } from "../utils/userScore";
+import { formatUserScore, scoreGapText } from "../utils/userScore";
 import type { RatingEntry } from "../types";
 
 interface Props {
   rating: RatingEntry;
+  /** TMDB's score and vote count as the page loaded them, not the stored copy. */
+  tmdbScore?: number;
+  tmdbVotes?: number;
   /** Opens the page's rating dialog (the same one as the header's Rate). */
   onEdit: () => void;
 }
@@ -15,8 +18,9 @@ interface Props {
  * The user's own rating and review, first in a detail page's Reviews section
  * (your-take-card). Read from the ratings already loaded, never a request.
  */
-export function YourTakeCard({ rating, onEdit }: Props) {
+export function YourTakeCard({ rating, tmdbScore, tmdbVotes, onEdit }: Props) {
   const review = (rating.review ?? "").trim();
+  const gapText = scoreGapText(rating.userRating, tmdbScore, tmdbVotes);
   return (
     <Card size="small">
       <Space direction="vertical" size={8} style={{ width: "100%" }}>
@@ -26,6 +30,9 @@ export function YourTakeCard({ rating, onEdit }: Props) {
           <span className="accent-figure" style={{ fontSize: FONT_SIZE.emphasis, fontWeight: 600 }}>
             <StarFilled aria-hidden /> {formatUserScore(rating.userRating)}/10
           </span>
+          {gapText && (
+            <Typography.Text type="secondary" style={{ fontSize: FONT_SIZE.caption }}>{gapText}</Typography.Text>
+          )}
           {/* ratedAt is an instant: the device's day, never its UTC date part. */}
           <Typography.Text type="secondary" style={{ fontSize: FONT_SIZE.caption }}>
             Rated {formatDateInTz(rating.ratedAt)}

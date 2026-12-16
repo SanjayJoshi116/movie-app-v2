@@ -218,7 +218,8 @@ const EpisodeGuide = ({
                               {ep.runtime}m
                             </Tag>
                           )}
-                          {ep.vote_average > 0 && (
+                          {/* A 9.9 among 8s gives away the big episode. */}
+                          {!hidden && ep.vote_average > 0 && (
                             <Tag icon={<StarFilled style={{ color: RATING_GOLD }} />} color="default" style={{ fontSize: FONT_SIZE.caption }}>
                               {ep.vote_average.toFixed(1)}
                             </Tag>

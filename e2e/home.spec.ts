@@ -1,4 +1,5 @@
-import { test, expect, mockAuthedBase, paginated, tvDetail } from "./fixtures";
+import { test, expect, mockAuthedBase, paginated } from "./fixtures";
+import type { UpNextData } from "../src/api/userApi";
 import type { WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
 
 // personal-home: the signed-in start page, its strips and links, the root
@@ -18,16 +19,19 @@ const LISTED = {
   pinnedAt: "2026-01-02T00:00:00Z", addedAt: "2026-01-01T00:00:00Z",
 } satisfies WatchlistEntryDTO;
 
+const UP_NEXT = {
+  items: [{
+    id: 95396, title: "Severance", posterPath: null, season: 2, episode: 5, updatedAt: "2026-12-01T00:00:00Z",
+    status: "behind", behind: 4, next: null, ended: false,
+  }],
+  pending: 0,
+} satisfies UpNextData;
+
 test.beforeEach(async ({ page }) => {
   await mockAuthedBase(page);
   await page.route("**/api/watched/**", (route) => route.fulfill({ json: paginated([WATCHED]) }));
   await page.route("**/api/watchlist/**", (route) => route.fulfill({ json: paginated([LISTED]) }));
-  await page.route("**/api/episode-progress/**", (route) =>
-    route.fulfill({ json: paginated([{ showId: 95396, season: 2, episode: 5 }]) })
-  );
-  await page.route("**/api/tmdb/tv/95396**", (route) =>
-    route.fulfill({ json: tvDetail({ id: 95396, name: "Severance" }) })
-  );
+  await page.route("**/api/up-next/**", (route) => route.fulfill({ json: UP_NEXT }));
 });
 
 test("the root opens Home with its strips, each linking onward", async ({ page }) => {
@@ -36,12 +40,22 @@ test("the root opens Home with its strips, each linking onward", async ({ page }
   await expect(page).toHaveTitle(/Home/);
 
   const continueRow = page.getByRole("region", { name: "Continue watching" });
-  await expect(continueRow.getByRole("link", { name: "Severance, S2 E5" })).toHaveAttribute("href", "/tv/95396?season=2");
+  await expect(continueRow.getByRole("link", { name: "Severance, S2 E5, 4 more aired" })).toHaveAttribute("href", "/tv/95396?season=2");
   await expect(page.getByRole("region", { name: "To rate" }).getByRole("link", { name: "Rate them" })).toBeVisible();
   await expect(page.getByRole("region", { name: "From your watchlist" }).getByRole("link", { name: "Fight Club, Pinned" })).toBeVisible();
   await expect(page.getByRole("region", { name: "On this day" }).getByRole("link", { name: "Heat, 1 year ago" })).toBeVisible();
   // The base mock's For You answer has no section: no strip.
   await expect(page.getByRole("region", { name: /For You/ })).toHaveCount(0);
+});
+
+test("Continue watching leads to Up Next", async ({ page }) => {
+  await page.goto("/home");
+  await page.getByRole("region", { name: "Continue watching" }).getByRole("link", { name: "See all" }).click();
+  await expect(page).toHaveURL("/up-next");
+  await expect(page).toHaveTitle("Up Next · CINE DB");
+  const behind = page.getByRole("region", { name: "Behind" });
+  await expect(behind.getByRole("link", { name: /Severance.*S2 E5, 4 more episodes aired/ })).toHaveAttribute("href", "/tv/95396");
+  await expect(page.getByRole("region", { name: "Stalled" })).toHaveCount(0);
 });
 
 test("the sidebar wordmark opens Home", async ({ page, isMobile }) => {

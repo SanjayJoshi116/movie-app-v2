@@ -844,10 +844,35 @@ export interface EpisodeProgressData {
 export const getAllEpisodeProgress = () =>
   fetchAllPages<EpisodeProgressData>(userApi, "/episode-progress/");
 
-/** The most recently updated shows' progress, one page (personal-home's
- *  Continue watching). The list is ordered newest update first. */
-export const getRecentEpisodeProgress = (pageSize: number) =>
-  userApi.get<{ results: EpisodeProgressData[] }>("/episode-progress/", { params: { page: 1, page_size: pageSize } });
+/** `unknown`: TMDB's details don't place the user. `unchecked`: they haven't arrived. */
+export type UpNextStatus = "behind" | "stalled" | "caught_up" | "unknown" | "unchecked";
+
+/** A show in progress and whether episodes are waiting (up-next). */
+export interface UpNextItem {
+  id: number;
+  /** "" when TMDB's details haven't arrived. */
+  title: string;
+  posterPath: string | null;
+  season: number;
+  episode: number;
+  updatedAt: string;
+  status: UpNextStatus;
+  /** Regular episodes aired after the tracked one; null when not countable. */
+  behind: number | null;
+  next: { season: number; episode: number; date: string } | null;
+  ended: boolean;
+}
+
+export interface UpNextData {
+  /** Most recently updated first. */
+  items: UpNextItem[];
+  /** Shows whose details weren't fetched this time: asking again gets more. */
+  pending: number;
+}
+
+/** Shows in progress with their status: all of them, or the `limit` most recently updated. */
+export const fetchUpNext = (limit?: number) =>
+  userApi.get<UpNextData>("/up-next/", { params: { limit } });
 
 export const getEpisodeProgress = (showId: number) =>
   userApi.get<EpisodeProgressData | null>(`/episode-progress/${showId}/`);

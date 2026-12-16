@@ -6,7 +6,11 @@ Fetches run on social_views.FOLLOWED_POOL (HTTP only, no DB or cache access in
 the worker: the production cache is DB-backed), at most FETCHES_PER_CALL at
 once, until the deadline; ones still running then are kept by their done
 callback and cached by the next call on its request thread. A failed fetch
-(`fetch_one` returning None) is never cached, so the next call retries."""
+(`fetch_one` returning None) is never cached, so the next call retries.
+
+With `keep`, each value also gets a second, longer-lived entry: an id whose
+value has expired and couldn't be fetched again is answered from it, as the
+TMDB proxy answers with its saved copy."""
 import logging
 import threading
 import time
@@ -23,10 +27,12 @@ MAX_LATE_RESULTS = 200
 
 
 class DeadlineFetcher:
-    def __init__(self, *, alias, key, ttl, fetch_one, label):
+    def __init__(self, *, alias, key, ttl, fetch_one, label, keep=None):
         """`key(id)` names the cache entry; `fetch_one(id)` returns the value
-        to cache, or None for a failure (HTTP only)."""
+        to cache, or None for a failure (HTTP only). `keep`: seconds the
+        fallback copy lives (None: no such copy)."""
         self.alias, self.key, self.ttl, self.fetch_one, self.label = alias, key, ttl, fetch_one, label
+        self.keep = keep
         self.late_results = {}
         self.late_pending = set()
         self._lock = threading.Lock()
@@ -34,10 +40,22 @@ class DeadlineFetcher:
     def cache(self):
         return caches[self.alias]
 
+    def kept_key(self, item_id):
+        return f"{self.key(item_id)}:kept"
+
+    def _read(self, ids, key):
+        found = self.cache().get_many([key(i) for i in ids])
+        return {i: found[key(i)] for i in ids if key(i) in found}
+
+    def _with_kept(self, ids, found):
+        """`found` plus the fallback copies of the ids it lacks."""
+        missing = [i for i in ids if i not in found]
+        return {**self._read(missing, self.kept_key), **found} if self.keep and missing else found
+
     def cached(self, ids):
-        """{id: value} for the ids whose value is cached. Cache only, no TMDB call."""
-        found = self.cache().get_many([self.key(i) for i in ids])
-        return {i: found[self.key(i)] for i in ids if self.key(i) in found}
+        """{id: value} for the ids whose value or fallback copy is cached:
+        what `fetch` would answer without fetching. Cache only, no TMDB call."""
+        return self._with_kept(ids, self._read(ids, self.key))
 
     def take_late_results(self):
         with self._lock:
@@ -56,16 +74,19 @@ class DeadlineFetcher:
     def _store(self, store, by_id):
         if by_id:
             store.set_many({self.key(i): v for i, v in by_id.items()}, self.ttl)
+            if self.keep:
+                store.set_many({self.kept_key(i): v for i, v in by_id.items()}, self.keep)
 
     def _run_one(self, item_id):
         return item_id, self.fetch_one(item_id)
 
     def fetch(self, ids, deadline, max_fetch):
         """{id: value} for `ids`: cached ones, plus at most `max_fetch` uncached
-        ones fetched until `deadline` (time.monotonic())."""
+        ones fetched until `deadline` (time.monotonic()), plus the fallback
+        copies of the rest."""
         store = self.cache()
         self._store(store, self.take_late_results())
-        found = self.cached(ids)
+        found = self._read(ids, self.key)
         to_fetch = [i for i in dict.fromkeys(ids) if i not in found][:max_fetch]
 
         queued, running = deque(to_fetch), set()
@@ -91,4 +112,4 @@ class DeadlineFetcher:
                     with self._lock:
                         self.late_pending.add(future)
                     future.add_done_callback(self._keep_late)
-        return found
+        return self._with_kept(ids, found)

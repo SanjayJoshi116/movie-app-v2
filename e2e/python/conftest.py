@@ -344,8 +344,10 @@ def mock_base_django_routes(page: Page) -> None:
     page.route("**/api/notifications/muted/**", lambda r: fulfill_json(r, paginated([])))
     # Titles hidden from For You: read by Export All and For You's Hidden list.
     page.route("**/api/recommendations/dismissed/**", lambda r: fulfill_json(r, paginated([])))
-    # Home (personal-home): Continue watching's progress page and the For You strip. Empty by default.
+    # Every show's progress (backup export); a TV page's own overrides it.
     page.route("**/api/episode-progress/**", lambda r: fulfill_json(r, paginated([])))
+    # Home (personal-home): Continue watching (up-next) and the For You strip. Empty by default.
+    page.route("**/api/up-next/**", lambda r: fulfill_json(r, {"items": [], "pending": 0}))
     page.route(
         "**/api/recommendations/for-you/**",
         lambda r: fulfill_json(r, {"status": "ready", "sections": [], "detailsPending": 0, "tmdbBudgetSpent": False, "seedCount": 0}),

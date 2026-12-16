@@ -480,6 +480,26 @@ class TestLiveFrontendShapes:
             "id": (int, REQ), "name": (str, REQ), "logo_path": (str, NULLABLE),
         })
 
+    def test_find_by_imdb_id(self):
+        # paste-link: src/utils/titleLink.ts findDestination reads the first
+        # entry's id, or an episode's show and season.
+        feature = "IMDb links"
+        for imdb_id, key, expected in (
+            ("tt0137523", "movie_results", MOVIE_ID),
+            ("tt0903747", "tv_results", TV_ID),
+            ("nm0000093", "person_results", ACTOR_ID),
+        ):
+            path = f"find/{imdb_id}"
+            data = proxy_get(feature, path, {"external_source": "imdb_id"})
+            assert_items(feature, f"{path} {key}", data.get(key), {"id": (int, REQ)})
+            assert data[key][0]["id"] == expected, f"{feature} {path}: found another id"
+        path = "find/tt2301451"  # an episode of TV_ID
+        data = proxy_get(feature, path, {"external_source": "imdb_id"})
+        assert_items(feature, f"{path} tv_episode_results", data.get("tv_episode_results"), {
+            "show_id": (int, REQ), "season_number": (int, REQ),
+        })
+        assert data["tv_episode_results"][0]["show_id"] == TV_ID, f"{feature} {path}: found another show"
+
     def test_tv_detail(self):
         path = f"tv/{TV_ID}"
         data = proxy_get("TV detail", path, {"append_to_response": TV_APPEND})
@@ -774,6 +794,9 @@ class TestLiveQuerySanity:
         feature = "Show news"
         ended = backend_call(feature, show_news._fetch_show, TV_ID)
         assert ended["name"] and ended["last"] is not None, f"{feature}: tv/{TV_ID} lost its last episode"
+        # up-next: the cleaned season sizes it counts episodes with.
+        assert [1, 7] in ended["seasons"], f"{feature}: tv/{TV_ID} lost its season sizes"
+        assert all(number >= 1 for number, _count in ended["seasons"]), f"{feature}: specials counted as a season"
         raw = backend_call(feature, tmdb_client._get, f"/tv/{TV_ID}")
         assert_items(feature, f"tv/{TV_ID} seasons", raw.get("seasons"), {
             "season_number": (int, REQ), "episode_count": (int, REQ),

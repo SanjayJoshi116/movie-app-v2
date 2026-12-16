@@ -12,6 +12,7 @@ from .notifications_views import (
     mark_notifications_seen, muted_bulk, muted_detail, muted_list, new_release_notifications,
 )
 from .health_views import health
+from .up_next_views import up_next
 
 urlpatterns = [
     # Health check
@@ -87,6 +88,7 @@ urlpatterns = [
     path("stats/", stats_views.stats),
 
     # Episode Progress
+    path("up-next/", up_next),
     path("episode-progress/", social_views.episode_progress_list),
     path("episode-progress/bulk/", social_views.episode_progress_bulk),
     path("episode-progress/<int:show_id>/", social_views.episode_progress),

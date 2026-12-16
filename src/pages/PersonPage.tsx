@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -12,13 +12,14 @@ import {
   fetchPersonTVCredits,
   fetchPersonImages,
 } from "../api/tmdb";
+import { useWatchedContext } from "../context/WatchedContext";
 import { useFollowedPeople } from "../hooks/useFollowedPeople";
 import { FollowScopeSelect } from "../components/FollowScopeSelect";
 import { personLabel } from "../utils/personLabel";
 import { useToast } from "../hooks/useToast";
 import { MediaCardGrid } from "../components/MediaCardGrid";
 import { PosterPlaceholder } from "../components/PosterPlaceholder";
-import { formatDateDMY } from "../utils/formatDate";
+import { formatDateDMY, localISODate } from "../utils/formatDate";
 import { getApiError } from "../utils/apiError";
 import { settledData, isNotFound } from "../utils/settled";
 import { arrayOr, isRecord } from "../utils/appended";
@@ -32,9 +33,10 @@ import type {
   TMDBImage,
   TMDBPersonImages,
 } from "../types";
-import { mergeCredits, mergeCrew, sortCreditsNewestFirst } from "../utils/personCredits";
+import { creditDate, isDirected, mergeCredits, mergeCrew, seenCount, sortCreditsNewestFirst } from "../utils/personCredits";
 import { pageVariants, IMG_URL } from "../constants/ui";
 import { FONT_SIZE } from "../constants/typography";
+import { titleKey } from "../utils/titleKey";
 import { goBack } from "../utils/goBack";
 import { usePageTitle, detailPageTitle } from "../hooks/usePageTitle";
 import type { DetailHeadings } from "../hooks/usePageTitle";
@@ -67,6 +69,14 @@ function PersonPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeCreditsTab = searchParams.get("tab");
   const { isFollowing, follow, unfollow, error: followStatusError, loading: followStatusLoading } = useFollowedPeople();
+  const { watchedList, hasLoaded: watchedLoaded, isLoading: watchedLoading } = useWatchedContext();
+  // Null before the watched history has loaded (or after its load failed):
+  // every credit would read as unseen, so nothing is marked or counted. A set,
+  // since `isWatched` scans the whole history and every credit asks.
+  const seenKeys = useMemo(
+    () => (watchedLoaded && !watchedLoading ? new Set(watchedList.map((w) => titleKey(w.id, w.type))) : null),
+    [watchedList, watchedLoaded, watchedLoading],
+  );
   const { showSuccess, showError } = useToast();
   const [person, setPerson] = useState<TMDBPerson | null>(null);
   const [movieCredits, setMovieCredits] = useState<TMDBPersonCredits | null>(null);
@@ -166,22 +176,38 @@ function PersonPage() {
   type TabItem = { key: string; label: string; children: ReactNode };
   const crew = mergeCrew(movieCredits?.crew ?? [], tvCredits?.crew ?? []);
 
+  // Part of the card's visible text, so it's in the link's name too.
+  const withSeen = (subtitle: string | undefined, creditId: number, type: "movie" | "tv") =>
+    [subtitle, seenKeys?.has(titleKey(creditId, type)) ? "Seen" : ""].filter(Boolean).join(", ") || undefined;
+  const today = localISODate(new Date());
+  const seenLine = (films: Array<{ id: number; date: string }>, text: (seen: number, total: number) => string) => {
+    if (!seenKeys) return null;
+    const { seen, total } = seenCount(films, (filmId) => seenKeys.has(titleKey(filmId, "movie")), today);
+    return total > 0 ? <Typography.Paragraph strong>{text(seen, total)}</Typography.Paragraph> : null;
+  };
+
   const rawTabItems = ([
     movieCredits && movieCredits.cast.length > 0
       ? {
           key: "movies",
           label: `Movies (${movieCredits.cast.length})`,
           children: (
-            <MediaCardGrid
-              items={movieCredits.cast.map((c) => ({
-                id: c.id,
-                posterPath: c.poster_path,
-                name: "title" in c ? c.title : c.name,
-                subtitle: c.character,
-              }))}
-              mediaType="movie"
-              limit={movieCredits.cast.length}
-            />
+            <>
+              {seenLine(
+                movieCredits.cast.map((c) => ({ id: c.id, date: creditDate(c) })),
+                (seen, total) => `${seen} of ${total} seen`,
+              )}
+              <MediaCardGrid
+                items={movieCredits.cast.map((c) => ({
+                  id: c.id,
+                  posterPath: c.poster_path,
+                  name: "title" in c ? c.title : c.name,
+                  subtitle: withSeen(c.character, c.id, "movie"),
+                }))}
+                mediaType="movie"
+                limit={movieCredits.cast.length}
+              />
+            </>
           ),
         }
       : null,
@@ -195,7 +221,7 @@ function PersonPage() {
                 id: c.id,
                 posterPath: c.poster_path,
                 name: "name" in c ? c.name : c.title,
-                subtitle: c.character,
+                subtitle: withSeen(c.character, c.id, "tv"),
               }))}
               mediaType="tv"
               limit={tvCredits.cast.length}
@@ -207,7 +233,19 @@ function PersonPage() {
       ? {
           key: "crew",
           label: `Crew (${crew.length})`,
-          children: <MediaCardGrid items={crew} mediaType="movie" limit={crew.length} />,
+          children: (
+            <>
+              {seenLine(
+                crew.filter((c) => c.mediaType === "movie" && isDirected(c)),
+                (seen, total) => `Directed: ${seen} of ${total} films seen`,
+              )}
+              <MediaCardGrid
+                items={crew.map((c) => ({ ...c, subtitle: withSeen(c.subtitle, c.id, c.mediaType) }))}
+                mediaType="movie"
+                limit={crew.length}
+              />
+            </>
+          ),
         }
       : null,
     images && images.profiles.length > 0

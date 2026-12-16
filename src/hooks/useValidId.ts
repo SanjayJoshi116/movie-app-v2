@@ -1,12 +1,5 @@
 import { useParams } from "react-router-dom";
-import { INT32_MAX } from "../constants/limits";
-
-/** A route id as a TMDB id (positive integer, no sign/leading zeros, ≤ INT32_MAX), else null. */
-export function parseTmdbId(raw: string | undefined): number | null {
-  if (!raw || !/^[1-9]\d{0,9}$/.test(raw)) return null;
-  const n = Number(raw);
-  return n <= INT32_MAX ? n : null;
-}
+import { parseTmdbId } from "../utils/tmdbId";
 
 /**
  * The `:id` route param, validated before it reaches a TMDB proxy path.

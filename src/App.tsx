@@ -35,6 +35,7 @@ const RateQueuePage = lazyPage(() => import("./pages/RateQueuePage"));
 const DidNotFinishPage = lazyPage(() => import("./pages/DidNotFinishPage"));
 const RatingsPage = lazyPage(() => import("./pages/RatingsPage"));
 const PersonalHomePage = lazyPage(() => import("./pages/PersonalHomePage"));
+const UpNextPage = lazyPage(() => import("./pages/UpNextPage"));
 const CollectionPage = lazyPage(() => import("./pages/CollectionPage"));
 const DiscoverByPage = lazyPage(() => import("./pages/DiscoverByPage"));
 const WelcomePage = lazyPage(() => import("./pages/WelcomePage"));
@@ -188,6 +189,7 @@ function AppInner() {
             <Routes location={location} key={location.pathname}>
               <Route path="/" element={<Navigate to="/home" replace />} />
               <Route path="/home" element={<ErrorBoundary><PersonalHomePage /></ErrorBoundary>} />
+              <Route path="/up-next" element={<ErrorBoundary><UpNextPage /></ErrorBoundary>} />
               <Route
                 path="/movies"
                 element={

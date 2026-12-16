@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Input, Dropdown, Typography } from "antd";
-import type { MenuProps } from "antd";
+import type { InputRef, MenuProps } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useUIContext } from "../context/UIContext";
 import { useRecentSearches } from "../hooks/useRecentSearches";
+import { hasCommandModifier, isForeignTarget } from "../utils/keyTargets";
+import { parseTitleLink } from "../utils/titleLink";
 import { FONT_SIZE } from "../constants/typography";
 
 const CLEAR_KEY = "__clear__";
@@ -13,9 +15,11 @@ type MenuItem = Required<MenuProps>["items"][number];
 interface Props {
   /** The input's id. Each mounted search box needs its own (the sidebar's and the phone drawer's can both be in the page). */
   id?: string;
+  /** `/` pressed anywhere on the page moves here (the sidebar's box only). */
+  slashKey?: boolean;
 }
 
-const SearchBox = ({ id = "global-search" }: Props) => {
+const SearchBox = ({ id = "global-search", slashKey = false }: Props) => {
   const { setSearchTerm, searchTerm } = useUIContext();
   const [inputValue, setInputValue] = useState(searchTerm);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -30,6 +34,21 @@ const SearchBox = ({ id = "global-search" }: Props) => {
   const { recents, addRecent, clearRecents } = useRecentSearches();
   const navigate = useNavigate();
   const location = useLocation();
+  const inputRef = useRef<InputRef>(null);
+
+  useEffect(() => {
+    if (!slashKey) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.repeat || e.defaultPrevented || hasCommandModifier(e) || isForeignTarget(e.target)) return;
+      // Hidden (a phone, the collapsed sidebar): leave the key to the browser.
+      const input = inputRef.current?.input;
+      if (!input || input.getClientRects().length === 0) return;
+      e.preventDefault();
+      inputRef.current?.focus({ cursor: "all" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [slashKey]);
 
   const handleSearch = (value: string) => {
     if (value === CLEAR_KEY) {
@@ -42,9 +61,17 @@ const SearchBox = ({ id = "global-search" }: Props) => {
       setSearchTerm("");
       return;
     }
+    setDropdownOpen(false);
+    // A link from another site opens a page (the search page resolves it), so
+    // it neither stays in the box nor joins the recent searches.
+    if (parseTitleLink(trimmed)) {
+      setSearchTerm("");
+      setInputValue("");
+      navigate(`/search?${new URLSearchParams({ q: trimmed })}`);
+      return;
+    }
     setSearchTerm(trimmed);
     addRecent(trimmed);
-    setDropdownOpen(false);
     // Term in the URL (reloadable, shareable); keep the current tab when re-searching.
     const params = new URLSearchParams({ q: trimmed });
     const tab = location.pathname === "/search" ? new URLSearchParams(location.search).get("tab") : null;
@@ -85,6 +112,7 @@ const SearchBox = ({ id = "global-search" }: Props) => {
       getPopupContainer={(triggerNode) => (triggerNode.parentElement as HTMLElement) ?? document.body}
     >
       <Input.Search
+        ref={inputRef}
         id={id}
         name="search"
         autoComplete="off"

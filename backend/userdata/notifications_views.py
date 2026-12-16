@@ -14,11 +14,11 @@ from . import library_limits
 from .bulk_import import bulk_import, timestamp_or_now
 from .company_news import cached_companies, fetch_companies
 from .models import (
-    MEDIA_TYPES, EpisodeProgress, FollowedCompany, FollowedPerson, MutedTitle, NotificationCheckpoint, WatchedEntry,
+    MEDIA_TYPES, FollowedCompany, FollowedPerson, MutedTitle, NotificationCheckpoint,
 )
 from .pagination import DefaultPagination
 from .serializers import BulkMutedTitleSerializer, MutedTitleSerializer
-from .show_news import SHOW_NEWS_MAX_SHOWS, cached_shows, fetch_shows
+from .show_news import cached_shows, fetch_shows, tracked_shows
 from .social_views import (
     _fetch_followed_people_credits, cached_recent_credits, credit_date, credit_ids, credit_item, credits_in_scope,
     muted_keys, parse_day, person_name, watched_keys_for,
@@ -78,18 +78,6 @@ def _window_items(results, today, watched, limit=MAX_ITEMS):
             }, key))
     items.sort(key=lambda pair: pair[0]["releaseDate"], reverse=True)
     return items if limit is None else items[:limit]
-
-
-def _tracked_shows(user):
-    """The user's EpisodeProgress rows for show news: the SHOW_NEWS_MAX_SHOWS
-    most recently updated, watched shows left out (one query on those ids)."""
-    rows = list(EpisodeProgress.objects.filter(user=user).order_by("-updated_at", "-id")[:SHOW_NEWS_MAX_SHOWS])
-    if not rows:
-        return []
-    watched = set(WatchedEntry.objects.filter(
-        user=user, media_type="tv", media_id__in=[r.show_id for r in rows],
-    ).values_list("media_id", flat=True))
-    return [r for r in rows if r.show_id not in watched]
 
 
 def _show_items(rows, facts, today):
@@ -195,7 +183,7 @@ def new_release_notifications(request):
         request.user, max_fetch=NOTIFICATIONS_MAX_FETCH, budget_seconds=NOTIFICATIONS_BUDGET_SECONDS,
         summary_only=True, deadline=deadline,
     )
-    show_rows = _tracked_shows(request.user)
+    show_rows = tracked_shows(request.user)
     hidden = _hidden_keys(request.user, credit_ids(results) | {r.show_id for r in show_rows})
     # No TMDB fetches for muted shows' news.
     show_rows = [r for r in show_rows if (r.show_id, "tv") not in hidden]
@@ -242,7 +230,7 @@ def mark_notifications_seen(request):
     followed = list(FollowedPerson.objects.filter(user=request.user))
     summaries = cached_recent_credits([fp.person_id for fp in followed])
     results = [(fp, summaries.get(fp.person_id, [])) for fp in followed]
-    show_rows = _tracked_shows(request.user)
+    show_rows = tracked_shows(request.user)
     facts = cached_shows([r.show_id for r in show_rows]) if show_rows else {}
     # Studio news from the cache only, like show facts.
     studios = _studios(request.user)

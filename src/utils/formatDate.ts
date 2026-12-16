@@ -19,6 +19,9 @@ export function localISODate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** Whether a title dated `date` (yyyy-mm-dd) is out on `today` (the device's day); an undated one isn't. */
+export const isReleased = (date: string, today: string) => date !== "" && date <= today;
+
 // Fixed locale: dates are formatted the same everywhere (see formatDateDMY).
 // Formatters by zone and options: building one costs far more than using it,
 // and a long watched history is formatted entry by entry ("On this day", exports).

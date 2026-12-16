@@ -66,6 +66,9 @@ start.ps1
 /verify_*.js
 /verify_*.py
 /verify_*.zip
+# personal library exports (IMDb, Letterboxd, own backups) used to check the imports
+/*.csv
+/*.zip
 # temporary Playwright specs for screenshots/measurements (deleted after use)
 /e2e/verify_*.ts
 # temporary Jest probes (CRA only finds tests under src/)

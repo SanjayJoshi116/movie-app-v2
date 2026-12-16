@@ -228,6 +228,7 @@ REST_FRAMEWORK = {
         "password_reset_confirm": "10/hour",
         "tmdb_proxy": "120/min",
         "notifications": "30/min",
+        "up_next": "30/min",
         "followed_recs": "30/min",
         "tmdb_library": "60/min",
         "tmdb_push": "60/min",

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, mockAuthedBase } from "./fixtures";
+import { test, expect, mockAuthedBase, movieDetail } from "./fixtures";
 
 // view-state-restore spec: a search is addressable by URL (term + tab).
 
@@ -74,4 +74,40 @@ test("the search box shows the term from the address and from a picked recent se
   await page.getByRole("menuitem", { name: "fincher" }).click();
   await expect(page.getByText("Person for fincher")).toBeVisible();
   await expect(await openBox()).toHaveValue("fincher");
+});
+
+test.describe("links from other sites (paste-link)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/tmdb/movie/100**", (r) => r.fulfill({ json: movieDetail() }));
+  });
+
+  const paste = async (page: Page, project: string, text: string) => {
+    if (project === "mobile-chrome") {
+      await page.locator(".app-bottom-nav").getByRole("button", { name: "Search" }).click();
+    }
+    const box = page.getByPlaceholder(/search movies/i).filter({ visible: true });
+    await box.fill(text);
+    await box.press("Enter");
+  };
+
+  test("a TMDB link opens its page, and Back returns to the page before", async ({ page }, testInfo) => {
+    await page.goto("/lists");
+    await expect(page).toHaveTitle("My Lists · CINE DB");
+    await paste(page, testInfo.project.name, "https://www.themoviedb.org/movie/100-movie-1?language=de");
+    await expect(page).toHaveURL("/movie/100");
+    await expect(page).toHaveTitle("Movie 1 · CINE DB");
+    await page.goBack();
+    await expect(page).toHaveURL("/lists");
+  });
+
+  test("an IMDb link is looked up and opens the match", async ({ page }, testInfo) => {
+    await page.route("**/api/tmdb/find/tt0137523**", (r) => r.fulfill({ json: {
+      movie_results: [{ id: 100 }], tv_results: [], person_results: [], tv_episode_results: [], tv_season_results: [],
+    } }));
+    await page.goto("/lists");
+    await expect(page).toHaveTitle("My Lists · CINE DB");
+    await paste(page, testInfo.project.name, "https://m.imdb.com/title/tt0137523/?ref_=nv_sr_1");
+    await expect(page).toHaveURL("/movie/100");
+    await expect(page).toHaveTitle("Movie 1 · CINE DB");
+  });
 });

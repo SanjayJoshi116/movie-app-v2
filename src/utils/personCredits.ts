@@ -1,5 +1,6 @@
 import type { MediaCardGridItem } from "../components/MediaCardGrid";
 import type { TMDBPersonCombinedCredit } from "../types";
+import { isReleased } from "./formatDate";
 
 /** A title's release or first-air date; "" when TMDB has none. */
 export function creditDate(c: TMDBPersonCombinedCredit): string {
@@ -32,7 +33,22 @@ export function sortCreditsNewestFirst(credits: TMDBPersonCombinedCredit[]): TMD
   return [...credits].sort((a, b) => byDateDesc(creditDate(a), creditDate(b)));
 }
 
-export type CrewCardItem = MediaCardGridItem & { mediaType: "movie" | "tv"; date: string };
+export type CrewCardItem = MediaCardGridItem & { mediaType: "movie" | "tv"; date: string; jobs: string[] };
+
+/** TMDB's exact job name ("Assistant Director" is another job). */
+export const isDirected = (item: CrewCardItem) => item.jobs.includes("Director");
+
+/**
+ * How many released films the user has seen (person-seen-marks). `today` is the
+ * device's day; an undated or future film isn't counted. Expects one entry per
+ * film, as `mergeCredits` and `mergeCrew` give.
+ */
+export function seenCount(
+  films: Array<{ id: number; date: string }>, isSeen: (id: number) => boolean, today: string,
+): { seen: number; total: number } {
+  const released = films.filter((f) => isReleased(f.date, today));
+  return { seen: released.filter((f) => isSeen(f.id)).length, total: released.length };
+}
 
 /**
  * Movie and TV crew credits as one list: one card per title per media type,
@@ -41,7 +57,7 @@ export type CrewCardItem = MediaCardGridItem & { mediaType: "movie" | "tv"; date
  * which list a credit was in.
  */
 export function mergeCrew(movieCrew: TMDBPersonCombinedCredit[], tvCrew: TMDBPersonCombinedCredit[]): CrewCardItem[] {
-  const byKey = new Map<string, CrewCardItem & { jobs: string[] }>();
+  const byKey = new Map<string, CrewCardItem>();
   const add = (c: TMDBPersonCombinedCredit, mediaType: "movie" | "tv") => {
     const key = `${mediaType}-${c.id}`;
     const job = typeof c.job === "string" ? c.job.trim() : "";
@@ -62,6 +78,6 @@ export function mergeCrew(movieCrew: TMDBPersonCombinedCredit[], tvCrew: TMDBPer
   movieCrew.forEach((c) => add(c, "movie"));
   tvCrew.forEach((c) => add(c, "tv"));
   return Array.from(byKey.values())
-    .map(({ jobs, ...item }) => ({ ...item, subtitle: jobs.join(", ") || undefined }))
+    .map((item) => ({ ...item, subtitle: item.jobs.join(", ") || undefined }))
     .sort((a, b) => byDateDesc(a.date, b.date));
 }

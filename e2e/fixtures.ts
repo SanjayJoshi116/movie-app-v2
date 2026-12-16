@@ -91,8 +91,10 @@ export async function mockAppApi(page: Page) {
   await page.route("**/api/notifications/muted/**", (route) => route.fulfill({ json: paginated([]) }));
   // Titles hidden from For You: read by Export All and For You's Hidden list.
   await page.route("**/api/recommendations/dismissed/**", (route) => route.fulfill({ json: paginated([]) }));
-  // Home (personal-home): Continue watching's progress page and the For You strip. Empty by default.
+  // Every show's progress (backup export); a TV page's own overrides it.
   await page.route("**/api/episode-progress/**", (route) => route.fulfill({ json: paginated([]) }));
+  // Home (personal-home): Continue watching (up-next) and the For You strip. Empty by default.
+  await page.route("**/api/up-next/**", (route) => route.fulfill({ json: { items: [], pending: 0 } }));
   await page.route("**/api/recommendations/for-you/**", (route) =>
     route.fulfill({ json: { status: "ready", sections: [], detailsPending: 0, tmdbBudgetSpent: false, seedCount: 0 } })
   );

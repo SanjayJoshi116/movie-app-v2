@@ -5,6 +5,35 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-16
+
+Up Next, pasted links, seen marks on person pages and your score's gap from TMDB's. No migration.
+
+### Added
+- **Your take says how you compare with TMDB** (`rating-gap`): "2.2 above TMDB's 6.8" next to your score on a movie or show page, measured against the score shown there. Left out when TMDB has no votes.
+- **Seen marks on person pages** (`person-seen-marks`): credits you've watched say "Seen", the Movies tab says how many of the person's released films you've seen, and the Crew tab the same for the films they directed. TV credits are marked but not counted.
+- **Paste a link into search** (`paste-link`): a TMDB link opens its page here, and an IMDb link or bare id (`tt0137523`) is looked up and opens the match, an episode's at its season. Letterboxd and JustWatch links search for the title in them. Links aren't kept in recent searches.
+- **Up Next** (`up-next`, `/up-next`): every show you're in the middle of, as Behind (with how many episodes have aired), On the latest episode (with the next date, or that it has ended) or Stalled (untouched for 90 days). Home's Continue watching shows the same status and links to it. Episodes are named by number only. When TMDB is down, show details up to 7 days old are used, in the notification bell too.
+- **`/` goes to the search box** from anywhere on a page, and the `?` list names it.
+
+### Changed
+- **The spoiler shield hides two more hints** (`spoiler-shield-gaps`): a hidden episode's score, and every special, since one that aired after the finale can name the ending. Each still has its own "Show details", and the switch shows everything.
+- Home's Continue watching asks the server once instead of sending up to six TMDB detail requests, and leaves out shows on the Didn't finish shelf.
+
+### Tests
+- The accessibility scan covers the person page with credits on it, one of them seen, and Up Next with a show in every group.
+- New live TMDB checks: `/find` for IMDb ids, and the season sizes Up Next counts with.
+- Run 2026-12-16: the new and changed Jest files with their direct tests (276), the Up Next, show news, notifications and mock-shape pytest files (89), both live checks, typecheck, lint and ruff. The e2e suites are left to CI.
+- That run found three faults, all in the tests: a context mock without the context object, an Enter key never released, and a first render slower than Jest's 5 seconds on a busy machine.
+
+### Reviews
+- `/simplify`, `/code-review` (six findings, all in `up-next`, fixed before release) and `/security-review` (none) over this version; see `docs/BUG_BACKLOG.md`.
+
+### Docs
+- `ideas.md`: 1a, 3a, 5, 8 and 13 are built, so no P1 idea is left. Their five OpenSpec changes are archived with specs synced.
+- The six P2 ideas are proposed as seven OpenSpec changes: `undo-removals`, `my-services`, `watchlist-releases`, `tonight-filters`, `imdb-import`, `letterboxd-import` and `installable-app`.
+- `CLAUDE.md`: rules for mocking a context module, a repeated Enter and slow page tests. `.gitignore`: CSV and ZIP files in the repo root, so a personal export isn't committed.
+
 ## [0.51.0] - 2026-12-16
 
 Library repair: imported titles get their runtimes, and missing posters and time zones can be fixed in one action each. Adds a migration (`0047_library_runtimes`).

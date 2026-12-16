@@ -43,7 +43,7 @@ function PersonalHomePage() {
   usePageTitle("Home");
   const { token } = theme.useToken();
   const { user } = useAuth();
-  const { watchedList, watchlist, isWatched } = useAppContext();
+  const { watchedList, watchlist } = useAppContext();
   const { hasLoaded: watchedLoaded, isLoading: watchedLoading, reload: reloadWatched } = useWatchedContext();
   const { hasLoaded: watchlistLoaded, isLoading: watchlistLoading, reload: reloadWatchlist } = useWatchlistContext();
   const { ratings, hasLoaded: ratingsLoaded, isLoading: ratingsLoading, reload: reloadRatings } = useRatingsContext();
@@ -90,7 +90,7 @@ function PersonalHomePage() {
           {/* Episode progress isn't part of the library check: a show tracked
               but not watched, listed or rated still continues here. The strip
               hides itself when there's none. */}
-          <ContinueWatchingStrip isWatched={isWatched} />
+          <ContinueWatchingStrip />
           <StartEmpty
           icon={<HomeOutlined style={{ fontSize: 48, color: token.colorTextTertiary }} />}
           description="This page fills in with your shows in progress, titles to rate, news and picks for you."
@@ -102,7 +102,7 @@ function PersonalHomePage() {
         </div>
       ) : (
         <div className="home-strips">
-          <ContinueWatchingStrip isWatched={isWatched} />
+          <ContinueWatchingStrip />
 
           {unrated > 0 && (
             <HomeStrip title="To rate">

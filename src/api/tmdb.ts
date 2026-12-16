@@ -234,6 +234,12 @@ export const searchPeople = (
 ): Promise<AxiosResponse<TMDBPaginatedResponse<TMDBPersonSummary>>> =>
   sharedGet("/search/person", { params: { query, page, include_adult: includeAdult } });
 
+// ─── Find by another site's id (paste-link) ──────────────────────────────────
+
+/** What TMDB lists under an IMDb id (`tt…`, `nm…`). Read through `findDestination`. */
+export const findByImdbId = (id: string): Promise<AxiosResponse<unknown>> =>
+  sharedGet(`/find/${id}`, { params: { external_source: "imdb_id" } });
+
 // ─── Genres ───────────────────────────────────────────────────────────────────
 
 export const fetchMovieGenres = (): Promise<AxiosResponse<{ genres: Array<{ id: number; name: string }> }>> =>

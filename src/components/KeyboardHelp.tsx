@@ -41,7 +41,10 @@ export const SHORTCUT_GROUPS: Group[] = [
   },
   {
     heading: "Anywhere",
-    items: [{ keys: ["?"], does: "Show this list" }],
+    items: [
+      { keys: ["/"], does: "Go to the search box" },
+      { keys: ["?"], does: "Show this list" },
+    ],
   },
 ];
 

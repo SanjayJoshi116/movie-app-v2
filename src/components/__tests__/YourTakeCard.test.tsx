@@ -47,6 +47,21 @@ describe("YourTakeCard", () => {
     expect(onEdit).toHaveBeenCalledTimes(1);
   });
 
+  it("says how the score compares with TMDB's, and follows a changed rating", () => {
+    const { rerender } = render(
+      <YourTakeCard rating={rating({ userRating: 9 })} tmdbScore={6.8} tmdbVotes={500} onEdit={jest.fn()} />,
+    );
+    expect(screen.getByText("2.2 above TMDB's 6.8")).toBeInTheDocument();
+    rerender(<YourTakeCard rating={rating({ userRating: 5 })} tmdbScore={6.8} tmdbVotes={500} onEdit={jest.fn()} />);
+    expect(screen.getByText("1.8 below TMDB's 6.8")).toBeInTheDocument();
+  });
+
+  it("makes no comparison without votes", () => {
+    render(<YourTakeCard rating={rating()} tmdbScore={0} tmdbVotes={0} onEdit={jest.fn()} />);
+    expect(screen.getByText("8/10", { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText(/TMDB's/)).toBeNull();
+  });
+
   it("offers to add a review when there is none, with no empty text", () => {
     const onEdit = jest.fn();
     render(<YourTakeCard rating={rating({ review: "   " })} onEdit={onEdit} />);

@@ -12,9 +12,17 @@ import { useAuth } from "../context/AuthContext";
 const PROGRESS_CHANGED_EVENT = "cinedb:episode-progress-changed";
 
 /** Episode progress changed outside this hook (the library was cleared):
- *  every mounted Episode Guide reloads its show's progress. */
+ *  every mounted view of episode progress reloads. */
 export function notifyEpisodeProgressChanged() {
   window.dispatchEvent(new Event(PROGRESS_CHANGED_EVENT));
+}
+
+/** Runs `onChange` at each such change: for a view of several shows' progress. */
+export function useEpisodeProgressChanged(onChange: () => void) {
+  useEffect(() => {
+    window.addEventListener(PROGRESS_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(PROGRESS_CHANGED_EVENT, onChange);
+  }, [onChange]);
 }
 
 export function useEpisodeProgress(showId: number) {
@@ -51,10 +59,7 @@ export function useEpisodeProgress(showId: number) {
 
   const retry = useCallback(() => setRetryToken((t) => t + 1), []);
 
-  useEffect(() => {
-    window.addEventListener(PROGRESS_CHANGED_EVENT, retry);
-    return () => window.removeEventListener(PROGRESS_CHANGED_EVENT, retry);
-  }, [retry]);
+  useEpisodeProgressChanged(retry);
 
   // One write per show at a time, in click order. Repeating the same write
   // while it's pending (a double click on Next or Save) settles with it

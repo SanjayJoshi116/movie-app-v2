@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Typography, Tabs, Empty, theme } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
@@ -7,6 +7,7 @@ import { useUIContext } from "../context/UIContext";
 import SkeletonCard from "../components/SkeletonCard";
 import { LoadMoreError } from "../components/LoadMoreError";
 import { LoadError } from "../components/LoadError";
+import { ImdbLookup } from "../components/ImdbLookup";
 import PersonCard from "../components/PersonCard";
 import MediaCard from "../components/MediaCard";
 import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
@@ -18,6 +19,7 @@ import type { MediaType, TMDBMovieSummary, TMDBTVSummary, TMDBPersonSummary } fr
 import { pageVariants } from "../constants/ui";
 import { pageableTotal } from "../utils/tmdbPages";
 import { pickKey } from "../utils/queryParams";
+import { parseTitleLink } from "../utils/titleLink";
 import { toMediaSummary } from "../utils/mediaSummary";
 import { usePageTitle } from "../hooks/usePageTitle";
 import MediaGrid from "../components/MediaGrid";
@@ -260,13 +262,24 @@ function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = pickKey(searchParams.get("tab"), ["movies", "tv", "people"], "movies");
   const urlQuery = searchParams.get("q")?.trim() ?? "";
-  usePageTitle(urlQuery ? `Search: ${urlQuery}` : "Search");
+  // A pasted link from another site (paste-link). Resolved here, not in the
+  // search box, so an address holding one works on a reload too.
+  const link = parseTitleLink(urlQuery);
+  const isLink = link !== null;
+  usePageTitle(urlQuery && !isLink ? `Search: ${urlQuery}` : "Search");
 
   // The URL carries the search, so a reload, a shared link or a return from
   // login shows it. Layout effect: the tabs read searchTerm in their first effects.
+  // A link never becomes the term, or it would stay in the box on every page.
   useLayoutEffect(() => {
-    if (urlQuery) setSearchTerm(urlQuery);
-  }, [urlQuery, setSearchTerm]);
+    if (urlQuery && !isLink) setSearchTerm(urlQuery);
+  }, [urlQuery, isLink, setSearchTerm]);
+
+  // Replaced, so Back returns to the page before the search.
+  if (link?.kind === "page") return <Navigate to={link.path} replace />;
+  if (link?.kind === "search") {
+    return <Navigate to={`/search?${new URLSearchParams({ q: link.query, tab: link.tab })}`} replace />;
+  }
 
   return (
     <motion.div
@@ -279,13 +292,15 @@ function SearchPage() {
       <Typography.Title level={2} style={{ marginBottom: 4 }}>
         Search Results
       </Typography.Title>
-      {searchTerm && (
+      {searchTerm && !link && (
         <Typography.Text type="secondary" style={{ display: "block", marginBottom: 20 }}>
           Results for &ldquo;{searchTerm}&rdquo;
         </Typography.Text>
       )}
 
-      {!searchTerm ? (
+      {link ? (
+        <ImdbLookup key={link.id} id={link.id} />
+      ) : !searchTerm ? (
         <Empty
           image={<SearchOutlined style={{ fontSize: 48, color: token.colorTextTertiary }} />}
           description="Type something in the search bar to find movies, TV shows, or people."

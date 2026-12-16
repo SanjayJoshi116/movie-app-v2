@@ -127,7 +127,7 @@ const Sidebar = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props) 
 
       {/* Search */}
       <div className="sidebar-search-full" style={{ padding: "0 12px 8px", position: "relative" }}>
-        <SearchBox />
+        <SearchBox slashKey />
       </div>
 
       {/* Navigation Menu */}

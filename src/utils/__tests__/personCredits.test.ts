@@ -1,4 +1,4 @@
-import { byDateDesc, mergeCredits, mergeCrew, sortCreditsNewestFirst } from "../personCredits";
+import { byDateDesc, isDirected, mergeCredits, mergeCrew, seenCount, sortCreditsNewestFirst } from "../personCredits";
 import type { TMDBPersonCombinedCredit } from "../../types";
 
 const movie = (id: number, release_date: string, extra: Partial<TMDBPersonCombinedCredit> = {}) =>
@@ -43,5 +43,35 @@ describe("mergeCrew", () => {
 
   it("tolerates a missing job", () => {
     expect(mergeCrew([movie(1, "")], [])[0]?.subtitle).toBeUndefined();
+  });
+
+  it("only the exact Director job counts as directing", () => {
+    const crew = mergeCrew([
+      movie(1, "2003-01-01", { job: "Writer" }), movie(1, "2003-01-01", { job: "Director" }),
+      movie(2, "2002-01-01", { job: "Assistant Director" }),
+      movie(3, "2001-01-01", { job: "Producer" }),
+    ], []);
+    expect(crew.filter(isDirected).map((c) => c.id)).toEqual([1]);
+  });
+});
+
+describe("seenCount", () => {
+  const TODAY = "2026-12-16";
+  const seen = (...ids: number[]) => (id: number) => ids.includes(id);
+
+  it("counts released films only: undated and future ones are left out", () => {
+    const films = [
+      { id: 1, date: "2000-01-01" }, { id: 2, date: TODAY }, { id: 3, date: "2026-12-17" }, { id: 4, date: "" },
+    ];
+    expect(seenCount(films, seen(1, 3, 4), TODAY)).toEqual({ seen: 1, total: 2 });
+  });
+
+  it("counts a film with two roles once", () => {
+    const cast = mergeCredits([movie(1, "2000-01-01", { character: "A" }), movie(1, "2000-01-01", { character: "B" })]);
+    expect(seenCount(cast.map((c) => ({ id: c.id, date: "2000-01-01" })), seen(1), TODAY)).toEqual({ seen: 1, total: 1 });
+  });
+
+  it("is 0 of 0 without films", () => {
+    expect(seenCount([], seen(1), TODAY)).toEqual({ seen: 0, total: 0 });
   });
 });

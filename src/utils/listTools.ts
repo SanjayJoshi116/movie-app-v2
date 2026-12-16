@@ -5,6 +5,7 @@ import type { LibraryTitle, UserList } from "../types";
 import { orderForImport } from "./listImport";
 import { notAddedParts } from "./importSummary";
 import { arrayOr, isRecord } from "./appended";
+import { isReleased } from "./formatDate";
 import { mediaLabel } from "./mediaLabel";
 
 /** Items per list (`library_limits.LIMITS["list_items"]` on the server). */
@@ -125,4 +126,4 @@ export function collectionParts(parts: unknown): CollectionPart[] {
 }
 
 /** A part not out yet on the device's `today` (yyyy-mm-dd): dated later, or undated. */
-export const isUpcomingPart = (part: CollectionPart, today: string) => !part.releaseDate || part.releaseDate > today;
+export const isUpcomingPart = (part: CollectionPart, today: string) => !isReleased(part.releaseDate, today);

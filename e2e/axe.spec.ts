@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, mockAppApi, seedAuth, paginated, movieDetail, tvDetail } from "./fixtures";
 import { AXE_BASELINE } from "./axe-baseline";
-import type { PersonalizedRecSection, StatsData } from "../src/api/userApi";
-import type { UserListDTO } from "../src/types/domain";
+import type { PersonalizedRecSection, StatsData, UpNextData, UpNextItem } from "../src/api/userApi";
+import type { UserListDTO, WatchedEntryDTO } from "../src/types/domain";
 import type { TMDBMovieSummary } from "../src/types/tmdb";
 
 // axe-checks: every routed page over mocked data, scanned for WCAG 2.1 A/AA
@@ -43,6 +43,28 @@ const REC_SECTION = {
   items: MOVIES.map((m) => ({ id: m.id, type: "movie" as const, title: m.title, posterPath: null, voteAverage: m.vote_average })),
 } satisfies PersonalizedRecSection;
 
+/** One of the person page's directed films, so its card carries the "Seen" mark. */
+const SEEN = {
+  id: 1, mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: null, voteAverage: 8,
+  watchedAt: "2025-01-01T12:00:00Z", watchedTz: "", originalLanguage: null, releaseYear: 2024, runtimeMinutes: null, platform: null,
+} satisfies WatchedEntryDTO;
+
+const upNextShow = (id: number, over: Partial<UpNextItem>): UpNextItem => ({
+  id, title: `Show ${id}`, posterPath: null, season: 2, episode: 5, updatedAt: "2026-12-01T00:00:00Z",
+  status: "behind", behind: 4, next: null, ended: false, ...over,
+});
+/** A show in every group. */
+const UP_NEXT: UpNextData = {
+  items: [
+    upNextShow(1, {}),
+    upNextShow(2, { status: "caught_up", behind: 0, next: { season: 2, episode: 6, date: "2099-01-14" } }),
+    upNextShow(3, { status: "stalled" }),
+    upNextShow(4, { status: "unknown", behind: null, next: { season: 3, episode: 1, date: "2099-01-14" } }),
+    upNextShow(5, { status: "unchecked", behind: null, title: "" }),
+  ],
+  pending: 1,
+};
+
 const moviePage = (results: TMDBMovieSummary[]) => ({ results, total_pages: 1, total_results: results.length, page: 1 });
 
 interface PageCase {
@@ -67,6 +89,10 @@ const PAGES: PageCase[] = [
   { name: "verify-email", path: "/verify-email/a:b:c", title: "Confirm Email", signedOut: true },
   { name: "undo-change", path: "/undo-change/a:b:c", title: "Secure Account", signedOut: true },
   { name: "home", path: "/home", title: "Home" },
+  {
+    name: "up-next", path: "/up-next", title: "Up Next",
+    setup: (page) => page.route("**/api/up-next/**", (r) => r.fulfill({ json: UP_NEXT })),
+  },
   {
     name: "movies", path: "/movies", title: "Movies", scoreCards: true,
     setup: (page) => page.route(/\/api\/tmdb\/(discover\/movie|movie\/(popular|top_rated|now_playing|upcoming))(\/|\?|$)/, (r) =>
@@ -128,7 +154,12 @@ const PAGES: PageCase[] = [
         id: 7, name: "Greta Gerwig", profile_path: null, known_for_department: "Directing", biography: "",
         birthday: null, deathday: null, place_of_birth: null, popularity: 10, imdb_id: null, homepage: null,
       } }));
-      await page.route("**/api/tmdb/person/7/movie_credits**", (r) => r.fulfill({ json: { cast: [], crew: [] } }));
+      await page.route("**/api/watched/**", (r) => r.fulfill({ json: paginated([SEEN]) }));
+      // Opens on Crew (known for directing): marks and the count line are scanned.
+      await page.route("**/api/tmdb/person/7/movie_credits**", (r) => r.fulfill({ json: {
+        cast: [{ ...MOVIES[2], character: "Frances" }],
+        crew: MOVIES.slice(0, 2).map((m) => ({ ...m, job: "Director" })),
+      } }));
       await page.route("**/api/tmdb/person/7/tv_credits**", (r) => r.fulfill({ json: { cast: [], crew: [] } }));
       await page.route("**/api/tmdb/person/7/images**", (r) => r.fulfill({ json: { profiles: [] } }));
     },

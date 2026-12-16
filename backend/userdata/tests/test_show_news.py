@@ -50,8 +50,20 @@ class CleaningTests(SimpleTestCase):
         mock_get.return_value = _tv(last=[3, 4, "2026-12-08"], next_=[3, 5, "2026-12-15"])
         facts = _fetch_show(1)
         self.assertEqual(facts, {"name": "Show", "poster_path": "/p.jpg", "status": "Returning Series",
-                                 "last": [3, 4, "2026-12-08"], "next": [3, 5, "2026-12-15"]})
+                                 "last": [3, 4, "2026-12-08"], "next": [3, 5, "2026-12-15"], "seasons": []})
         self.assertNotIn("SPOILER", repr(facts))
+
+    @patch("userdata.tmdb_client._get")
+    def test_seasons_are_regular_ones_in_order_with_bad_entries_left_out(self, mock_get):
+        mock_get.return_value = _tv(seasons=[
+            {"season_number": 2, "episode_count": 6, "name": "SPOILER"}, {"season_number": 0, "episode_count": 9},
+            {"season_number": 1, "episode_count": 10}, {"season_number": "3", "episode_count": 4},
+            {"season_number": 4, "episode_count": None}, {"season_number": 5, "episode_count": True}, None, "x",
+        ])
+        self.assertEqual(_fetch_show(1)["seasons"], [[1, 10], [2, 6]])
+        for bad in (None, {}, "nope"):
+            mock_get.return_value = _tv(seasons=bad)
+            self.assertEqual(_fetch_show(1)["seasons"], [])
 
     @patch("userdata.tmdb_client._get")
     def test_malformed_episodes_read_as_none(self, mock_get):
@@ -96,6 +108,21 @@ class FetchShowsTests(SimpleTestCase):
         mock_get.side_effect = None
         mock_get.return_value = _tv()
         self.assertIn(1, fetch_shows([1], time.monotonic() + 5))
+
+    @patch("userdata.tmdb_client._get")
+    def test_expired_facts_answer_only_when_the_refetch_fails(self, mock_get):
+        mock_get.return_value = _tv(last=[1, 2, "2026-12-01"])
+        fetch_shows([1], time.monotonic() + 5)
+        show_cache().delete(_show_key(1))  # its 6 hours passed
+        mock_get.side_effect = requests.ConnectionError("down")
+        old = fetch_shows([1], time.monotonic() + 5)
+        self.assertEqual(old[1]["last"], [1, 2, "2026-12-01"])
+        # Mark-seen records what the poll showed.
+        self.assertEqual(cached_shows([1]), old)
+        # Never taken for fresh: the next call asks again.
+        mock_get.side_effect = None
+        mock_get.return_value = _tv(last=[1, 3, "2026-12-08"])
+        self.assertEqual(fetch_shows([1], time.monotonic() + 5)[1]["last"], [1, 3, "2026-12-08"])
 
     @patch("userdata.tmdb_client._get")
     def test_at_most_twenty_uncached_per_call(self, mock_get):

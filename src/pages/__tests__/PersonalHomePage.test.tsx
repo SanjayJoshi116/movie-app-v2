@@ -6,8 +6,7 @@ import { useWatchedContext } from "../../context/WatchedContext";
 import { useWatchlistContext } from "../../context/WatchlistContext";
 import { useRatingsContext } from "../../context/RatingsContext";
 import { useNotifications } from "../../hooks/useNotifications";
-import { fetchForYouRecommendations, getRecentEpisodeProgress } from "../../api/userApi";
-import { fetchTVDetails } from "../../api/tmdb";
+import { fetchForYouRecommendations, fetchUpNext, type UpNextItem } from "../../api/userApi";
 import type { RatingsMap, WatchedEntry, WatchlistEntry } from "../../types";
 import PersonalHomePage, { watchlistPicks } from "../PersonalHomePage";
 
@@ -18,10 +17,9 @@ let mockGeneration = 1;
 jest.mock("../../api/userApi", () => ({
   currentSessionGeneration: () => mockGeneration,
   isCurrentSession: (gen: number) => gen === mockGeneration,
-  getRecentEpisodeProgress: jest.fn(),
+  fetchUpNext: jest.fn(),
   fetchForYouRecommendations: jest.fn(),
 }));
-jest.mock("../../api/tmdb", () => ({ fetchTVDetails: jest.fn() }));
 jest.mock("../../context/AuthContext", () => ({ useAuth: jest.fn() }));
 jest.mock("../../context/useAppContext", () => ({ useAppContext: jest.fn() }));
 jest.mock("../../context/WatchedContext", () => ({ useWatchedContext: jest.fn() }));
@@ -29,9 +27,14 @@ jest.mock("../../context/WatchlistContext", () => ({ useWatchlistContext: jest.f
 jest.mock("../../context/RatingsContext", () => ({ useRatingsContext: jest.fn() }));
 jest.mock("../../hooks/useNotifications", () => ({ useNotifications: jest.fn() }));
 
-const mockProgress = getRecentEpisodeProgress as jest.Mock;
+const mockUpNext = fetchUpNext as jest.Mock;
 const mockForYou = fetchForYouRecommendations as jest.Mock;
-const mockTV = fetchTVDetails as jest.Mock;
+
+const inProgress = (over: Partial<UpNextItem> = {}): UpNextItem => ({
+  id: 95396, title: "Severance", posterPath: "/sev.jpg", season: 2, episode: 5, updatedAt: "2026-12-01T00:00:00Z",
+  status: "behind", behind: 4, next: null, ended: false, ...over,
+});
+const upNext = (...items: UpNextItem[]) => ({ data: { items, pending: 0 } });
 
 // Watches logged in the device's zone (blank), so "today" and their day agree.
 const watched = (id: number, type: "movie" | "tv", watchedAt: string, title = `W${id}`): WatchedEntry => ({
@@ -78,34 +81,34 @@ function setup({
 
 beforeEach(() => {
   mockGeneration = 1;
-  mockProgress.mockResolvedValue({ data: { results: [] } });
+  mockUpNext.mockResolvedValue(upNext());
   mockForYou.mockResolvedValue({ data: READY_REC });
-  mockTV.mockResolvedValue({ data: { name: "Severance", poster_path: "/sev.jpg" } });
 });
 
 afterEach(() => jest.clearAllMocks());
 
 const strip = (name: string) => screen.findByRole("region", { name });
 
-it("shows a show in progress with its episode, linking to its season", async () => {
-  mockProgress.mockResolvedValue({ data: { results: [{ showId: 95396, season: 2, episode: 5 }] } });
+it("shows a show in progress with its episode and what has aired, linking to its season", async () => {
+  mockUpNext.mockResolvedValue(upNext(inProgress()));
   setup({ watchedList: [watched(1, "movie", LAST_YEAR_OTHER_DAY)] });
   const row = await strip("Continue watching");
-  const link = await within(row).findByRole("link", { name: "Severance, S2 E5" });
+  const link = await within(row).findByRole("link", { name: "Severance, S2 E5, 4 more aired" });
   expect(link).toHaveAttribute("href", "/tv/95396?season=2");
+  expect(within(row).getByRole("link", { name: "See all" })).toHaveAttribute("href", "/up-next");
+  expect(mockUpNext).toHaveBeenCalledWith(6);
 });
 
-it("leaves a show marked watched out of Continue watching", async () => {
-  mockProgress.mockResolvedValue({ data: { results: [{ showId: 1396, season: 5, episode: 16 }] } });
+it("hides Continue watching when no show is in progress", async () => {
   setup({ watchedList: [watched(1396, "tv", LAST_YEAR_OTHER_DAY)] });
   await strip("For You: Picked for you");
-  expect(screen.queryByRole("region", { name: "Continue watching" })).not.toBeInTheDocument();
-  expect(mockTV).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Continue watching" })).not.toBeInTheDocument());
 });
 
-it("lists a show by number when its details fail", async () => {
-  mockProgress.mockResolvedValue({ data: { results: [{ showId: 42, season: 1, episode: 3 }] } });
-  mockTV.mockRejectedValue(new Error("offline"));
+it("lists a show by number, without a status, when its details are missing", async () => {
+  mockUpNext.mockResolvedValue(upNext(inProgress({
+    id: 42, title: "", posterPath: null, season: 1, episode: 3, status: "unchecked", behind: null,
+  })));
   setup({ watchedList: [watched(1, "movie", LAST_YEAR_OTHER_DAY)] });
   const row = await strip("Continue watching");
   expect(await within(row).findByRole("link", { name: "Untitled (#42), S1 E3" })).toBeInTheDocument();
@@ -169,10 +172,10 @@ it("hides For You while recommendations are pending", async () => {
 
 it("drops a Continue watching answer that lands after sign-out", async () => {
   let resolve!: (v: unknown) => void;
-  mockProgress.mockReturnValue(new Promise((r) => { resolve = r; }));
+  mockUpNext.mockReturnValue(new Promise((r) => { resolve = r; }));
   setup({ watchedList: [watched(1, "movie", LAST_YEAR_OTHER_DAY)] });
   mockGeneration += 1;
-  resolve({ data: { results: [{ showId: 95396, season: 2, episode: 5 }] } });
+  resolve(upNext(inProgress()));
   await new Promise((r) => setTimeout(r, 0));
   expect(screen.queryByRole("link", { name: /Severance/ })).not.toBeInTheDocument();
 });
@@ -181,17 +184,17 @@ it("offers ways to start on a new account, with no strip and no For You request"
   setup();
   expect(screen.getByRole("link", { name: /Rate a few titles/ })).toHaveAttribute("href", "/welcome");
   expect(screen.getByRole("link", { name: "Browse movies" })).toHaveAttribute("href", "/movies");
-  await waitFor(() => expect(mockProgress).toHaveBeenCalled());
+  await waitFor(() => expect(mockUpNext).toHaveBeenCalled());
   // Continue watching shows its skeleton until the empty answer lands, then hides.
   await waitFor(() => expect(screen.queryByRole("region")).not.toBeInTheDocument());
   expect(mockForYou).not.toHaveBeenCalled();
 });
 
 it("still continues tracked shows when the library is otherwise empty", async () => {
-  mockProgress.mockResolvedValue({ data: { results: [{ showId: 42, season: 1, episode: 3 }] } });
+  mockUpNext.mockResolvedValue(upNext(inProgress()));
   setup();
   const row = await strip("Continue watching");
-  expect(await within(row).findByRole("link", { name: "Severance, S1 E3" })).toBeInTheDocument();
+  expect(await within(row).findByRole("link", { name: "Severance, S2 E5, 4 more aired" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Rate a few titles/ })).toBeInTheDocument();
 });
 

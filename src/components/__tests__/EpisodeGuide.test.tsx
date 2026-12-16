@@ -74,6 +74,48 @@ it("reveals one episode only, and the reveal survives a season switch", async ()
   expect(screen.queryByText("S2 title 3")).not.toBeInTheDocument();
 });
 
+it("leaves a hidden episode's score out until it is revealed", async () => {
+  render(<EpisodeGuide tvId={1} seasons={seasons} progress={at(2, 2)} />);
+  await expandAll();
+  // Episodes 1 and 2 only; the hidden third keeps its date and runtime.
+  expect(screen.getAllByText("8.0")).toHaveLength(2);
+  expect(screen.getAllByText("45m")).toHaveLength(3);
+  expect(screen.getAllByText("01-01-2020")).toHaveLength(3);
+  fireEvent.click(screen.getByText("Show details for episode 3"));
+  expect(screen.getAllByText("8.0")).toHaveLength(3);
+});
+
+describe("specials", () => {
+  const withSpecials: TMDBTVSeason[] = [
+    ...seasons,
+    { id: 10, name: "Specials", season_number: 0, episode_count: 3, poster_path: null, air_date: null },
+  ];
+
+  it("are all hidden while tracking, and revealed one at a time", async () => {
+    render(<EpisodeGuide tvId={1} seasons={withSpecials} progress={at(2, 2)} initialSeason={0} />);
+    await expandAll();
+    expect(screen.getAllByText("Hidden to avoid spoilers")).toHaveLength(3);
+    expect(screen.queryByText(/^S0 title/)).not.toBeInTheDocument();
+    expect(screen.queryByText("8.0")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Show details for episode 2"));
+    expect(screen.getByText("S0 title 2")).toBeInTheDocument();
+    expect(screen.getAllByText("Hidden to avoid spoilers")).toHaveLength(2);
+  });
+
+  it.each([
+    ["not tracked", { progress: null }, true],
+    ["watched", { progress: at(2, 2), watched: true }, true],
+    ["switched off", { progress: at(2, 2) }, false],
+  ])("are shown when the shield doesn't apply: %s", async (_name, props, hideSpoilers) => {
+    window.localStorage.setItem("cinedb_spoiler_shield", JSON.stringify(hideSpoilers));
+    render(<EpisodeGuide tvId={1} seasons={withSpecials} initialSeason={0} {...props} />);
+    await openList();
+    expect(screen.getAllByText(/^S0 title/)).toHaveLength(3);
+    expect(screen.queryByText("Hidden to avoid spoilers")).not.toBeInTheDocument();
+  });
+});
+
 it("turning the switch off shows everything and is remembered on the device", async () => {
   render(<EpisodeGuide tvId={1} seasons={seasons} progress={at(1, 1)} />);
   await openList();

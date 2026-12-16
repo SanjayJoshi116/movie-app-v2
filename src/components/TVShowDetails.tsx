@@ -441,7 +441,14 @@ const TVShowDetails = ({ tvShow }: Props) => {
         {/* Reviews */}
         <ReviewsSection
           reviews={reviews}
-          yourTake={actions.myRating && <YourTakeCard rating={actions.myRating} onEdit={actions.openRating} />}
+          yourTake={actions.myRating && (
+            <YourTakeCard
+              rating={actions.myRating}
+              tmdbScore={vote_average}
+              tmdbVotes={tvShow.vote_count}
+              onEdit={actions.openRating}
+            />
+          )}
         />
       </div>
     </div>

@@ -20,6 +20,10 @@ jest.mock("../../api/tmdb", () => ({
 }));
 jest.mock("../../components/MovieDetails", () => ({ __esModule: true, default: () => <div>movie body</div> }));
 jest.mock("../../components/TVShowDetails", () => ({ __esModule: true, default: () => <div>tv body</div> }));
+jest.mock("../../context/WatchedContext", () => ({
+  ...jest.requireActual("../../context/WatchedContext"),
+  useWatchedContext: () => ({ watchedList: [], hasLoaded: true, isLoading: false }),
+}));
 jest.mock("../../hooks/useFollowedPeople", () => ({
   useFollowedPeople: () => ({ followed: [], isFollowing: () => false, follow: jest.fn(), unfollow: jest.fn(), error: null, loading: false }),
 }));
