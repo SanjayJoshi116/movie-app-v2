@@ -13,6 +13,8 @@ describe("collectionsForWrite", () => {
     ["patch", "/watched/12/", ["watched"]],
     ["post", "/watched/bulk-remove/", ["watched"]],
     ["post", "/watched/bulk/", ["watched", "abandoned"]],
+    ["post", "/watched/pin-zone/", ["watched"]],
+    ["post", "/library/snapshot/bulk/", ["watchlist", "watched", "lists", "abandoned"]],
     ["patch", "/watchlist/3/", ["watchlist"]],
     ["post", "/watchlist/bulk-remove/", ["watchlist"]],
     ["put", "/ratings/4/", ["ratings"]],

@@ -424,6 +424,25 @@ export const deleteAccount = (password: string) =>
 export const refreshSnapshot = (mediaId: number, mediaType: MediaType, fields: SnapshotFields) =>
   userApi.post<{ updated: number }>("/library/snapshot/", { mediaId, mediaType, ...fields });
 
+/** Titles per bulk snapshot request (SNAPSHOT_BULK_MAX in serializers.py). */
+export const SNAPSHOT_BULK_MAX = 50;
+
+export interface PosterFix {
+  mediaId: number;
+  mediaType: MediaType;
+  posterPath: string;
+}
+
+/** Store posters on every library row the user has for these titles
+ *  (library-repair), at most SNAPSHOT_BULK_MAX. Only the poster is sent, so
+ *  titles and scores stay as they are. */
+export const refreshPosters = (items: PosterFix[]) =>
+  userApi.post<{ updated: number }>("/library/snapshot/bulk/", { items }, { timeout: LONG_REQUEST_TIMEOUT_MS });
+
+/** Give every watch without a time zone this device's (the X-Timezone header). */
+export const pinWatchedZone = () =>
+  userApi.post<{ updated: number }>("/watched/pin-zone/", undefined, { timeout: LONG_REQUEST_TIMEOUT_MS });
+
 export type TmdbLibraryKind = "rated_movies" | "rated_tv" | "watchlist_movies" | "watchlist_tv";
 
 /** One title from the connected TMDB account, in the bulk endpoints' field names. */
@@ -773,6 +792,8 @@ export interface StatsData {
   topRatedItems: { mediaId: number; title: string; posterPath: string | null; userRating: number; mediaType: string }[];
   recentItems: { mediaId: number; title: string; posterPath: string | null; watchedAt: string; mediaType: string }[];
   totalRuntimeMinutes: number;
+  /** Watched titles with no runtime, so left out of totalRuntimeMinutes. */
+  runtimeMissing: number;
   platformBreakdown: { platform: string; count: number }[];
   ratingByGenre: { genre: string; avgRating: number }[];
   reviewsWritten: number;
@@ -781,7 +802,7 @@ export interface StatsData {
   watchlistTotal: number;
   watchlistUnwatched: number;
   ratingHabits: RatingHabits;
-  /** Watched titles still waiting for TMDB details (genres, language, year). */
+  /** Watched titles still waiting for TMDB details (genres, language, year, runtime). */
   metadataPending: number;
   /** Today's background TMDB fetch budget is used up: more details come tomorrow. */
   tmdbBudgetSpent: boolean;

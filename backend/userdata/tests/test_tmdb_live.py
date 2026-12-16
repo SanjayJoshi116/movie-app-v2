@@ -691,6 +691,7 @@ class TestLiveBackendShapes:
             assert result["genre_ids"], f"{feature}: no genres"
             assert result["original_language"] != metadata_backfill.UNKNOWN_LANGUAGE, f"{feature}: no language"
             assert result["release_year"] != metadata_backfill.UNKNOWN_YEAR, f"{feature}: no release year"
+            assert result["runtime_minutes"] > 0, f"{feature}: no runtime"
 
 
 # ── Query sanity: what the queries return makes sense (fix-browse-results) ───

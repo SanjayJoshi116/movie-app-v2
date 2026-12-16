@@ -17,6 +17,9 @@ const positive = (n: unknown): number | undefined =>
  * series: episodes × episode length, where the length falls back to the latest
  * aired episode's runtime because newer shows often list no `episode_run_time`.
  * Unknown → undefined, so the field is left blank for the user to fill.
+ *
+ * The server fills blank runtimes by the same rule: `watch_runtime` in
+ * backend/userdata/tmdb_client.py. Change both, and the cases in both tests.
  */
 export function prefillRuntime(mediaType: MediaType, details: RuntimeSource | null | undefined): number | undefined {
   if (!details) return undefined;

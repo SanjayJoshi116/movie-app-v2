@@ -199,10 +199,39 @@ UNKNOWN_YEAR = -1
 # What the release_year and original_language columns accept (db-check-constraints).
 MAX_YEAR = 3000
 MAX_LANGUAGE_LENGTH = 10
+MAX_RUNTIME_MINUTES = 2_147_483_647  # the runtime_minutes columns are 32-bit
+
+
+def _positive(value):
+    # Halves round up, as Math.round does in watchRuntime.ts.
+    number = finite_number(value)
+    return math.floor(number + 0.5) if number > 0 else 0
+
+
+def watch_runtime(data, media_type):
+    """Minutes one watch of the title takes, 0 when TMDB gives nothing usable.
+    A show is the whole series: episodes x episode length, the latest aired
+    episode's when TMDB lists no `episode_run_time`.
+
+    The same rule as `prefillRuntime` (src/utils/watchRuntime.ts), which
+    prefills Mark as Watched: change both, and the cases in both tests.
+    """
+    if media_type == "movie":
+        minutes = _positive(data.get("runtime"))
+    else:
+        run_times = data.get("episode_run_time")
+        latest = data.get("last_episode_to_air")
+        per_episode = (
+            (_positive(run_times[0]) if isinstance(run_times, list) and run_times else 0)
+            or (_positive(latest.get("runtime")) if isinstance(latest, dict) else 0)
+        )
+        minutes = _positive(data.get("number_of_episodes")) * per_episode
+    return minutes if minutes <= MAX_RUNTIME_MINUTES else 0
 
 
 def parse_title_metadata(data, media_type):
-    """{genre_ids, original_language, release_year} from a /movie or /tv answer.
+    """{genre_ids, original_language, release_year, runtime_minutes} from a
+    /movie or /tv answer.
 
     A null or malformed genre list gives no genres (rechecked later), never
     raises: an exception here would fail every refresh for this user.
@@ -226,12 +255,13 @@ def parse_title_metadata(data, media_type):
             language[:MAX_LANGUAGE_LENGTH] if isinstance(language, str) and language else UNKNOWN_LANGUAGE
         ),
         "release_year": year,
+        "runtime_minutes": watch_runtime(data, media_type),
     }
 
 
 def get_details_with_cast(media_id, media_type):
-    """Return {genre_ids, original_language, release_year, top_cast} for a
-    movie or TV show: one request serves both the metadata backfill and the
+    """Return {genre_ids, original_language, release_year, runtime_minutes,
+    top_cast} for a movie or TV show: one request serves both the metadata backfill and the
     title-details cache (shared-title-metadata)."""
     if media_type == "movie":
         data = _get(f"/movie/{media_id}", {"append_to_response": "credits"})
@@ -263,7 +293,7 @@ def fetch_title_details(media_id, media_type):
             raise
         return {
             "genre_ids": [], "top_cast": [], "original_language": UNKNOWN_LANGUAGE,
-            "release_year": UNKNOWN_YEAR, "not_found": True,
+            "release_year": UNKNOWN_YEAR, "runtime_minutes": 0, "not_found": True,
         }
     return {**details, "not_found": False}
 

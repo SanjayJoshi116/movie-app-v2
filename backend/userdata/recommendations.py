@@ -766,7 +766,7 @@ def _compute_personalized(user, health=None, data=None) -> list:
     # The title-details rows (filled first: one cap, one budget grant per
     # title) let the backfill copy instead of fetching each title again
     # (shared-title-metadata).
-    if watched and not backfill_entries(watched, rows=data.rows):
+    if watched and not backfill_entries(watched, rows=data.rows, runtimes=False).complete:
         health.mark_failed()
     # Rated-but-unwatched seeds (taste-seed) have no genre column: theirs come
     # from the title-details cache (SeedData.rows).

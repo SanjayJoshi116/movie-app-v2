@@ -14,7 +14,7 @@ import { buildIcs } from "../utils/ics";
 import { FONT_SIZE } from "../constants/typography";
 import type { TMDBMovieSummary, TMDBTVSummary } from "../types";
 import { POSTER_URL, pageVariants, RATING_GOLD } from "../constants/ui";
-import { ratingColor } from "../utils/colors";
+import { ScoreTag } from "../components/ScoreTag";
 import { localISODate } from "../utils/formatDate";
 import { downloadBlob } from "../utils/export";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -441,10 +441,10 @@ function CalendarPage() {
                           {item.type === "movie" ? "Movie" : "TV"}
                         </Tag>
                         {item.voteAverage > 0 && (
-                          <Tag color={ratingColor(item.voteAverage)} style={{ margin: 0, fontSize: FONT_SIZE.caption, padding: "0 6px" }}>
+                          <ScoreTag score={item.voteAverage} style={{ fontSize: FONT_SIZE.caption, padding: "0 6px" }}>
                             <StarFilled style={{ marginRight: 2 }} />
                             {item.voteAverage.toFixed(1)}
-                          </Tag>
+                          </ScoreTag>
                         )}
                         {item.followedBy && item.followedBy.length > 0 && (
                           <Tag color="gold" style={{ margin: 0, fontSize: FONT_SIZE.caption, padding: "0 6px", maxWidth: "100%", whiteSpace: "normal" }}>

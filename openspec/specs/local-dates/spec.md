@@ -3,9 +3,7 @@
 ## Purpose
 
 Makes every date the app shows match the user's own clock: "today" follows the device the user is on, and a past watch stays on the day it was logged, in the time zone it was logged in, on every device that views it.
-
 ## Requirements
-
 ### Requirement: The device's time zone reaches the server
 Every authenticated request from the app SHALL tell the server the device's
 time zone (an IANA name such as `Asia/Kolkata`). The server SHALL accept a
@@ -29,7 +27,9 @@ app and the API are on different origins, SHALL accept the time zone header.
 When a user marks a title as watched, the entry SHALL record the time zone of
 the device that logged it. A bulk-imported entry SHALL record the time zone
 supplied for that row, or no time zone when none is supplied or it is
-invalid. Entries that existed before this change SHALL have no time zone.
+invalid. Entries that existed before zones were
+recorded SHALL have no time zone. An entry without one SHALL be given a zone
+only by the user's own repair action (`library-repair`), never on its own.
 
 #### Scenario: Marking watched from India
 - **WHEN** a user on a device set to `Asia/Kolkata` marks a movie watched
@@ -38,6 +38,10 @@ invalid. Entries that existed before this change SHALL have no time zone.
 #### Scenario: Import row with an invalid time zone
 - **WHEN** a bulk watched import includes a row whose time zone is `not-a-zone`
 - **THEN** the row is imported with no time zone and the rest of the import is unaffected
+
+#### Scenario: Entry without a zone, not repaired
+- **WHEN** a user with imported watches that have no time zone uses the app without running the repair
+- **THEN** those watches still have no time zone
 
 ### Requirement: The day of a past watch comes from its logged time zone
 Every place that shows or groups watches by day or month SHALL compute that
@@ -93,3 +97,4 @@ A list's creation date SHALL be shown as the device's local calendar day of when
 #### Scenario: Recently watched badge
 - **WHEN** the Stats page lists a title watched on 15 January 2024
 - **THEN** its date shows as `15-01-2024`, not `2024-01-15`
+

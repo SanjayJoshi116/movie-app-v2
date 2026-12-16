@@ -40,6 +40,7 @@ function FilterBar<TSort extends string>({ search, sort, typeFilter, extra, show
       />
       {sort && (
         <Select
+          aria-label="Sort by"
           value={sort.value}
           onChange={sort.onChange}
           style={{ width: "100%", maxWidth: sort.maxWidth ?? 170 }}
@@ -48,6 +49,7 @@ function FilterBar<TSort extends string>({ search, sort, typeFilter, extra, show
       )}
       {typeFilter && (
         <Select
+          aria-label="Type"
           value={typeFilter.value}
           onChange={typeFilter.onChange}
           style={{ width: "100%", maxWidth: 130 }}

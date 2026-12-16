@@ -50,7 +50,7 @@ const STATS: StatsData = {
   ],
   topGenres: [{ genre: "Drama", count: 14 }, { genre: "Comedy", count: 9 }, { genre: "Thriller", count: 6 }],
   languageBreakdown: [], decadeBreakdown: [], dailyActivity: [],
-  topRatedItems: [], recentItems: [], totalRuntimeMinutes: 5400, platformBreakdown: [],
+  topRatedItems: [], recentItems: [], totalRuntimeMinutes: 5400, runtimeMissing: 0, platformBreakdown: [],
   ratingByGenre: [{ genre: "Drama", avgRating: 7.8 }, { genre: "Comedy", avgRating: 6.9 }],
   reviewsWritten: 3, listsCount: 2, listsItemsCount: 11, watchlistTotal: 6, watchlistUnwatched: 6,
   ratingHabits: { count: 25, minCount: 5, unratedCount: 4, avgOffset: 0.3, contrarianScore: 12, notForYou: [], guiltyPleasures: [] },

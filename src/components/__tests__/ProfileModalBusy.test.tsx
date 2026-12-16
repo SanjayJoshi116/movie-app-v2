@@ -12,7 +12,7 @@ jest.mock("../../context/AuthContext", () => ({
   }),
 }));
 jest.mock("../../context/WatchlistContext", () => ({ useWatchlistContext: () => ({ watchlist: [], ...mockLibrary }) }));
-jest.mock("../../context/WatchedContext", () => ({ useWatchedContext: () => ({ watched: [], ...mockLibrary }) }));
+jest.mock("../../context/WatchedContext", () => ({ useWatchedContext: () => ({ watchedList: [], ...mockLibrary }) }));
 jest.mock("../../context/RatingsContext", () => ({ useRatingsContext: () => ({ ratings: [], ...mockLibrary }) }));
 jest.mock("../../context/useListsContext", () => ({ useListsContext: () => ({ lists: [], ...mockLibrary }) }));
 jest.mock("../../context/UIContext", () => ({
@@ -31,6 +31,16 @@ jest.mock("../lists/CSVImportAllModal", () => ({ onBusyChange }: { onBusyChange?
     <button onClick={() => onBusyChange?.(false)}>finish mock restore</button>
   </>
 ));
+
+// Likewise for a poster repair (library-repair).
+jest.mock("../LibraryRepair", () => ({
+  LibraryRepair: ({ onBusyChange }: { onBusyChange: (busy: boolean) => void }) => (
+    <>
+      <button onClick={() => onBusyChange(true)}>start mock repair</button>
+      <button onClick={() => onBusyChange(false)}>finish mock repair</button>
+    </>
+  ),
+}));
 
 // eslint-disable-next-line no-var -- assigned from a hoisted jest.mock factory
 var mockFinishRemove: (v: unknown) => void;
@@ -67,6 +77,28 @@ it("holds while a photo removal is in flight, then closes normally", async () =>
   fireEvent.click(await screen.findByRole("button", { name: /close/i }));
   expect(onClose).toHaveBeenCalled();
 }, 20000); // the whole tabbed dialog renders slowly in jsdom
+
+it("holds while a library repair is running", async () => {
+  const onClose = jest.fn();
+  render(<ProfileModal open onClose={onClose} />);
+  const dialog = await screen.findByRole("dialog");
+  // Saving closes the dialog too. Found now: its tab's panel is hidden below.
+  const save = screen.getByRole("button", { name: "Save Changes" });
+  expect(save).toBeEnabled();
+  // By text from here: a role query walks this whole dialog, which is slow in jsdom.
+  fireEvent.click(screen.getByText("Data & TMDB"));
+
+  fireEvent.click(await screen.findByText("start mock repair"));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /close/i })).toBeNull());
+  fireEvent.keyDown(dialog, { key: "Escape", code: "Escape", keyCode: 27 });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(save).toBeDisabled();
+
+  fireEvent.click(screen.getByText("finish mock repair"));
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(await screen.findByRole("button", { name: /close/i }));
+  expect(onClose).toHaveBeenCalled();
+}, 20000);
 
 // fix-components-sweep-f4: Escape in a running import dialog isn't stopped
 // there (its own keyboard close is off), so it reached this dialog and closed it.

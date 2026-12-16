@@ -56,6 +56,7 @@ def store_details(entry, details, cached):
                 "top_cast": details["top_cast"],
                 "original_language": details.get("original_language"),
                 "release_year": details.get("release_year"),
+                "runtime_minutes": details.get("runtime_minutes"),
                 "not_found": details.get("not_found", False),
             },
         )

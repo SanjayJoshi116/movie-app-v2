@@ -144,7 +144,7 @@ class GenrelessRecheckTests(TestCase):
         migration = importlib.import_module("userdata.migrations.0028_rec_quality")
         not_found = self._entry(1, genre_ids=[], original_language="??", release_year=-1, metadata_settled=True)
         genre_less = self._entry(2, genre_ids=[], original_language="ja", release_year=-1, metadata_settled=True)
-        filled = self._entry(3, genre_ids=[DRAMA], original_language="en", release_year=1999)
+        filled = self._entry(3, genre_ids=[DRAMA], original_language="en", release_year=1999, runtime_minutes=90)
         migration.unsettle_genreless(apps, None)
         settled = set(WatchedEntry.objects.filter(metadata_settled=True).values_list("pk", flat=True))
         self.assertEqual(settled, {not_found.pk})

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Alert, Row, Col, Card, Tag, Button, Typography, Empty, Spin, Divider, Tooltip, theme } from "antd";
+import { Alert, Row, Col, Card, Button, Typography, Empty, Spin, Divider, Tooltip, theme } from "antd";
 import { StarFilled, BulbOutlined, SearchOutlined, EyeOutlined, InfoCircleOutlined, EyeFilled, EyeInvisibleOutlined, BookOutlined, BookFilled, StopOutlined, SwapOutlined } from "@ant-design/icons";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
@@ -25,7 +25,7 @@ import {
 } from "../api/userApi";
 import { POSTER_URL, pageVariants, WATCHED_GREEN, IN_WATCHLIST_BLUE } from "../constants/ui";
 import { useActionIconColor } from "../hooks/useActionIconColor";
-import { ratingColor } from "../utils/colors";
+import { ScoreTag } from "../components/ScoreTag";
 import { InfoTooltip } from "../components/InfoTooltip";
 import { MarkWatchedModal } from "../components/MarkWatchedModal";
 import { PosterPlaceholder } from "../components/PosterPlaceholder";
@@ -104,10 +104,10 @@ const RecCard = memo(function RecCard({ item, navigate, from, onMute, onDismiss 
             )}
             {/* Icons only, wrapping to a second line on narrow cards, like MediaCard. */}
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", rowGap: 4, marginTop: 4 }}>
-              <Tag color={ratingColor(item.voteAverage)} style={{ margin: 0 }}>
+              <ScoreTag score={item.voteAverage}>
                 <StarFilled style={{ marginRight: 2 }} />
                 {item.voteAverage.toFixed(1)}
-              </Tag>
+              </ScoreTag>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
                 <Tooltip title={isWatched(item.id, item.type) ? "Unmark watched" : "Mark as watched"}>
                   <Button

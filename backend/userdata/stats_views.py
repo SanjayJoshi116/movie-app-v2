@@ -174,10 +174,12 @@ def stats(request):
     avg_tmdb_rating = round_half_up(sum(scored) / len(scored)) if scored else None
 
     total_runtime_minutes = sum(w.runtime_minutes or 0 for w in watched_list)
+    # Not counted above: the Hours Watched card says how many (library-runtimes).
+    runtime_missing = sum(1 for w in watched_list if w.runtime_minutes is None)
     platform_counter = Counter(w.platform for w in watched_list if w.platform)
     platform_breakdown = [{"platform": p, "count": c} for p, c in platform_counter.most_common(10)]
 
-    # Genres, language and year are filled in the background (single-flight
+    # Genres, language, year and runtimes are filled in the background (single-flight
     # per user); this response uses what's stored now, later ones pick it up.
     metadata_pending = sum(1 for w in watched_list if entry_needs_metadata(w))
     if metadata_pending:
@@ -292,6 +294,7 @@ def stats(request):
         "topRatedItems": top_rated_items,
         "recentItems": recent_items,
         "totalRuntimeMinutes": total_runtime_minutes,
+        "runtimeMissing": runtime_missing,
         "platformBreakdown": platform_breakdown,
         "ratingByGenre": rating_by_genre,
         "reviewsWritten": reviews_written,

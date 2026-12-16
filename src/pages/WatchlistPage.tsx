@@ -347,6 +347,7 @@ function WatchlistPage() {
           typeFilter={{ value: typeFilter, onChange: (v) => { setTypeFilter(v); resetPage(); } }}
           extra={
             <Select
+              aria-label="Watched status"
               value={watchedFilter}
               onChange={(v) => { setWatchedFilter(v); resetPage(); }}
               style={{ width: "100%", maxWidth: 150 }}

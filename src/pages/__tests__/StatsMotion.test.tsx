@@ -39,7 +39,7 @@ const stats = {
   decadeBreakdown: [{ decade: "2010s", count: 20 }],
   dailyActivity: [{ date: "2024-01-15", count: 2 }],
   topRatedItems: [], recentItems: [],
-  totalRuntimeMinutes: 5040,
+  totalRuntimeMinutes: 5040, runtimeMissing: 0,
   platformBreakdown: [{ platform: "Netflix", count: 12 }],
   ratingByGenre: [{ genre: "Drama", avgRating: 8.1 }],
   reviewsWritten: 4, listsCount: 2, listsItemsCount: 9, watchlistTotal: 6, watchlistUnwatched: 3,

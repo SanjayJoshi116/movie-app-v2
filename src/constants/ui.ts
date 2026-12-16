@@ -30,6 +30,8 @@ export const LINK_BRASS = "#7d5f00";
 export const WATCHED_GREEN = "#52c41a";
 export const RATING_WARN = "#faad14";
 export const RATING_BAD = "#ff4d4f";
+/** Text on a `ratingColor()` fill: white measures 1.9 to 3.3:1 on the three, black at least 6.4:1. */
+export const ON_SCORE_TEXT = "#000";
 
 /** "In watchlist" icon state. A state color like WATCHED_GREEN, not a theme
  *  token: antd's colorPrimary here is gold, the same as an idle icon in dark mode. */

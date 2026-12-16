@@ -20,9 +20,9 @@ from .test_recommendation_refresh import _http_error, _tmdb_ok
 DETAILS = "userdata.tmdb_client.get_details_with_cast"
 
 
-def _details(genres=(18,), language="ja", year=2001):
+def _details(genres=(18,), language="ja", year=2001, runtime=0):
     return {"genre_ids": list(genres), "original_language": language, "release_year": year,
-            "top_cast": [{"id": 5, "name": "A"}]}
+            "runtime_minutes": runtime, "top_cast": [{"id": 5, "name": "A"}]}
 
 
 def _grants(user):
@@ -37,8 +37,9 @@ class _Base(TestCase):
         self.addCleanup(metadata_backfill._failed_at.clear)
         self.user = User.objects.create_user(username="shared", password="Xk9#mQ2vTz8p")
 
-    def entry(self, media_id=1, media_type="movie"):
-        return WatchedEntry.objects.create(user=self.user, media_id=media_id, media_type=media_type, title="T")
+    def entry(self, media_id=1, media_type="movie", **fields):
+        fields.setdefault("user", self.user)
+        return WatchedEntry.objects.create(media_id=media_id, media_type=media_type, title="T", **fields)
 
     def cache_row(self, media_id=1, age_days=0, **fields):
         row = TMDBMediaCache.objects.create(media_id=media_id, media_type="movie", **fields)
@@ -49,10 +50,12 @@ class _Base(TestCase):
 
 class CopyFromCacheTests(_Base):
     def test_fresh_row_with_language_is_copied_without_tmdb_or_budget(self):
-        row = self.cache_row(genre_ids=[18, 80], original_language="ko", release_year=2019, age_days=2)
+        row = self.cache_row(
+            genre_ids=[18, 80], original_language="ko", release_year=2019, runtime_minutes=0, age_days=2,
+        )
         entry = self.entry()
         with patch(DETAILS) as get:
-            self.assertTrue(backfill_entries([entry]))
+            self.assertTrue(backfill_entries([entry]).complete)
         get.assert_not_called()
         self.assertEqual(_grants(self.user), 0)
         entry.refresh_from_db()
@@ -89,6 +92,48 @@ class CopyFromCacheTests(_Base):
         self.assertEqual((entry.original_language, entry.release_year, entry.metadata_settled), ("??", -1, True))
         self.assertFalse(entry_needs_metadata(entry))
 
+    def test_row_with_a_runtime_fills_another_users_watch(self):
+        with patch(DETAILS, return_value=_details(runtime=139)):
+            backfill_entries([self.entry()])
+        other = User.objects.create_user(username="second", password="Xk9#mQ2vTz8p")
+        theirs = self.entry(user=other)
+        with patch(DETAILS) as get:
+            backfill_entries([theirs])
+        get.assert_not_called()
+        self.assertEqual(_grants(other), 0)
+        theirs.refresh_from_db()
+        self.assertEqual(theirs.runtime_minutes, 139)
+
+    def test_row_without_a_runtime_answer_is_copied_when_the_watch_has_one(self):
+        self.cache_row(genre_ids=[18], original_language="ko", release_year=2019)  # null runtime
+        timed = self.entry(runtime_minutes=95)
+        with patch(DETAILS) as get:
+            backfill_entries([timed])
+        get.assert_not_called()
+        timed.refresh_from_db()
+        self.assertEqual((timed.original_language, timed.runtime_minutes), ("ko", 95))
+
+    def test_row_without_a_runtime_answer_is_copied_when_runtimes_are_left_out(self):
+        self.cache_row(genre_ids=[18], original_language="ko", release_year=2019)  # null runtime
+        entry = self.entry()
+        with patch(DETAILS) as get:
+            self.assertTrue(backfill_entries([entry], runtimes=False).complete)
+        get.assert_not_called()
+        self.assertEqual(_grants(self.user), 0)
+        entry.refresh_from_db()
+        self.assertEqual((entry.genre_ids, entry.original_language, entry.runtime_checked), ([18], "ko", False))
+        self.assertTrue(entry_needs_metadata(entry))  # Stats still asks for the runtime
+
+    def test_row_without_a_runtime_answer_is_fetched_for_a_blank_runtime(self):
+        self.cache_row(genre_ids=[18], original_language="ko", release_year=2019)  # null runtime
+        blank = self.entry()
+        with patch(DETAILS, return_value=_details(runtime=139)) as get:
+            backfill_entries([blank])
+        self.assertEqual(get.call_count, 1)
+        blank.refresh_from_db()
+        self.assertEqual(blank.runtime_minutes, 139)
+        self.assertEqual(TMDBMediaCache.objects.get(media_id=1, media_type="movie").runtime_minutes, 139)
+
 
 class BackfillFillsCacheTests(_Base):
     def test_backfill_fetch_upserts_the_cache_row(self):
@@ -109,7 +154,7 @@ class BackfillFillsCacheTests(_Base):
     def test_backfill_not_found_stores_a_not_found_row(self):
         entry = self.entry()
         with patch(DETAILS, side_effect=_http_error(404)):
-            self.assertTrue(backfill_entries([entry]))
+            self.assertTrue(backfill_entries([entry]).complete)
         row = TMDBMediaCache.objects.get(media_id=1, media_type="movie")
         self.assertEqual(
             (row.genre_ids, row.top_cast, row.original_language, row.release_year, row.not_found),
@@ -121,7 +166,7 @@ class BackfillFillsCacheTests(_Base):
     def test_failed_fetch_stores_no_cache_row(self):
         entry = self.entry()
         with patch(DETAILS, side_effect=requests.Timeout()), self.assertLogs("userdata.metadata_backfill", "WARNING"):
-            self.assertFalse(backfill_entries([entry]))
+            self.assertFalse(backfill_entries([entry]).complete)
         self.assertFalse(TMDBMediaCache.objects.exists())
 
     def test_recommendations_fill_stores_language_and_year(self):
@@ -151,6 +196,47 @@ class OneFetchPerRefreshTests(_Base):
         self.assertEqual(_grants(self.user), n)
         self.assertFalse(WatchedEntry.objects.filter(user=self.user, original_language__isnull=True).exists())
         self.assertFalse(health.failed)
+
+
+# The same cases as RUNTIME_CASES in src/utils/__tests__/watchRuntime.test.ts
+# (0 here is undefined there): the two rules must not drift apart.
+RUNTIME_CASES = [
+    ("movie", {"runtime": 139}, 139),
+    ("movie", {"runtime": 99.5}, 100),
+    ("movie", {"runtime": 0}, 0),
+    ("movie", {"runtime": None}, 0),
+    ("movie", {"runtime": -5}, 0),
+    ("movie", {"runtime": "139"}, 0),
+    ("movie", {"runtime": True}, 0),
+    ("movie", {}, 0),
+    ("tv", {"number_of_episodes": 62, "episode_run_time": [47, 58]}, 2914),
+    ("tv", {"number_of_episodes": 10, "episode_run_time": [], "last_episode_to_air": {"runtime": 50}}, 500),
+    ("tv", {"number_of_episodes": 10, "episode_run_time": None, "last_episode_to_air": {"runtime": 50}}, 500),
+    ("tv", {"number_of_episodes": 10, "episode_run_time": [0], "last_episode_to_air": {"runtime": 50}}, 500),
+    ("tv", {"number_of_episodes": 10, "episode_run_time": "45"}, 0),
+    ("tv", {"number_of_episodes": 10, "episode_run_time": [], "last_episode_to_air": None}, 0),
+    ("tv", {"number_of_episodes": 10, "last_episode_to_air": {"runtime": None}}, 0),
+    ("tv", {"number_of_episodes": 0, "episode_run_time": [45]}, 0),
+    ("tv", {"number_of_episodes": "10", "episode_run_time": [45]}, 0),
+]
+
+
+class RuntimeParseTests(_Base):
+    def test_runtime_cases(self):
+        for media_type, data, minutes in RUNTIME_CASES:
+            with self.subTest(media_type=media_type, data=data):
+                parsed = tmdb_client.parse_title_metadata(data, media_type)["runtime_minutes"]
+                self.assertEqual(parsed, minutes)
+                self.assertIs(type(parsed), int)
+
+    def test_runtime_past_the_column_is_unknown(self):
+        for media_type, data in (
+            ("movie", {"runtime": 2**31}),
+            ("tv", {"number_of_episodes": 2**20, "episode_run_time": [2**20]}),
+            ("tv", {"number_of_episodes": 10, "last_episode_to_air": "x"}),
+        ):
+            with self.subTest(data=data):
+                self.assertEqual(tmdb_client.parse_title_metadata(data, media_type)["runtime_minutes"], 0)
 
 
 class ParseAndStoreGuardTests(_Base):
@@ -183,11 +269,11 @@ class ParseAndStoreGuardTests(_Base):
             media_cache.store_details(entry, bad, None)
 
     def test_failed_copy_leaves_entries_as_they_were(self):
-        self.cache_row(genre_ids=[18], original_language="ko", release_year=2019)
+        self.cache_row(genre_ids=[18], original_language="ko", release_year=2019, runtime_minutes=0)
         entry = self.entry()
         with patch.object(WatchedEntry.objects, "bulk_update", side_effect=DBError("db")), \
                 patch(DETAILS) as get, self.assertLogs("userdata.metadata_backfill", "ERROR"):
-            self.assertFalse(backfill_entries([entry], rows=None))
+            self.assertFalse(backfill_entries([entry], rows=None).complete)
         get.assert_not_called()  # not refetched in the same run
         self.assertIsNone(entry.original_language)
         self.assertNotIn(entry.pk, metadata_backfill._failed_at)

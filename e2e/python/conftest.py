@@ -183,6 +183,7 @@ MOCK_STATS = {
         {"mediaId": 550, "title": "Fight Club", "posterPath": None, "watchedAt": "2024-01-15", "mediaType": "movie"}
     ],
     "totalRuntimeMinutes": 5040,
+    "runtimeMissing": 0,
     "platformBreakdown": [{"platform": "Netflix", "count": 12}],
     "ratingByGenre": [{"genre": "Drama", "avgRating": 8.1}],
     "reviewsWritten": 4,

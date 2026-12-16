@@ -71,9 +71,10 @@ it("gives up on an item that stays rate-limited, without failing the rest", asyn
     if (id === "bad") throw httpError(429);
     return id;
   };
-  const { results, missing } = await runWithTimers(pacedLookup(["a", "bad", "b"], lookup));
+  const { results, missing, failed } = await runWithTimers(pacedLookup(["a", "bad", "b"], lookup));
   expect(results).toEqual(["a", undefined, "b"]);
   expect(missing).toBe(1);
+  expect(failed).toBe(1);
 });
 
 it("doesn't retry a 404 and counts it as missing", async () => {
@@ -82,9 +83,10 @@ it("doesn't retry a 404 and counts it as missing", async () => {
     calls++;
     throw httpError(404);
   };
-  const { missing } = await runWithTimers(pacedLookup(["999999"], lookup));
+  const { missing, failed } = await runWithTimers(pacedLookup(["999999"], lookup));
   expect(calls).toBe(1);
   expect(missing).toBe(1);
+  expect(failed).toBe(0); // a 404 is an answer
 });
 
 it("retries another failure once", async () => {

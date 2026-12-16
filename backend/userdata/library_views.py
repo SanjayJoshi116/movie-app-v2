@@ -3,6 +3,8 @@
 A library row copies these at the moment it was added, so a title added before
 release keeps score 0 (and often no poster) for good. A detail page already has
 TMDB's current values, so it sends them here when a stored copy is out of date.
+Edit Profile's repair sends the posters it looked up, many titles at once
+(library-repair).
 
 Every update is a QuerySet.update(): no post_save fires, so no recommendations
 refresh starts (none of these fields feed recommendations), and no other field
@@ -16,7 +18,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import AbandonedEntry, RatingEntry, UserListItem, WatchedEntry, WatchlistEntry
-from .serializers import LibrarySnapshotSerializer
+from .serializers import LibrarySnapshotBulkSerializer, LibrarySnapshotSerializer
 
 # A score moves only by a meaningful step (or from 0), so a visit doesn't write
 # on every decimal wobble. The epsilon keeps 7.4 vs 7.3 (a float difference of
@@ -46,12 +48,10 @@ def _apply(queryset, changes):
     })
 
 
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
-def library_snapshot(request):
-    serializer = LibrarySnapshotSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    data = serializer.validated_data
+def _refresh_title(user, data):
+    """Bring every row `user` has for one title up to date with `data` (a
+    validated LibrarySnapshotSerializer item). Returns how many rows changed.
+    Call inside a transaction."""
     identity = {"media_id": data["media_id"], "media_type": data["media_type"]}
     title = data.get("title", "")
     poster = data.get("poster_path") or None
@@ -66,14 +66,34 @@ def library_snapshot(request):
     if score is not None:
         media_changes.append(("vote_average", _score_changed(score), score))
 
-    user = request.user
     updated = 0
+    if media_changes:
+        updated += _apply(WatchlistEntry.objects.filter(user=user, **identity), media_changes)
+        updated += _apply(WatchedEntry.objects.filter(user=user, **identity), media_changes)
+        updated += _apply(UserListItem.objects.filter(user_list__user=user, **identity), media_changes)
+        updated += _apply(AbandonedEntry.objects.filter(user=user, **identity), media_changes)
+    if title_only:
+        updated += _apply(RatingEntry.objects.filter(user=user, **identity), title_only)
+    return updated
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def library_snapshot(request):
+    serializer = LibrarySnapshotSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
     with transaction.atomic():
-        if media_changes:
-            updated += _apply(WatchlistEntry.objects.filter(user=user, **identity), media_changes)
-            updated += _apply(WatchedEntry.objects.filter(user=user, **identity), media_changes)
-            updated += _apply(UserListItem.objects.filter(user_list__user=user, **identity), media_changes)
-            updated += _apply(AbandonedEntry.objects.filter(user=user, **identity), media_changes)
-        if title_only:
-            updated += _apply(RatingEntry.objects.filter(user=user, **identity), title_only)
+        updated = _refresh_title(request.user, serializer.validated_data)
+    return Response({"updated": updated})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def library_snapshot_bulk(request):
+    """`{"items": [...]}`: the same update for up to SNAPSHOT_BULK_MAX titles,
+    all or nothing."""
+    serializer = LibrarySnapshotBulkSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    with transaction.atomic():
+        updated = sum(_refresh_title(request.user, item) for item in serializer.validated_data["items"])
     return Response({"updated": updated})

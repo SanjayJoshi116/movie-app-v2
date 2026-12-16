@@ -35,6 +35,12 @@ def _vote_check(prefix):
     return models.CheckConstraint(condition=Q(vote_average__gte=0, vote_average__lte=10), name=f"{prefix}_vote_range")
 
 
+def _runtime_check(prefix):
+    return models.CheckConstraint(
+        condition=Q(runtime_minutes__isnull=True) | Q(runtime_minutes__gte=0), name=f"{prefix}_runtime_pos"
+    )
+
+
 def _release_year_check(prefix):
     # -1 is tmdb_client.UNKNOWN_YEAR; 0 is what a TMDB "0000-" date parses to.
     return models.CheckConstraint(
@@ -147,6 +153,9 @@ class WatchedEntry(models.Model):
     # When metadata was last fetched. A title TMDB lists without genres isn't
     # settled: it's fetched again METADATA_RECHECK_DAYS after this.
     metadata_checked_at = models.DateTimeField(null=True, blank=True)
+    # TMDB was asked for this watch's runtime (library-runtimes). A blank
+    # runtime_minutes with this set means it had none; 0 is never stored for that.
+    runtime_checked = models.BooleanField(default=False)
     # No single-column index: the only query on it is per user, served by
     # watched_user_date_idx below.
     watched_at = models.DateTimeField(default=timezone.now)
@@ -161,9 +170,7 @@ class WatchedEntry(models.Model):
         constraints = (
             *_title_checks("watched"),
             _vote_check("watched"),
-            models.CheckConstraint(
-                condition=Q(runtime_minutes__isnull=True) | Q(runtime_minutes__gte=0), name="watched_runtime_pos"
-            ),
+            _runtime_check("watched"),
             _release_year_check("watched"),
         )
         indexes = (
@@ -255,13 +262,20 @@ class TMDBMediaCache(models.Model):
     # Null language marks a row stored before they were kept: never copied.
     original_language = models.CharField(max_length=10, null=True, blank=True)
     release_year = models.IntegerField(null=True, blank=True)
+    # library-runtimes: minutes for a whole watch (a show's every episode).
+    # Null marks a row stored before it was kept, 0 that TMDB has none.
+    runtime_minutes = models.IntegerField(null=True, blank=True)
     # TMDB answered 404: copying it settles the watched entry.
     not_found = models.BooleanField(default=False)
     cached_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         unique_together = ("media_id", "media_type")
-        constraints = (*_title_checks("mediacache"), _release_year_check("mediacache"))
+        constraints = (
+            *_title_checks("mediacache"),
+            _release_year_check("mediacache"),
+            _runtime_check("mediacache"),
+        )
         # For the startup prune (prune_media_cache: cached_at older than the TTL).
         indexes = (models.Index(fields=["cached_at"], name="mediacache_cached_at_idx"),)
 

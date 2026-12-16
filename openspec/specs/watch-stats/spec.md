@@ -3,9 +3,7 @@
 ## Purpose
 
 Defines what the Stats endpoint computes from a user's watch history and ratings, and how the Stats page labels it, so the numbers and charts are accurate and readable.
-
 ## Requirements
-
 ### Requirement: Averages and rating buckets round half up
 Every average the Stats endpoint returns (average user rating, average TMDB rating, average rating per genre) SHALL be rounded to one decimal place with halves rounded up. Each rating SHALL be counted in the whole-star bucket it rounds to with halves rounded up, so every bucket from 1 to 10 covers two half-star values (a 0.5 rating counts as 1).
 
@@ -102,7 +100,7 @@ Hot takes SHALL list up to 5 "guilty pleasures", the qualifying titles with the 
 - **THEN** the not-for-you list says there are none
 
 ### Requirement: Stats says when title details wait for tomorrow's budget
-The Stats answer SHALL include how many of the user's watched titles still wait for their TMDB details (genres, original language or release year missing, or due for a recheck, and not settled as unknown to TMDB), and whether the user's daily budget of background TMDB title fetches is used up for the current day. When at least one title waits and the budget is used up, the Stats page SHALL show a note saying details for that many titles are still being fetched and more will come tomorrow. Otherwise it SHALL show no such note. Answering SHALL NOT call TMDB or spend budget.
+The Stats answer SHALL include how many of the user's watched titles still wait for their TMDB details (genres, original language, release year or runtime missing and not yet answered, or due for a recheck, and not settled as unknown to TMDB), and whether the user's daily budget of background TMDB title fetches is used up for the current day. When at least one title waits and the budget is used up, the Stats page SHALL show a note saying details for that many titles are still being fetched and more will come tomorrow. Otherwise it SHALL show no such note. Answering SHALL NOT call TMDB or spend budget.
 
 #### Scenario: Big import, budget spent
 - **WHEN** a user imported 5,000 watched titles, 1,000 have been filled today and the budget is used up
@@ -115,3 +113,15 @@ The Stats answer SHALL include how many of the user's watched titles still wait 
 #### Scenario: Everything filled
 - **WHEN** no watched title waits for details, whatever the budget
 - **THEN** no note is shown
+
+### Requirement: Hours Watched says what it leaves out
+The Stats answer SHALL include how many of the user's watched titles have no runtime. When there are any, the Hours Watched card SHALL say how many aren't counted, in visible text. Its explanation SHALL say that runtimes come from the user or, when left blank, from TMDB, and that a show's is an estimate from its episode count.
+
+#### Scenario: Some without a runtime
+- **WHEN** a user's 100 watched titles include 12 without a runtime
+- **THEN** the Hours Watched card shows the hours of the other 88 and says 12 titles aren't counted
+
+#### Scenario: All have one
+- **WHEN** every watched title has a runtime
+- **THEN** the card says nothing about missing runtimes
+

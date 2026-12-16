@@ -12,6 +12,7 @@ import {
   ExclamationCircleOutlined,
   ImportOutlined,
   CloudUploadOutlined,
+  ToolOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../hooks/useToast";
@@ -30,6 +31,7 @@ import PasswordStrengthMeter from "./PasswordStrengthMeter";
 import { InfoTooltip } from "./InfoTooltip";
 import { RegionSelect } from "./RegionSelect";
 import { DevicesTab } from "./DevicesTab";
+import { LibraryRepair } from "./LibraryRepair";
 import { notifyEpisodeProgressChanged } from "../hooks/useEpisodeProgress";
 import { notifyDismissedChanged } from "../hooks/useDismissedRecommendations";
 import { MutedTitlesContext } from "../context/MutedTitlesContext";
@@ -120,7 +122,10 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   const [importBusy, setImportBusy] = useState(false);
   // A device sign-out holds it as well (signed-in-devices).
   const [devicesBusy, setDevicesBusy] = useState(false);
-  const busy = loading || deleteLoading || clearLoading || avatarLoading || tmdbLoading || importBusy || devicesBusy;
+  // And a library repair (library-repair).
+  const [repairBusy, setRepairBusy] = useState(false);
+  const otherBusy = loading || deleteLoading || clearLoading || avatarLoading || tmdbLoading || importBusy || devicesBusy;
+  const busy = otherBusy || repairBusy;
   useEffect(() => {
     onBusyChange(busy);
     return () => onBusyChange(false);
@@ -538,7 +543,8 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         <PasswordStrengthMeter password={newPassword} />
 
         <Form.Item style={{ marginBottom: 0, marginTop: 12 }}>
-          <Button type="primary" htmlType="submit" loading={loading} block>
+          {/* Saving closes the dialog, which would hide a running repair. */}
+          <Button type="primary" htmlType="submit" loading={loading} disabled={repairBusy} block>
             Save Changes
           </Button>
         </Form.Item>
@@ -573,6 +579,11 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
           Import All from Backup
         </Button>
       </Space>
+      <LibraryRepair
+        header={sectionHeader(<ToolOutlined />, "Repair library")}
+        disabled={otherBusy}
+        onBusyChange={setRepairBusy}
+      />
 
       <Divider style={{ margin: "20px 0 12px" }}>TMDB Account</Divider>
       {tmdbStatus === undefined ? (

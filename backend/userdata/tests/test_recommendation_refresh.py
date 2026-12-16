@@ -11,6 +11,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from userdata import recommendations
+from userdata.metadata_backfill import BackfillResult
 from userdata.models import TMDBMediaCache, UserRecommendationCache, WatchedEntry
 
 
@@ -441,7 +442,7 @@ class BackfillHealthTests(_RefreshBase):
 
     def test_incomplete_backfill_marks_personalized_compute_failed(self):
         self._with([p for p in _tmdb_ok() if p.attribute != "backfill_entries"] + [
-            patch.object(recommendations, "backfill_entries", return_value=False),
+            patch.object(recommendations, "backfill_entries", return_value=BackfillResult(complete=False)),
         ])
         health = recommendations.FetchHealth()
         recommendations._compute_personalized(self.user, health)
@@ -449,7 +450,7 @@ class BackfillHealthTests(_RefreshBase):
 
     def test_complete_backfill_leaves_health_alone(self):
         self._with([p for p in _tmdb_ok() if p.attribute != "backfill_entries"] + [
-            patch.object(recommendations, "backfill_entries", return_value=True),
+            patch.object(recommendations, "backfill_entries", return_value=BackfillResult()),
         ])
         health = recommendations.FetchHealth()
         recommendations._compute_personalized(self.user, health)
@@ -459,7 +460,7 @@ class BackfillHealthTests(_RefreshBase):
         stored = [_section(f"old-{i}") for i in range(30)]
         UserRecommendationCache.objects.create(user=self.user, for_you_json=stored, personalized_json=[])
         self._with([p for p in _tmdb_ok() if p.attribute != "backfill_entries"] + [
-            patch.object(recommendations, "backfill_entries", return_value=False),
+            patch.object(recommendations, "backfill_entries", return_value=BackfillResult(complete=False)),
             patch.object(recommendations, "_compute_for_you", return_value=[_section("trending")]),
         ])
         with self.assertLogs("userdata.recommendations", level="WARNING"):

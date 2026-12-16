@@ -2,8 +2,9 @@ import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, mockAppApi, seedAuth, paginated, movieDetail, tvDetail } from "./fixtures";
 import { AXE_BASELINE } from "./axe-baseline";
-import type { StatsData } from "../src/api/userApi";
+import type { PersonalizedRecSection, StatsData } from "../src/api/userApi";
 import type { UserListDTO } from "../src/types/domain";
+import type { TMDBMovieSummary } from "../src/types/tmdb";
 
 // axe-checks: every routed page over mocked data, scanned for WCAG 2.1 A/AA
 // rule violations. Desktop runs both themes, the phone project dark only.
@@ -19,7 +20,7 @@ const STATS: StatsData = {
   monthlyActivity: [{ month: "Jan 2026", count: 1 }, { month: "Feb 2026", count: 2 }],
   topGenres: [{ genre: "Drama", count: 3 }],
   languageBreakdown: [], decadeBreakdown: [], dailyActivity: [],
-  topRatedItems: [], recentItems: [], totalRuntimeMinutes: 0, platformBreakdown: [],
+  topRatedItems: [], recentItems: [], totalRuntimeMinutes: 0, runtimeMissing: 2, platformBreakdown: [],
   ratingByGenre: [{ genre: "Drama", avgRating: 7.3 }],
   reviewsWritten: 0, listsCount: 0, listsItemsCount: 0, watchlistTotal: 0, watchlistUnwatched: 0,
   ratingHabits: { count: 3, minCount: 5, unratedCount: 0, avgOffset: 0, contrarianScore: 0, notForYou: [], guiltyPleasures: [] },
@@ -31,6 +32,19 @@ const LIST = { id: 3, name: "Weekend", description: "", items: [], createdAt: "2
 /** A photo-less cast card: its link shows a name, a role and a placeholder. */
 const CAST = { id: 7, name: "Greta Gerwig", character: "Frances", profile_path: null };
 
+/** One card per score color (green, amber, red), so the scan reads the tags (backlog 89). */
+const SCORES = [8.4, 6.2, 3.1];
+const MOVIES: TMDBMovieSummary[] = SCORES.map((vote_average, i) => ({
+  id: 100 + i, title: `Movie ${i + 1}`, poster_path: null, backdrop_path: null, overview: "Test",
+  vote_average, vote_count: 500, release_date: "2024-01-01", genre_ids: [18], original_language: "en", popularity: 100 - i,
+}));
+const REC_SECTION = {
+  key: "genre-18", label: "Your Taste: Drama",
+  items: MOVIES.map((m) => ({ id: m.id, type: "movie" as const, title: m.title, posterPath: null, voteAverage: m.vote_average })),
+} satisfies PersonalizedRecSection;
+
+const moviePage = (results: TMDBMovieSummary[]) => ({ results, total_pages: 1, total_results: results.length, page: 1 });
+
 interface PageCase {
   /** Stable name, used by the baseline. */
   name: string;
@@ -38,6 +52,8 @@ interface PageCase {
   /** The tab title once the page is up ("<title> · CINE DB"). */
   title: string;
   signedOut?: boolean;
+  /** The page shows the SCORES cards: wait for them, or an empty page would pass. */
+  scoreCards?: boolean;
   setup?: (page: Page) => Promise<unknown>;
 }
 
@@ -51,17 +67,30 @@ const PAGES: PageCase[] = [
   { name: "verify-email", path: "/verify-email/a:b:c", title: "Confirm Email", signedOut: true },
   { name: "undo-change", path: "/undo-change/a:b:c", title: "Secure Account", signedOut: true },
   { name: "home", path: "/home", title: "Home" },
-  { name: "movies", path: "/movies", title: "Movies" },
+  {
+    name: "movies", path: "/movies", title: "Movies", scoreCards: true,
+    setup: (page) => page.route(/\/api\/tmdb\/(discover\/movie|movie\/(popular|top_rated|now_playing|upcoming))(\/|\?|$)/, (r) =>
+      r.fulfill({ json: moviePage(MOVIES) })),
+  },
   { name: "tv", path: "/tv", title: "TV Shows" },
   { name: "anime", path: "/anime", title: "Anime" },
   { name: "people", path: "/people", title: "People" },
   { name: "search", path: "/search?q=dune", title: "Search: dune" },
-  { name: "calendar", path: "/calendar", title: "Release Calendar" },
   {
-    name: "recommendations", path: "/recommendations", title: "For You",
+    name: "calendar", path: "/calendar", title: "Release Calendar", scoreCards: true,
+    // Released on the window's first day, which the page itself asks for.
+    setup: (page) => page.route("**/api/tmdb/discover/movie**", (r) => {
+      const today = new URL(r.request().url()).searchParams.get("primary_release_date.gte") ?? "";
+      return r.fulfill({ json: moviePage(MOVIES.map((m) => ({ ...m, release_date: today }))) });
+    }),
+  },
+  {
+    name: "recommendations", path: "/recommendations", title: "For You", scoreCards: true,
     setup: async (page) => {
+      await page.route("**/api/recommendations/for-you/**", (r) =>
+        r.fulfill({ json: { seedCount: 1, status: "ready", sections: [REC_SECTION], detailsPending: 0, tmdbBudgetSpent: false } }));
       await page.route("**/api/recommendations/personalized/**", (r) =>
-        r.fulfill({ json: { seedCount: 0, status: "ready", sections: [] } }));
+        r.fulfill({ json: { seedCount: 1, status: "ready", sections: [], detailsPending: 0, tmdbBudgetSpent: false } }));
       await page.route("**/api/recommendations/followed-people/**", (r) => r.fulfill({ json: [] }));
     },
   },
@@ -159,6 +188,11 @@ for (const p of PAGES) {
       // skeleton checks are what gate the scan.
       await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined);
       await expect(page.locator(".ant-skeleton, .ant-spin-spinning")).toHaveCount(0);
+      if (p.scoreCards) {
+        for (const score of SCORES) {
+          await expect(page.locator(".ant-tag", { hasText: score.toFixed(1) }).first()).toBeVisible();
+        }
+      }
 
       const found = await scan(page);
       const expected = new Set(AXE_BASELINE

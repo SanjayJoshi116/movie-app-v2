@@ -158,8 +158,9 @@ const CSVListImportModal = ({ open, onClose, lockedListId }: Props) => {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <Text style={{ display: "block", marginBottom: 6 }}>Target list:</Text>
+        <label htmlFor="csv-import-target" style={{ display: "block", marginBottom: 6 }}>Target list:</label>
         <Select
+          id="csv-import-target"
           style={{ width: "100%" }}
           placeholder="Select a list"
           value={selectedListId}

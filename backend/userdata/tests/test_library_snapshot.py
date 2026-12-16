@@ -7,6 +7,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from userdata.models import AbandonedEntry, RatingEntry, UserList, UserListItem, WatchedEntry, WatchlistEntry
+from userdata.serializers import SNAPSHOT_BULK_MAX
 
 URL = "/api/library/snapshot/"
 PASSWORD = "Xk9#mQ2vTz8p"
@@ -132,3 +133,63 @@ class LibrarySnapshotTests(APITestCase):
     def test_requires_auth(self):
         self.client.force_authenticate(user=None)
         self.assertEqual(self._post().status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class LibrarySnapshotBulkTests(APITestCase):
+    """library-repair: posters for several titles in one request."""
+
+    URL = "/api/library/snapshot/bulk/"
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="pat", password=PASSWORD)
+        self.other = User.objects.create_user(username="sam", password=PASSWORD)
+        self.client.force_authenticate(user=self.user)
+        for owner in (self.user, self.other):
+            lst = UserList.objects.create(user=owner, name="Mine")
+            for media_id in (1, 2):
+                identity = {"media_id": media_id, "media_type": "movie", "title": f"T{media_id}", "vote_average": 6.5}
+                WatchedEntry.objects.create(user=owner, runtime_minutes=90, **identity)
+                WatchlistEntry.objects.create(user=owner, **identity)
+                AbandonedEntry.objects.create(user=owner, **identity)
+                UserListItem.objects.create(user_list=lst, **identity)
+
+    def _post(self, items):
+        return self.client.post(self.URL, {"items": items}, format="json")
+
+    def _poster(self, media_id, **fields):
+        return {"mediaId": media_id, "mediaType": "movie", "posterPath": f"/{media_id}.jpg", **fields}
+
+    def test_stores_each_titles_poster_everywhere_and_nothing_else(self):
+        with patch("userdata.signals.schedule_refresh") as scheduled, \
+                patch("userdata.recommendations.request_refresh") as requested, \
+                self.captureOnCommitCallbacks(execute=True):
+            res = self._post([self._poster(1), self._poster(2), self._poster(99)])
+        self.assertEqual((res.status_code, res.data), (200, {"updated": 8}))
+        scheduled.assert_not_called()
+        requested.assert_not_called()
+        for rows in (
+            WatchedEntry.objects.filter(user=self.user), WatchlistEntry.objects.filter(user=self.user),
+            AbandonedEntry.objects.filter(user=self.user), UserListItem.objects.filter(user_list__user=self.user),
+        ):
+            self.assertEqual(
+                set(rows.values_list("title", "poster_path", "vote_average")),
+                {("T1", "/1.jpg", 6.5), ("T2", "/2.jpg", 6.5)},
+            )
+        self.assertFalse(WatchedEntry.objects.filter(user=self.user).exclude(runtime_minutes=90).exists())
+        self.assertFalse(WatchedEntry.objects.filter(user=self.other, poster_path__isnull=False).exists())
+
+    def test_too_many_or_bad_items_change_nothing(self):
+        for items in (
+            [self._poster(i) for i in range(1, SNAPSHOT_BULK_MAX + 2)],
+            [self._poster(1), self._poster(0)],
+            [self._poster(1), self._poster(2, mediaType="game")],
+            [self._poster(1), "x"],
+            "x",
+        ):
+            with self.subTest(items=str(items)[:60]):
+                self.assertEqual(self._post(items).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(WatchedEntry.objects.filter(poster_path__isnull=False).exists())
+
+    def test_requires_auth(self):
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self._post([self._poster(1)]).status_code, status.HTTP_401_UNAUTHORIZED)

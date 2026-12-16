@@ -12,6 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from userdata import recommendations
+from userdata.metadata_backfill import BackfillResult
 from userdata.models import (
     AbandonedEntry, RatingEntry, TMDBMediaCache, UserRecommendationCache, WatchedEntry, WatchlistEntry,
 )
@@ -50,7 +51,7 @@ class _Base(TestCase):
             patch.object(recommendations.tmdb_client, "discover", side_effect=discover),
             patch.object(recommendations.tmdb_client, "_get", side_effect=get),
             patch.object(recommendations.tmdb_client, "cached_genre_names", return_value=dict(STATIC_GENRE_NAMES)),
-            patch.object(recommendations, "backfill_entries", return_value=True),
+            patch.object(recommendations, "backfill_entries", return_value=BackfillResult()),
         ):
             p.start()
             self.addCleanup(p.stop)

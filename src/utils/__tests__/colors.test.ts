@@ -1,5 +1,5 @@
 import { AVATAR_COLORS, avatarColor, ratingColor } from "../colors";
-import { AVATAR_INITIALS_TEXT, RATING_BAD, RATING_WARN, WATCHED_GREEN } from "../../constants/ui";
+import { AVATAR_INITIALS_TEXT, ON_SCORE_TEXT, RATING_BAD, RATING_WARN, WATCHED_GREEN } from "../../constants/ui";
 import { contrast, TEXT_AA } from "../../testUtils/contrast";
 
 describe("ratingColor", () => {
@@ -10,6 +10,11 @@ describe("ratingColor", () => {
     [4.9, RATING_BAD],
   ])("maps %p to %p", (vote, expected) => {
     expect(ratingColor(vote)).toBe(expected);
+  });
+
+  // Backlog 89: antd's own white tag text measured 1.9 to 3.3:1 here.
+  it.each([8, 5, 4.9])("score text is at least 4.5:1 on the fill for %p", (vote) => {
+    expect(contrast(ON_SCORE_TEXT, ratingColor(vote))).toBeGreaterThanOrEqual(TEXT_AA);
   });
 });
 

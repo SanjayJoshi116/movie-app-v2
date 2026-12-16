@@ -44,6 +44,7 @@ import { TmdbBudgetNote, statsBudgetText } from "../components/TmdbBudgetNote";
 import { formatDateDMY } from "../utils/formatDate";
 import { pickKey } from "../utils/queryParams";
 import { ratingColor } from "../utils/colors";
+import { plural } from "../utils/plural";
 import { mediaLabel } from "../utils/mediaLabel";
 import { usePageTitle } from "../hooks/usePageTitle";
 
@@ -118,7 +119,11 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
   );
 }
 
-function StatCard({ title, value, suffix, icon, color, animate = true, tooltip }: {
+/** What Hours Watched leaves out. Nothing missing, or an older server: no note. */
+const runtimeMissingText = (n: number | undefined) =>
+  n ? `${plural(n, "title", "titles")} not counted` : undefined;
+
+function StatCard({ title, value, suffix, icon, color, animate = true, tooltip, note }: {
   title: string;
   value: number | string;
   suffix?: string;
@@ -126,6 +131,8 @@ function StatCard({ title, value, suffix, icon, color, animate = true, tooltip }
   color: string;
   animate?: boolean;
   tooltip?: string;
+  /** A line under the figure, always visible. */
+  note?: string;
 }) {
   const { token } = theme.useToken();
   const numVal = typeof value === "number" ? value : 0;
@@ -146,6 +153,7 @@ function StatCard({ title, value, suffix, icon, color, animate = true, tooltip }
         <span style={{ fontSize: FONT_SIZE.display, fontWeight: 700, color }}>{display}</span>
         {suffix && <span style={{ fontSize: FONT_SIZE.caption, color: token.colorTextTertiary }}>{suffix}</span>}
       </div>
+      {note && <div style={{ fontSize: FONT_SIZE.caption, color: token.colorTextSecondary }}>{note}</div>}
       <div style={{ position: "absolute", bottom: 10, right: 14, opacity: 0.1, fontSize: 42, color, lineHeight: 1 }}>
         {icon}
       </div>
@@ -497,7 +505,8 @@ function StatsPage() {
             suffix="hrs"
             icon={<ClockCircleOutlined />}
             color={ORANGE}
-            tooltip="Based on runtime entered when marking titles watched. Older entries without runtime aren't counted."
+            tooltip="Adds up each title's runtime: the one you entered, or TMDB's when you left it blank. A show's is an estimate from its number of episodes."
+            note={runtimeMissingText(data.runtimeMissing)}
           />
         </Col>
         <Col xs={12} sm={8} md={4}>

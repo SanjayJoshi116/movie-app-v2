@@ -90,7 +90,7 @@ function pendingLookups() {
   let finish: () => void = () => undefined;
   lookup.mockImplementation(
     (rows) => new Promise((resolve) => {
-      finish = () => resolve({ found: rows.map(() => ({ posterPath: "/p.jpg", voteAverage: 7 })), missing: 0 });
+      finish = () => resolve({ found: rows.map(() => ({ posterPath: "/p.jpg", voteAverage: 7 })), missing: 0, failed: 0 });
     }),
   );
   return () => finish();
@@ -165,7 +165,7 @@ describe.each([
     let finish: () => void = () => undefined;
     lookup.mockImplementation((rows, onProgress) => new Promise((resolve) => {
       onProgress?.(1, rows.length);
-      finish = () => resolve({ found: rows.map(() => ({ posterPath: "/p.jpg", voteAverage: 7 })), missing: 0 });
+      finish = () => resolve({ found: rows.map(() => ({ posterPath: "/p.jpg", voteAverage: 7 })), missing: 0, failed: 0 });
     }));
     render(renderModal());
     await pickFile("rows.csv", CSV);
@@ -217,7 +217,7 @@ describe.each([
 describe("watched CSV import keeps the export's extra columns", () => {
   it("sends runtime and platform, and prefers the row's poster", async () => {
     // The final values per row (lookupImportPosters keeps the file's poster).
-    lookup.mockResolvedValue({ found: [{ posterPath: "/own.jpg", voteAverage: 8 }, { posterPath: "/lookup2.jpg", voteAverage: 6 }], missing: 0 });
+    lookup.mockResolvedValue({ found: [{ posterPath: "/own.jpg", voteAverage: 8 }, { posterPath: "/lookup2.jpg", voteAverage: 6 }], missing: 0, failed: 0 });
     render(<CSVUploadModal open onClose={jest.fn()} />);
     await pickFile("watched.csv",
       "title,type,tmdb_id,watched_at,runtime_minutes,platform,poster_path\n" +
@@ -291,7 +291,7 @@ describe("backup restore", () => {
     mockLists.createList.mockRejectedValue(
       Object.assign(new Error("400"), { isAxiosError: true, response: { status: 400, data: { detail: "You can have at most 200 lists." } } }),
     );
-    lookup.mockImplementation(async (rows) => ({ found: rows.map(() => ({ posterPath: null })), missing: rows.length }));
+    lookup.mockImplementation(async (rows) => ({ found: rows.map(() => ({ posterPath: null })), missing: rows.length, failed: 0 }));
     try {
       render(<CSVImportAllModal open onClose={jest.fn()} />);
       await pickFile("backup.zip", "zip");
@@ -313,7 +313,7 @@ describe("backup restore", () => {
     mockBackup.ratings = parseBackupCSV(
       "tmdb_id,title,type,user_rating,review\n550,Fight Club,movie,9,great\n13,Forrest Gump,movie,11,\n603,The Matrix,movie,7.5,\n",
     );
-    lookup.mockImplementation(async (rows) => ({ found: rows.map(() => ({ posterPath: "/p.jpg" })), missing: 0 }));
+    lookup.mockImplementation(async (rows) => ({ found: rows.map(() => ({ posterPath: "/p.jpg" })), missing: 0, failed: 0 }));
     try {
       render(<CSVImportAllModal open onClose={jest.fn()} />);
       await pickFile("backup.zip", "zip");
@@ -359,7 +359,7 @@ describe("backup restore", () => {
   });
 
   it("restores the file picked last when an earlier pick finishes reading after it", async () => {
-    lookup.mockImplementation(async (rows) => ({ found: rows.map(() => ({ posterPath: "/p.jpg", voteAverage: 7 })), missing: 0 }));
+    lookup.mockImplementation(async (rows) => ({ found: rows.map(() => ({ posterPath: "/p.jpg", voteAverage: 7 })), missing: 0, failed: 0 }));
     const later = { ...mockBackup, watchlist: [{ mediaId: 99, type: "movie", title: "Latest", posterPath: "/x.jpg", voteAverage: 7 }],
       watched: [], lists: [], followed: [] } as unknown as BackupContents;
     let finishFirst: (c: BackupContents) => void = () => undefined;
@@ -444,7 +444,7 @@ describe("backup comparison", () => {
   } as unknown as BackupContents;
 
   beforeEach(() => {
-    lookup.mockImplementation(async (rows) => ({ found: rows.map(() => ({ posterPath: "/p.jpg", voteAverage: 7 })), missing: 0 }));
+    lookup.mockImplementation(async (rows) => ({ found: rows.map(() => ({ posterPath: "/p.jpg", voteAverage: 7 })), missing: 0, failed: 0 }));
     mockReadZip = async () => watchlistOnly;
   });
   afterEach(() => {

@@ -17,7 +17,7 @@ export function stats(overrides: Partial<StatsData> = {}): StatsData {
     topGenres: [{ genre: "Drama", count: 3 }],
     languageBreakdown: [], decadeBreakdown: [],
     dailyActivity: [{ date: localDay(1), count: 2 }],
-    topRatedItems: [], recentItems: [], totalRuntimeMinutes: 0, platformBreakdown: [],
+    topRatedItems: [], recentItems: [], totalRuntimeMinutes: 0, runtimeMissing: 0, platformBreakdown: [],
     ratingByGenre: [{ genre: "Drama", avgRating: 7.3 }],
     reviewsWritten: 0, listsCount: 0, listsItemsCount: 0, watchlistTotal: 0, watchlistUnwatched: 0,
     ratingHabits: { count: 3, minCount: 5, unratedCount: 2, avgOffset: null, contrarianScore: null, guiltyPleasures: [], notForYou: [] },

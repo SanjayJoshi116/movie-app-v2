@@ -38,26 +38,32 @@ function retryAfterMs(err: unknown): number {
 
 const statusOf = (err: unknown) => (axios.isAxiosError(err) ? err.response?.status : undefined);
 
-/** One item: undefined when TMDB doesn't have it or the lookup kept failing. */
-async function lookupOne<T, R>(item: T, lookup: (item: T) => Promise<R>): Promise<R | undefined> {
+interface Answer<R> {
+  /** Undefined when TMDB doesn't have the item, or never answered. */
+  result?: R;
+  /** A 404 is an answer; a lookup that kept failing isn't. */
+  answered: boolean;
+}
+
+async function lookupOne<T, R>(item: T, lookup: (item: T) => Promise<R>): Promise<Answer<R>> {
   let rateLimited = 0;
   let otherFailures = 0;
   for (;;) {
     await takeSlot();
     try {
-      return await lookup(item);
+      return { result: await lookup(item), answered: true };
     } catch (err) {
       const status = statusOf(err);
-      if (status === 404) return undefined; // TMDB doesn't know this id: final
+      if (status === 404) return { answered: true }; // TMDB doesn't know this id: final
       if (status === 429) {
-        if (++rateLimited >= MAX_RATE_LIMITED_TRIES) return undefined;
+        if (++rateLimited >= MAX_RATE_LIMITED_TRIES) return { answered: false };
         // Push the shared schedule, so every worker (and any other import in
         // the tab) waits it out; sleeping only this one let the others keep
         // firing into the same window and use up their tries.
         nextSlotAt = Math.max(nextSlotAt, Date.now() + retryAfterMs(err));
         continue;
       }
-      if (++otherFailures > 1) return undefined;
+      if (++otherFailures > 1) return { answered: false };
     }
   }
 }
@@ -67,6 +73,8 @@ export interface PacedResult<R> {
   results: (R | undefined)[];
   /** How many items ended without a result. */
   missing: number;
+  /** Those of `missing` TMDB never answered for, or that weren't started. */
+  failed: number;
 }
 
 /**
@@ -92,16 +100,23 @@ export async function pacedLookup<T, R>(
   const results: (R | undefined)[] = Array.from({ length: items.length }, () => undefined);
   let next = 0;
   let done = 0;
+  let answered = 0;
   onProgress?.(0, items.length);
   const worker = async () => {
     while (next < items.length && !shouldStop?.()) {
       const index = next++;
-      results[index] = await lookupOne(items[index]!, lookup);
+      const answer = await lookupOne(items[index]!, lookup);
+      results[index] = answer.result;
+      if (answer.answered) answered++;
       onProgress?.(++done, items.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(MAX_IN_FLIGHT, items.length) }, worker));
-  return { results, missing: results.filter((r) => r === undefined).length };
+  return {
+    results,
+    missing: results.filter((r) => r === undefined).length,
+    failed: items.length - answered,
+  };
 }
 
 /** Tests only: forget the shared schedule. */

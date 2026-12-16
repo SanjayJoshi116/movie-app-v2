@@ -53,6 +53,7 @@ urlpatterns = [
     path("watched/clear/", watched_views.watched_clear),
     path("watched/bulk/", watched_views.bulk_watched),
     path("watched/bulk-remove/", watched_views.watched_bulk_remove),
+    path("watched/pin-zone/", watched_views.watched_pin_zone),
     path("watched/<int:pk>/", watched_views.watched_detail),
 
     # Didn't finish shelf (did-not-finish)
@@ -67,6 +68,7 @@ urlpatterns = [
 
     # Stored title/poster/score refresh from a detail page
     path("library/snapshot/", library_views.library_snapshot),
+    path("library/snapshot/bulk/", library_views.library_snapshot_bulk),
 
     # Lists
     path("lists/", lists_views.lists_list),

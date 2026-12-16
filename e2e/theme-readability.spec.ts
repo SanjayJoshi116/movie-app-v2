@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, mockAuthedBase, paginated } from "./fixtures";
-import type { StatsData } from "../src/api/userApi";
+import { stats } from "./statsFixtures";
 import type { WatchedEntryDTO } from "../src/types/domain";
 
 // theme-readability spec, checked as computed contrast in the browser rather
@@ -84,29 +84,14 @@ async function measure(target: Locator, what: "color" | "background") {
   }, what);
 }
 
-function localDay(daysAgo = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-const STATS: StatsData = {
-  totalWatched: 3, moviesCount: 3, tvCount: 0, totalRatings: 3, avgUserRating: 7.3, avgTmdbRating: 7.5,
-  ratingDistribution: Array.from({ length: 10 }, (_, i) => ({ rating: String(i + 1), count: i === 6 ? 2 : 0 })),
-  monthlyActivity: [{ month: "Jan 2026", count: 1 }, { month: "Feb 2026", count: 0 }, { month: "Mar 2026", count: 2 }],
-  topGenres: [{ genre: "Drama", count: 3 }],
-  languageBreakdown: [], decadeBreakdown: [],
-  dailyActivity: [{ date: localDay(1), count: 2 }],
-  topRatedItems: [], recentItems: [], totalRuntimeMinutes: 0, platformBreakdown: [],
-  ratingByGenre: [{ genre: "Drama", avgRating: 7.3 }],
-  reviewsWritten: 0, listsCount: 0, listsItemsCount: 0, watchlistTotal: 0, watchlistUnwatched: 0,
+const STATS = stats({
+  runtimeMissing: 2,
   // Filled in, so Hot takes' secondary text is measured too.
   ratingHabits: {
     count: 6, minCount: 5, unratedCount: 0, avgOffset: 0.6, contrarianScore: 1.2, notForYou: [],
     guiltyPleasures: [{ mediaId: 1, mediaType: "movie", title: "Dune", posterPath: null, userRating: 9, tmdbRating: 7.2, gap: 1.8 }],
   },
-  metadataPending: 0, tmdbBudgetSpent: false,
-};
+});
 
 async function openStats(page: Page, theme: Theme) {
   await forceTheme(page, theme);

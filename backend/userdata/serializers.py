@@ -439,6 +439,16 @@ class LibrarySnapshotSerializer(MediaIdentityMixin):
     )
 
 
+# Up to five small updates per title, so a request stays around 250 of them.
+SNAPSHOT_BULK_MAX = 50
+
+
+class LibrarySnapshotBulkSerializer(serializers.Serializer):
+    """Several titles' snapshots in one request (library-repair)."""
+
+    items = serializers.ListField(child=LibrarySnapshotSerializer(), max_length=SNAPSHOT_BULK_MAX)
+
+
 BULK_REMOVE_MAX = 500
 
 

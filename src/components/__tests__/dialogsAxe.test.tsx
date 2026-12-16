@@ -7,6 +7,7 @@ import CSVUploadModal from "../CSVUploadModal";
 import CSVImportAllModal from "../lists/CSVImportAllModal";
 import TmdbImportModal from "../TmdbImportModal";
 import KeyboardHelp from "../KeyboardHelp";
+import { LibraryRepair } from "../LibraryRepair";
 import { fetchMovieDetails } from "../../api/tmdb";
 
 // axe-checks: the app's own dialogs, open, scanned for rule violations in
@@ -29,6 +30,16 @@ const mockLists = {
   reloadLists: jest.fn(), addToList: jest.fn(), removeFromList: jest.fn(), isInList: jest.fn(), createList: jest.fn(),
 };
 jest.mock("../../context/useListsContext", () => ({ useListsContext: () => mockLists }));
+// For Edit Profile's repair section: a title with neither a poster nor a zone.
+const mockUnrepaired = [{ id: 550, type: "movie", title: "Fight Club", posterPath: null, watchedTz: "" }];
+jest.mock("../../context/WatchlistContext", () => ({
+  ...jest.requireActual("../../context/WatchlistContext"),
+  useWatchlistContext: () => ({ watchlist: [], hasLoaded: true, reload: jest.fn() }),
+}));
+jest.mock("../../context/WatchedContext", () => ({
+  ...jest.requireActual("../../context/WatchedContext"),
+  useWatchedContext: () => ({ watchedList: mockUnrepaired, hasLoaded: true, reload: jest.fn() }),
+}));
 jest.mock("../../api/tmdb", () => ({
   __esModule: true, fetchMovieDetails: jest.fn(), fetchTVDetails: jest.fn(), fetchMoviePoster: jest.fn(), fetchTVPoster: jest.fn(),
 }));
@@ -86,6 +97,14 @@ it("the backup import dialog", async () => {
 it("TmdbImportModal", async () => {
   render(<TmdbImportModal open onClose={jest.fn()} />);
   await screen.findByRole("dialog");
+  await expectNoAxeViolations();
+});
+
+it("Edit Profile's repair section, with its confirmation open", async () => {
+  render(<LibraryRepair header={<h3>Repair library</h3>} disabled={false} onBusyChange={jest.fn()} />);
+  expect(screen.getByRole("button", { name: /Look up missing posters/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Set time zone to/ }));
+  await screen.findByText(/can't be undone/);
   await expectNoAxeViolations();
 });
 

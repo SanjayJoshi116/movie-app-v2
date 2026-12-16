@@ -218,8 +218,8 @@ class Seeder:
 
 def store_title_details(titles):
     """Shared title details from the bundled data (shared-title-metadata), so
-    the metadata backfill copies genres, language and year without a TMDB
-    call. A fresh row is kept as is."""
+    the metadata backfill copies genres, language, year and runtime without a
+    TMDB call. A fresh row is kept as is."""
     entries = [SimpleNamespace(media_id=t["id"], media_type=t["type"]) for t in titles]
     rows = media_cache.cached_rows(entries)
     stored = 0
@@ -228,7 +228,7 @@ def store_title_details(titles):
             continue
         media_cache.store_details(entry, {
             "genre_ids": t["genreIds"], "top_cast": t["topCast"], "original_language": t["language"],
-            "release_year": t["year"], "not_found": False,
+            "release_year": t["year"], "runtime_minutes": t["runtime"] or 0, "not_found": False,
         }, None)
         stored += 1
     return stored

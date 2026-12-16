@@ -33,7 +33,7 @@ export const ANNOUNCE_COALESCE_MS = 500;
 /**
  * What a successful write changed, from its method and path (relative to the
  * API base). Reads and paths outside the library announce nothing; neither
- * does the library snapshot refresh, which only touches stored titles and
+ * does the single-title snapshot refresh, which only touches stored titles and
  * posters and runs on every tab's own detail-page visit.
  */
 export function collectionsForWrite(method: string | undefined, url: string | undefined): SyncCollection[] {
@@ -50,6 +50,8 @@ export function collectionsForWrite(method: string | undefined, url: string | un
   if (has("/ratings/")) return ["ratings"];
   if (has("/abandoned/")) return ["abandoned"];
   if (has("/lists/")) return ["lists"];
+  // The poster repair (library-repair): no ratings, they store no poster.
+  if (path === "/library/snapshot/bulk/") return ["watchlist", "watched", "lists", "abandoned"];
   if (has("/followed-people/")) return ["followed", "notifications"];
   if (has("/followed-companies/")) return ["followedStudios", "notifications"];
   if (has("/episode-progress/")) return ["episodeProgress", "notifications"];

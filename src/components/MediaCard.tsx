@@ -1,6 +1,6 @@
 import { memo, useContext, useState } from "react";
 import { motion } from "framer-motion";
-import { Card, Tag, Button, Tooltip, Typography } from "antd";
+import { Card, Button, Tooltip, Typography } from "antd";
 import { EyeOutlined, EyeFilled, BookOutlined, BookFilled, InfoCircleOutlined } from "@ant-design/icons";
 import type { MediaType } from "../types";
 import type { MediaSummary } from "../utils/mediaSummary";
@@ -14,7 +14,7 @@ import { MarkWatchedModal } from "./MarkWatchedModal";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import { POSTER_URL, WATCHED_GREEN, IN_WATCHLIST_BLUE } from "../constants/ui";
 import { useActionIconColor } from "../hooks/useActionIconColor";
-import { ratingColor } from "../utils/colors";
+import { ScoreTag } from "./ScoreTag";
 import { formatUserScore } from "../utils/userScore";
 import { FONT_SIZE } from "../constants/typography";
 import CardLink from "./CardLink";
@@ -106,9 +106,7 @@ const MediaCard = ({ id, type, title, posterPath, voteAverage, year, onKnowMore 
                 the card is too narrow: a "Details" label was cut off at common
                 desktop widths. */}
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", rowGap: 4, marginTop: 4 }}>
-              <Tag color={ratingColor(voteAverage)} style={{ margin: 0 }}>
-                ★ {voteAverage.toFixed(1)}
-              </Tag>
+              <ScoreTag score={voteAverage}>★ {voteAverage.toFixed(1)}</ScoreTag>
               <div style={{ display: "flex", gap: 2 }}>
                 <Tooltip title={watchedLabel}>
                   <Button

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from userdata import recommendations, tmdb_budget
@@ -56,7 +57,7 @@ class StatsBudgetTests(APITestCase):
         self.client.force_authenticate(user=self.user)
 
     def _watch(self, i, **fields):
-        defaults = {"genre_ids": [18], "original_language": "en", "release_year": 2000}
+        defaults = {"genre_ids": [18], "original_language": "en", "release_year": 2000, "runtime_minutes": 100}
         return WatchedEntry.objects.create(
             user=self.user, media_id=i, media_type="movie", title=f"M{i}", **{**defaults, **fields},
         )
@@ -78,6 +79,17 @@ class StatsBudgetTests(APITestCase):
         self._watch(1, original_language=None)
         _spend(self.user, used=10)
         self.assertEqual(self._stats(), (1, False))
+
+    def test_blank_runtimes_wait_and_are_counted(self, _names, backfill):
+        """library-runtimes: a title waits for its runtime like for its genres."""
+        self._watch(1)
+        self._watch(2, runtime_minutes=0)  # entered as 0: an answer
+        self._watch(3, runtime_minutes=None)
+        self._watch(4, runtime_minutes=None, runtime_checked=True, metadata_checked_at=timezone.now())
+        self.assertEqual(self._stats(), (1, False))  # 4 was asked, and TMDB has none
+        backfill.assert_called_once_with(self.user.id)
+        res = self.client.get("/api/stats/")
+        self.assertEqual((res.data["runtimeMissing"], res.data["totalRuntimeMinutes"]), (2, 100))
 
     def test_pending_titles_without_a_budget_row(self, _names, _backfill):
         self._watch(1, release_year=None)

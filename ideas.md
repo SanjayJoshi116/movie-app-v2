@@ -1,136 +1,94 @@
 # Ideas
 
-Feature directions from four explore rounds (2026-10-19, ideas 1–39, ordered by priority in tiers), one brainstorm per module (2026-11-24, ideas 40–76, not yet ranked against the tiers), a B1 deep dive and second pass (2026-11-24 and 2026-12-03, ideas 77–104; reviewed 2026-12-07 and merged with 40–42 into one B1 section, all built by 0.36.0 and now under Done), a B2 deep dive (2026-12-03, ideas 105–116; reviewed 2026-12-07 and merged with 43–45 into one B2 section, all built in 0.37.0 and now under Done), a B3 deep dive (2026-12-03, ideas 117–127; reviewed 2026-12-07 and merged with 46–48 into one B3 section, all built in 0.38.0 and now under Done), a B4 deep dive (2026-12-03, ideas 128–139; reviewed 2026-12-07 and merged with 49–51 into one B4 section, all built in 0.39.0 and now under Done except 49, which moved to F3 and was built in 0.45.0), a B5 deep dive (2026-12-03, ideas 140–152; reviewed 2026-12-07 and merged with 52–54 into one B5 section, all built in 0.40.0 and now under Done), a B6 deep dive (2026-12-03, ideas 153–162; reviewed 2026-12-07 and merged with 55–57 into one B6 section, built in 0.41.0 and now under Done except 57, which moved to Tier 3), a B7 deep dive (2026-12-03, ideas 163–173; reviewed 2026-12-07 and merged with 58 and 60 into one B7 section, all built in 0.42.0 and now under Done), an F1 deep dive (2026-12-03, ideas 174–185; reviewed 2026-12-07 and merged with 61 into one F1 section, both kept ideas built in 0.43.0 and now under Done), an F2 deep dive (2026-12-03, ideas 186–196; reviewed 2026-12-07 and merged with 63–64 into one F2 section; six built in 0.44.0 and now under Done, 194 dropped after measuring), an F3 deep dive (2026-12-03, ideas 197–207; reviewed 2026-12-09 and merged with 66–68 into one F3 section; six built in 0.45.0 and the section now under Done, 198 and 203 moved next to 18 and 19), an F4 deep dive (2026-12-03, ideas 208–218; reviewed 2026-12-09 and merged with 70 and 242 into one F4 section; all five kept ideas built in 0.46.0 and now under Done), an F5 deep dive (2026-12-03, ideas 219–229; reviewed 2026-12-09 and merged with 72–73 into one F5 section; all five kept ideas built in 0.47.0 to 0.49.0 and now under Done, 72's TV layout left as a follow-up) and an I1 deep dive (2026-12-03, ideas 230–241; reviewed 2026-12-09 and merged with 74–76 into one I1 section; four built in 0.49.0), with duplicates merged, plus two follow-ups from the 0.36.0 review (2026-12-09, ideas 242–243). Each needs an OpenSpec change before work starts; a proposed item names its change.
+Feature directions from four explore rounds (2026-10-19, ideas 1–39, ordered by priority in tiers), one brainstorm per module (2026-11-24, ideas 40–76, not yet ranked against the tiers), a B1 deep dive and second pass (2026-11-24 and 2026-12-03, ideas 77–104; reviewed 2026-12-07 and merged with 40–42 into one B1 section, all built by 0.36.0 and now under Done), a B2 deep dive (2026-12-03, ideas 105–116; reviewed 2026-12-07 and merged with 43–45 into one B2 section, all built in 0.37.0 and now under Done), a B3 deep dive (2026-12-03, ideas 117–127; reviewed 2026-12-07 and merged with 46–48 into one B3 section, all built in 0.38.0 and now under Done), a B4 deep dive (2026-12-03, ideas 128–139; reviewed 2026-12-07 and merged with 49–51 into one B4 section, all built in 0.39.0 and now under Done except 49, which moved to F3 and was built in 0.45.0), a B5 deep dive (2026-12-03, ideas 140–152; reviewed 2026-12-07 and merged with 52–54 into one B5 section, all built in 0.40.0 and now under Done), a B6 deep dive (2026-12-03, ideas 153–162; reviewed 2026-12-07 and merged with 55–57 into one B6 section, built in 0.41.0 and now under Done except 57, which moved to Tier 3), a B7 deep dive (2026-12-03, ideas 163–173; reviewed 2026-12-07 and merged with 58 and 60 into one B7 section, all built in 0.42.0 and now under Done), an F1 deep dive (2026-12-03, ideas 174–185; reviewed 2026-12-07 and merged with 61 into one F1 section, both kept ideas built in 0.43.0 and now under Done), an F2 deep dive (2026-12-03, ideas 186–196; reviewed 2026-12-07 and merged with 63–64 into one F2 section; six built in 0.44.0 and now under Done, 194 dropped after measuring), an F3 deep dive (2026-12-03, ideas 197–207; reviewed 2026-12-09 and merged with 66–68 into one F3 section; six built in 0.45.0 and the section now under Done, 198 and 203 moved next to 18 and 19), an F4 deep dive (2026-12-03, ideas 208–218; reviewed 2026-12-09 and merged with 70 and 242 into one F4 section; all five kept ideas built in 0.46.0 and now under Done), an F5 deep dive (2026-12-03, ideas 219–229; reviewed 2026-12-09 and merged with 72–73 into one F5 section; all five kept ideas built in 0.47.0 to 0.49.0 and now under Done, 72's TV layout left as a follow-up) and an I1 deep dive (2026-12-03, ideas 230–241; reviewed 2026-12-09 and merged with 74–76 into one I1 section; four built in 0.49.0), with duplicates merged, plus two follow-ups from the 0.36.0 review (2026-12-09, ideas 242–243). The open ideas were reviewed together on 2026-12-15 (rescoped, reordered as P1 to P3, the rest merged or dropped), so "Tier 1" to "Tier 4" in older notes below are the sections that review replaced. Each needs an OpenSpec change before work starts; a proposed item names its change.
 
 Priority weighs value against effort and fit with the current architecture, and puts foundations ahead of the ideas that depend on them. Effort: S (small), M (medium), L (large).
 
 ## Open ideas
 
-Every idea not yet built, as a summary; the tiers below hold the details (72's TV layout is under Done › F5, Watch together under Parked). Remove a row when its idea is built or dropped.
+Every idea not yet built, as a summary; the priorities below hold the details (Watch together is under Parked). Remove a row when its idea is built or dropped.
+
+Each was checked against the code on 2026-12-15, and against what the app is: a private, self-hosted instance for a household. Ideas that need a public site, a scheduler, a paid service or a reader nobody is were dropped (see "Open ideas round" under Dropped after review).
 
 | # | Idea | Effort | Section | Notes |
 |---|---|---|---|---|
-| 1a | Hide the score on hidden episode rows | S | Tier 1 | Follow-up of spoiler shield (backlog 47) |
-| 1b | Shield specials | S | Tier 1 | Follow-up of spoiler shield (backlog 47) |
-| 3a | Rating gap on the detail page | S | Tier 1 | Follow-up of hot takes |
-| 5 | Paste a link (IMDb / Letterboxd / JustWatch URL opens the title) | S | Tier 1 |  |
-| 6 | Provenance and notes on watchlist and list items | S | Tier 1 |  |
-| 7 | "Why you'll like it" lines on recommendations | S–M | Tier 1 | No LLM |
-| 8 | Completion tracking on person pages | S–M | Tier 1 | Collection half built (199) |
-| 9 | "My services" setting | S | Tier 2 | Foundation for 10, 11, 12, 34 |
-| 10 | Availability alerts and release radar | M | Tier 2 | Needs 9 |
-| 11 | Smart lists and "Tonight" | M | Tier 2 | Needs 9 |
-| 12 | Subscription rotation planner | M | Tier 2 | Needs 9 |
-| 13 | "Up Next" TV hub with binge planner | M | Tier 2 |  |
-| 14 | Imports from other services (Letterboxd, IMDb, Netflix) | M | Tier 2 |  |
-| 15 | Fix my library | M | Tier 2 |  |
-| 16 | Ranked and tier lists | M | Tier 2 |  |
-| 17 | Undo instead of confirm | S–M | Tier 2 |  |
-| 18 | Localized TMDB data | M | Tier 2 |  |
-| 198 | Settings as a page | S–M | Tier 2 | Waits on 9 or 18 |
-| 19 | Stats additions | S–M | Tier 2 |  |
-| 203 | Stats split into tabs | S | Tier 2 | Build with 19 |
-| 20 | Diary and rewatches | L | Tier 3 | Foundation |
-| 21 | Year in Review ("Wrapped") | M | Tier 3 | Better after 20 and 23 |
-| 22 | "Faces you keep seeing" | M–L | Tier 3 |  |
-| 23 | Image share renderer | M | Tier 3 | Foundation |
-| 24 | Per-user secret URL tokens | M | Tier 3 | Foundation for 25, 26, 28, 57 |
-| 25 | Subscribable calendar feed | M | Tier 3 | Needs 24 |
-| 26 | Plex/Jellyfin scrobble | M | Tier 3 | Needs 24 |
-| 57 | Personal data API | M | Tier 3 | Needs 24 |
-| 27 | Scheduler in the Docker stack | M | Tier 3 | Foundation for 28, 29 |
-| 28 | Weekly email digest | M | Tier 3 | Needs 24 and 27 |
-| 29 | Guest demo mode | M–L | Tier 3 | Needs 27, once deployed |
-| 30 | Vibe search (LLM) | M | Tier 3 |  |
-| 31 | PWA with offline library and share target | M–L | Tier 3 |  |
-| 32 | Watchlist triage | S–M | Tier 4 |  |
-| 33 | Pairwise bracket | M | Tier 4 |  |
-| 34 | Compare view | S–M | Tier 4 |  |
-| 35 | Episode ratings with a season heat grid | M | Tier 4 |  |
-| 36 | Command palette, Ctrl+K | M | Tier 4 |  |
-| 37 | Ambient theming | M | Tier 4 |  |
-| 38 | Play (backdrop quiz, six degrees) | S–M | Tier 4 |  |
-| 39 | Ops page, owner only | M | Tier 4 |  |
-| 72 | TV mode: large-type layout for smart-TV browsers | M | F5 follow-up | Keyboard grids built in 0.49.0; the TV layout is left |
+| 1a | Close the spoiler shield's two gaps (scores, specials) | S | P1 | Proposed: `spoiler-shield-gaps`. Merges 1b |
+| 3a | Rating gap on the detail page | S | P1 | Proposed: `rating-gap` |
+| 8 | Seen marks and "N of M seen" on person pages | S | P1 | Proposed: `person-seen-marks` |
+| 5 | Paste a link (TMDB or IMDb URL opens the title) | S | P1 | Proposed: `paste-link` |
+| 13 | Up Next: Behind, Caught up, Stalled | M | P1 | Proposed: `up-next` |
+| 9 | "My services" setting | S–M | P2 | Useful alone; foundation for 10 and 198 |
+| 10 | Watchlist releases, then availability alerts | M | P2 | Step 1 needs nothing, step 2 needs 9 |
+| 14 | Imports from IMDb and Letterboxd | M | P2 | IMDb first: it has exact ids |
+| 17 | Undo instead of confirm | S–M | P2 | |
+| 31 | Installable app with a share target | S | P2 | Needs 5; offline library dropped |
+| 11 | Tonight: pick something from the watchlist | S–M | P2 | Runtimes are stored since 15 (0.51.0); smart lists dropped |
+| 19 | Stats for one year, compared with the year before | M | P2 | Merges 21 |
+| 198 | Settings as a page | S–M | P2 | Waits on 9 |
+| 26 | Plex/Jellyfin scrobble | M | P3 | Merges 24 (URL tokens) as its first step |
+| 25 | Subscribable calendar feed | S–M | P3 | Needs 26's tokens |
+| 6 | Notes on watchlist and list items | S–M | P3 | Automatic source dropped |
+| 16 | Ranked lists | M | P3 | Tier layout dropped |
+| 22 | People you keep seeing, as follow suggestions | S–M | P3 | Uses the cast already cached |
+| 20 | Rewatches | M–L | P3 | Full diary dropped |
 | — | Watch together | M | Parked | Needs the identity decision |
 
-### Tier 1: quick wins
+```
+  5 paste a link ─────▶ 31 share target
+  9 My services ──┬───▶ 10 step 2, availability alerts
+                  └───▶ 198 settings page
+ 26 URL tokens + scrobble ──▶ 25 calendar feed
+```
 
-Small, self-contained, and they fit the existing patterns.
+### P1: do first
 
-- **1a. Hide the score on hidden episode rows** (S, follow-up of 1, BUG_BACKLOG item 47). A standout rating (9.9 among 8.x) can mark the big episode. Runtime and air date are weaker hints; keep them. Changes the `spoiler-shield` spec. **Checked 2026-12-12:** still open: `EpisodeGuide` shows a hidden row's score tag (`ep.vote_average`) next to its air date and runtime.
-- **1b. Shield specials** (S, follow-up of 1, BUG_BACKLOG item 47). A post-finale special's title and overview can spoil the ending, but specials have no place in the progress order. Options: hide all specials while the shield is on, or only those that aired after the tracked episode. Changes the `spoiler-shield` spec. **Checked 2026-12-12:** still open: `spoilerShield.ts` never hides specials (season 0).
-- **3a. Rating gap on the detail page** (S, follow-up of 3). The hot-takes gap per title: "you 9 · TMDB 6.8". TMDB gives only `vote_average` and `vote_count`, no score distribution, so a "where you fall among voters" strip isn't possible. **Checked 2026-12-12:** still open. Its natural place is the `YourTakeCard` (0.46.0), which shows only your score and date today.
+Small or already half built, and each fixes something a user meets today. All were proposed on 2026-12-15 as OpenSpec changes, named in the table; where a proposal decided something differently, the entry says so. They can be built in any order. The first, 15, was built in 0.51.0.
 
-5. **Paste a link** (S). An IMDb / Letterboxd / JustWatch URL pasted into search resolves through TMDB `/find/{imdb_id}?external_source=imdb_id` and opens the detail page. **Checked 2026-12-12:** still open: nothing in search reads a URL or calls `/find`.
-6. **Provenance and notes** (S). Record where a watchlist add came from (rec section, person page, search) plus an optional one-line note, and allow the same note on a list item ("watch with dad", "the director's cut"). Answers "why is this on my list?" two years later. **Checked 2026-12-12:** still open: no note or source field on `WatchlistEntry` or `UserListItem`.
-7. **"Why you'll like it" lines** (S–M). One templated sentence per recommendation card from existing cluster data ("shares director and tone with 3 titles you rated 9"). No LLM. **Checked 2026-12-12:** still open: sections carry a "Because you …" label, cards no reason.
-8. **Completion tracking** (S–M). "7 of 10 Nolan films seen" on person pages (from cached `person_credits`), with seen marks on the person page's credit cards. The franchise half ("23/33 seen") is the collection page (199). **Checked 2026-12-12:** the franchise half is built (199, collection pages, 0.45.0: "N of M seen", Seen marks, Add unseen to watchlist); the person-page half is still open.
-
-### Tier 2: foundation and high-value features
-
-9. **"My services" setting** (S, foundation). The streaming services you pay for, stored per account. Unlocks items 10, 11 and 12. **Checked 2026-12-12:** still open. Region exists as a device preference (`cinedb_region`, Edit Profile's `RegionSelect`); services would be per account.
-10. **Availability alerts and release radar** (M). One feature for "can I watch it yet?":
-    - unreleased watchlist titles with countdowns;
-    - "hits digital in your region on <date>" from `release_dates` type 4;
-    - a watchlist title just landed on one of your services.
+- **1a. Close the spoiler shield's two gaps** (S, follow-ups of 1, BUG_BACKLOG item 47; merges 1b). Both change the `spoiler-shield` spec, which today requires the opposite.
+    - A hidden row still shows its score (`EpisodeGuide.tsx`), and a 9.9 among 8s marks the big episode. Hide it; keep runtime and air date.
+    - Specials are never hidden (`isEpisodeHidden` returns false for season 0), yet a post-finale special can spoil the ending. Hide them all while the shield is on: each row already has its own reveal, and ordering them by air date would need the tracked season's dates loaded too.
+- **3a. Rating gap on the detail page** (S, follow-up of 3). "You 9 · TMDB 6.8" in `YourTakeCard`. The page already holds both numbers, so it's two props and no request. Leave it out when TMDB has no votes, as Stats does.
+8. **Seen marks on person pages** (S). "7 of 10 directed films seen" and a Seen mark on credit cards. `PersonPage` holds every credit and `WatchedContext` the watched set, so there's no request. Follow `CollectionPage`: released titles only, and nothing claimed before the watched history loads. Counts only for films acted in and films directed (`person-seen-marks`): producer credits and talk shows would drown any other count. TV credits get the mark alone.
+5. **Paste a link** (S). Rescoped after looking at what the links contain:
+    - a TMDB URL has the type and id: open the page;
+    - an IMDb URL has `tt…` or `nm…`: `/find/{id}?external_source=imdb_id`, which the proxy's path rule accepts. One new fetcher, plus a live TMDB check;
+    - Letterboxd and JustWatch URLs have only a slug, so search its words instead of promising an exact match.
     
-    Goes through the notifications poll and its budgets. **Checked 2026-12-12:** still open. Related, built: the Release Calendar's "From people you follow" switch (0.39.0) and its one-shot `.ics` download.
-11. **Smart lists and "Tonight"** (M). Saved rules instead of picked items ("unwatched, < 100 min, TMDB ≥ 7.5, on my services"), stored as query JSON. "Tonight" is a preset of the same engine: minutes available + mood → 3 picks from your watchlist, with a "surprise me" random pick.
-12. **Subscription rotation planner** (M). Per service: watches in the last 90 days vs watchlist titles available there → keep / pause / "binge next month, then cancel". Novel: no similar app does it.
-13. **"Up Next" TV hub with binge planner** (M). In-progress shows grouped as Behind (aired episodes waiting), Caught up (next air date from `next_episode_to_air`) and Stalled (90 days without progress: "still watching?"), plus "4 seasons left = 14 h, finish on 03-11". One TMDB show detail per tracked show, so it falls under the budget and deadline rules. **Checked 2026-12-12:** still open. Home's Continue watching strip (0.45.0) shows up to 6 recent shows, without the Behind/Caught up/Stalled grouping or the planner.
-14. **Imports from other services** (M). One importer family on the paced lookup and `bulk_import`:
-    - Letterboxd and IMDb exports (title + year → TMDB id);
-    - Netflix `ViewingActivity.csv` (title + date only; episode rows grouped into the show).
+    `/` to focus the search box goes with it (the useful part of the command palette, 36).
+13. **Up Next** (M). Shows in progress, grouped as Behind (aired episodes waiting), Caught up (with the next air date) and Stalled (90 days without progress). `show_news.py` already fetches each tracked show's last and next episode into a 6-hour cache; the same `/tv/{id}` answer lists the seasons with their episode counts, so "6 episodes behind" costs nothing more. Put the status on Home's Continue watching strip, with a full list behind "See all". The binge planner's finish date is dropped: newer shows often have no `episode_run_time`.
+
+### P2: worth building next
+
+9. **"My services" setting** (S–M, foundation). The streaming services you pay for, per account. It must be useful the day it ships: mark them first in Where to watch, and add "On my services" to the browse filters, which is one discover parameter pair (`with_watch_providers` + `watch_region`) and not a request per title. Provider ids depend on the region, which is a device preference: store ids, match against the current region.
+10. **Watchlist releases, then availability alerts** (M, two changes):
+    - step 1, needs nothing: a "From your watchlist" switch on the Release Calendar beside "From people you follow", with the digital date in your region (`release_dates` type 4);
+    - step 2, needs 9: the bell says when a watchlist title reaches one of your services. TMDB has no "added on" date, so this compares stored providers with today's. One request per title, so it's another `DeadlineFetcher` with a cap per poll, as show news does, and large watchlists are covered over several polls.
+14. **Imports from IMDb and Letterboxd** (M, two changes). The best way in for a new user; the TMDB import only helps people who use TMDB.
+    - **IMDb** first: its exports carry the `tt…` id, so `/find` (from 5) is exact and no review step is needed.
+    - **Letterboxd** second: title and year only, so search, accept an exact title and year, and show the rest for review before the write.
     
-    Fuzzy matches get a review step before the write. Best way to bring in new users. **Checked 2026-12-12:** still open. Built around it: the TMDB library import (0.35.0) and the Letterboxd export (0.44.0); no Letterboxd, IMDb or Netflix import yet.
-15. **Fix my library** (M). One page for:
-    - rows without a poster (paced re-lookup through `lookupImportPosters`);
-    - watches without runtime (Hours Watched undercounts);
-    - zone-less old watches: stamp them with a zone the user picks (their home zone), so a trip abroad stops moving their days in Stats, which the device-zone fallback does today;
-    - shows on Watched with progress mid-season.
-16. **Ranked and tier lists** (M). A `position` field with drag to reorder, plus a tier-list layout (S/A/B/C/D rows) for any list.
-17. **Undo instead of confirm** (S–M). "Removed from watchlist · Undo" replaces the `ConfirmIconButton` popconfirm. Rules to keep: **Checked 2026-12-12:** still open. The toast exists (`useToast().showUndo`, used by mute and "Don't recommend"); removals still confirm through `ConfirmIconButton` (8 components).
+    Both through the `csvParse.ts` helpers, the paced lookup and `bulkImport()`. Netflix is dropped: its export has no year, type or id, and titles in the profile's language, so most rows would need review by hand.
+17. **Undo instead of confirm** (S–M). "Removed from watchlist · Undo" replaces the confirm on five pages (Watchlist, Watched, Ratings, Didn't finish, a list). `useToast().showUndo` exists, and the bulk endpoints already accept the fields to put back (`pinnedAt`, `watchedTz`, `ratedAt`, `abandonedAt`). The confirm stays on sign out, devices, and bulk removes. Rules to keep:
     - success shows only after `await`;
     - the per-item inflight slot covers the undo write (the inverse queues in the same slot, so the order rules hold);
     - undoing a removal puts the row back as it was (a watch's date, zone, runtime and platform; a rating's review and time). The single add stamps "now", so the undo goes through the bulk endpoint, which keeps them.
-18. **Localized TMDB data** (M). A language preference next to region: titles, overviews and posters through `language` + `include_image_language`. Proxy cache keys already include params. UI text stays English.
-198. **Settings as a page** (S–M). Edit Profile is a modal with four tabs (Account, Data & TMDB, Devices, Danger Zone) that only fit a 360 px phone through the `.profile-tabs` squeeze, and device preferences live elsewhere (theme in the sidebar footer, spoiler shield in the episode guide). The next settings (9 "My services", 18 language) have no room. A `/settings/:section` route (account, data & TMDB, devices, preferences, danger zone) with a side menu on desktop and a list on phones, `pickKey` on the section, opened from the avatar; the modal goes. Do it with the first of 9 or 18, not before. **Waits on 9 or 18** (moved here from F3 Pages on 2026-12-11; neither is built yet).
-19. **Stats additions** (S–M):
-    - a taste timeline (genre share per year as a stream chart);
-    - challenges (one per decade, 20 countries, 50 in a year);
-    - rhythms from `entry_local`: busiest weekday and hour, longest daily streak, binge weekends (3+ titles), average gap between watches;
-    - period comparison: "this year vs last year" on each card (titles, hours, average rating, top genre), from the same queries with a date range.
-203. **Stats split into tabs** (S). 787 lines (2026-12-12) and 21 cards (10 stat cards, 11 charts and tables) in one scroll, with 19's additions still to come. Overview (the stat cards), Ratings (distribution, rating by genre, hot takes), Time (heatmap, by month, and 19's rhythms and comparisons), Library (genres, languages, decades, platforms, top items). Tab in `?tab=` through `pickKey`; only the open tab's charts render. Build it together with 19, which is what makes the page too long. **Waits on 19** (moved here from F3 Pages on 2026-12-11; 19 isn't built yet).
+31. **Installable app with a share target** (S, needs 5). Manifest only: `id`, `scope`, a maskable icon, shortcuts (Search, Watchlist, Rate), and a `GET` `share_target` that opens `/search?q=<shared link>`, where 5 takes over: share from the IMDb app, land on the title. Needs HTTPS, which `docker-compose.tls.yml` provides; Safari on iOS has no share target. The offline library is dropped: it is the browser-side data store this app rules out, plus queued writes that must never land in another account.
+11. **Tonight** (S–M). Minutes available and a genre give three picks from your unwatched watchlist, with "surprise me". `WatchlistEntry` stores neither runtime nor genre, so it reads them from `TMDBMediaCache` (which keeps runtimes since 0.51.0, but only for titles someone watched or rated) and says how many titles it couldn't judge. Saved rules ("smart lists") are dropped: a query engine, a rule editor and a second kind of list, for what this picker and the filter bars do.
+19. **Stats for one year** (M, merges 21). A year picker on Stats, each figure beside the year before, plus the longest daily streak and the busiest weekday from `entry_day`. The same queries with a date range, and it gives the substance of a Year in Review at any time of year. Dropped from it: the taste timeline and challenges (more cards on a page of 21) and the busiest hour (an imported watch has a date but no real time).
+198. **Settings as a page** (S–M). Edit Profile is a modal with four tabs (Account, Data & TMDB, Devices, Danger Zone) that only fit a 360 px phone through the `.profile-tabs` squeeze, and device preferences live elsewhere (theme in the sidebar footer, spoiler shield in the episode guide). A fifth setting has no room. A `/settings/:section` route (account, data & TMDB, devices, preferences, danger zone) with a side menu on desktop and a list on phones, `pickKey` on the section, opened from the avatar; the modal goes. **Do it with 9, not before.**
 
-### Tier 3: big bets
+### P3: useful, larger or narrower
 
-Large, or they need new infrastructure first.
-
-20. **Diary and rewatches** (L). Split "seen" (set) from viewing events (1..n per title: time, zone, rating, company, place, mood). Unlocks "watched 4×", rating history and a personal diary calendar. Touches `WatchedContext`, imports, backups, Stats and recommendation seeding.
-21. **Year in Review ("Wrapped")** (M, better after 20 and 23). A story-style sequence: longest binge, genre of the year, most-watched director, hot takes.
-22. **"Faces you keep seeing"** (M–L). Recurring cast and crew across watched titles you don't follow ("14 films with Brian Cox. Follow?"). Credits come from a paced backfill under a `tmdb_budget` grant, never in the request.
-23. **Image share renderer** (M, foundation). One renderer for lists, a rating with review, hot takes, tier lists and Wrapped. Check TMDB image CORS first: without it a client canvas is tainted.
-24. **Per-user secret URL tokens** (M, foundation). Create, rotate, revoke, redact in the nginx `redacted` log format, own throttle scope. Unlocks 25, 26 and 57.
-25. **Subscribable calendar feed** (M, needs 24). `webcal://` feed of followed people's releases and watchlist titles, replacing the one-shot `.ics`.
-26. **Plex/Jellyfin scrobble** (M, needs 24). Per-user webhook: finished playback marks the title watched (runtime, platform "Plex").
-57. **Personal data API** (M, needs 24; moved from B6 on 2026-12-10). Read-only JSON feed of your library for Obsidian, Notion or scripts, read with personal access tokens: read-only, hashed at rest, listed and revoked in Edit Profile, with their own throttle scope, and separate from the JWT sessions. It reuses 24's token model (create, rotate, revoke) with the token in a header, not the URL, and the existing list endpoints' serializers. Build only after 24 exists. Not proposed in the B6 round (2026-12-10): 24 isn't built.
-27. **Scheduler in the Docker stack** (M, foundation). Unlocks 28, guest cleanup (29) and push-style alerts. **Checked 2026-12-12:** still open. The `backup` service (0.50.0) runs its own sleep loop, the stack's only periodic job; a scheduler could take it over.
-28. **Weekly email digest** (M, needs 24 and 27). New from followed people, availability alerts, your week in watching. Opt-in with an unsubscribe token link.
-29. **Guest demo mode** (M–L, needs 27, once deployed). "Try it" creates a seeded 24-hour account. Own throttle scope, a cap on live guests, no email or TMDB connect. **Checked 2026-12-12:** still open. `manage.py seed_demo` (0.42.0) already builds a seeded account without TMDB calls, which guests could start from.
-30. **Vibe search (LLM)** (M). "The movie where a guy grows potatoes on Mars": Claude maps the query to TMDB discover params or candidates, each verified against TMDB. Key in `.env`, own throttle scope, budget and off switch.
-31. **PWA with offline library and share target** (M–L). Service worker plus a cached library. The manifest gets `id`, `scope`, a maskable icon and shortcuts (Search, Watchlist, Rate) with it (from 228). A manifest `share_target` adds links shared from other apps to the watchlist. Watch the CSP (`worker-src`), nginx cache rules and auth. A first step without the service worker: queue writes made offline and replay them when back online, under `sessionGuard` so they can't land in another account.
-
-### Tier 4: nice to have
-
-32. **Watchlist triage** (S–M). One poster at a time (keep / drop / mark seen), headed by "your watchlist = 312 h". A trailer mode turns it into a vertical swipe feed of trailers from the watchlist and recommendations.
-33. **Pairwise bracket** (M). "Which did you like more?" builds an Elo ranking and suggests rating changes where picks contradict scores.
-34. **Compare view** (S–M). Two or three titles side by side: runtime, scores, your services, taste overlap.
-35. **Episode ratings with a season heat grid** (M).
-36. **Command palette, Ctrl+K** (M). Jump to a page or title, or run actions ("mark watched: Dune"). **Checked 2026-12-12:** still open. Single-key grid shortcuts and the `?` key list are built (keyboard grids, 0.49.0); a new palette entry joins `KeyboardHelp`'s groups.
-37. **Ambient theming** (M). Detail gradient from the poster's dominant color, within the no-color-literal and contrast-floor rules.
-38. **Play** (S–M). A backdrop quiz from your own watched titles, and a six-degrees cast path (watch the TMDB budget).
-39. **Ops page, owner only** (M). Proxy cache hit rate (and since 0.37.0, saved copies served as `STALE` and circuit-breaker pauses), `tmdb_budget` use, refresh backoffs, notification budget overruns. Needs a staff-only gate. **Checked 2026-12-12:** still open. `manage.py doctor` (0.42.0) covers the on-demand live checks from the command line; the page would add the running counters.
+26. **Plex/Jellyfin scrobble** (M, merges 24). The one idea where self-hosting helps: the media server is usually on the same network. Two steps:
+    - per-user secret URL tokens (was 24): create, rotate, revoke, hashed at rest, redacted in nginx's log and `$referrer_policy` maps, with their own throttle scope;
+    - a webhook: a finished movie is marked watched with its runtime and platform, a finished episode moves `EpisodeProgress` forward, never back. Watched writes take `shelf_lock`.
+    
+    Capture real payloads from both servers first: which ids an episode event carries (its own or its show's) decides the design. Plex webhooks need Plex Pass. Build it only if someone on the instance runs one of them.
+25. **Subscribable calendar feed** (S–M, needs 26's tokens). A `webcal://` feed of watchlist and followed releases in place of the one-shot `.ics`. `buildIcs` is TypeScript, so the server needs its own writer. A phone or desktop calendar on the same network can read it; Google Calendar fetches from the internet and can't reach a private instance, so the page must say so.
+6. **Notes on watchlist and list items** (S–M). One optional line ("watch with dad", "the director's cut"). Two models and serializers, a backup column with its import side, and `AccountSnapshot`. Recording the source by itself is dropped: every add button in the app would have to pass it.
+16. **Ranked lists** (M). A `position` on `UserListItem`, a "Ranked" switch per list, and "Move to position…" beside move up and down, which work from a keyboard and on a phone; drag can come later. The order joins the backup and both list exports. The S/A/B/C tier layout is dropped.
+22. **People you keep seeing** (S–M, was M–L). "In 14 films you've watched. Follow?" as suggestions on the Following page. `TMDBMediaCache.top_cast` already holds the three top-billed names of watched titles (2,306 of 2,322 cached titles in the local dev library), so it needs no credits backfill. Crew isn't stored, so it's actors only. `FollowNudge` covers the moment after a high rating; this covers the library.
+20. **Rewatches** (M–L, was L). "Watched 3×" with the dates. Keep `WatchedEntry` as it is, one row per title and the first watch, and add a collection of later viewings (time, zone, runtime, platform). `WatchedContext`, recommendations and every "is it watched" check stay untouched; only Stats, the Watched page, backup, clear and cross-tab sync learn about it. The full diary (company, place, mood, rating history) is dropped.
 
 ---
 
@@ -138,14 +96,14 @@ Large, or they need new infrastructure first.
 
 How the app works today, where an idea depends on it. Each fact names the ideas it affects; drop a fact once no open idea depends on it.
 
-- `WatchedEntry`, `RatingEntry` and `WatchlistEntry` are one row per title (`unique_together(user, media_id, media_type)`), so no rewatches. → 20, 21
+- `WatchedEntry`, `RatingEntry` and `WatchlistEntry` are one row per title (`unique_together(user, media_id, media_type)`), so no rewatches. → 20
 - `UserListItem` has no position: lists are unordered. → 16
 - `EpisodeProgress` is one pointer per show, with no air-date awareness (show news in the bell, 136, reads each show's last and next episode dates into a 6-hour cache, not into progress). → 13
+- `TMDBMediaCache` keeps genres, language, year, runtime and three cast names, for watched and rated titles only: no director or providers. → 11, 22
+- Watch providers are read only with a title's detail request and never stored. → 9, 10
 - No relationships between users; "follow" means TMDB people and studios only. → Watch together (parked)
-- `src/api/tmdb.ts` sends no `language` param: all TMDB data is English. → 18
 - Movie details already append `release_dates`, so digital release dates are fetched. → 10
-- Stats already counts watch platforms (`stats_views.py`). → 12
-- No service worker, no general scheduler in the Docker stack (only the `backup` service's own loop), no LLM, no live deployment yet. → 27 (and 28, 29), 30, 31
+- The manifest has no `id`, `scope` or maskable icon. → 31
 
 ---
 
@@ -161,11 +119,9 @@ Reviewed 2026-12-11. The decision left is narrower than "single-player or social
 
 | Foundation | Unlocks |
 |---|---|
-| 9. "My services" setting | 10 availability alerts, 11 smart lists / Tonight, 12 subscription planner, 34 compare |
-| 24. Secret URL tokens | 25 webcal feed, 26 scrobble, 28 digest unsubscribe, 57 personal data API |
-| 27. Scheduler | 28 digest, 29 guest cleanup, push-style alerts |
-| 23. Image share renderer | 21 Wrapped, 16 tier lists, 3 hot takes |
-| 20. Diary | 21 Wrapped, rating history, context-aware Tonight |
+| 5. Link lookup (`/find`) | 14 IMDb import, 31 share target |
+| 9. "My services" setting | 10 availability alerts, 198 settings page |
+| 26. Secret URL tokens (was 24) | 25 calendar feed |
 
 ## Modules
 
@@ -202,6 +158,8 @@ Built ideas keep their numbers, so references from BUG_BACKLOG, CHANGELOG and th
 Features 2 and 3 were reviewed and fixed before release (BUG_BACKLOG item 64).
 
 4. **On this day** (S). "One year ago today you watched Dune, rated 9." Home strip; day from `entry_day`, so zone-correct. Built as the On this day strip of `personal-home` (0.45.0, archived 2026-12-11; `onThisDay.ts`).
+
+15. **Fix my library** (0.51.0, `library-runtimes` and `library-repair`, archived 2026-12-16). Watches without a runtime get TMDB's from the metadata backfill, never replacing one the user entered; Edit Profile looks up every missing poster at once (ending by itself in a TMDB outage) and stores the device's time zone on zone-less watches. No zone picker: a wrong choice would move thousands of days with no way back. Dropped from it: "shows on Watched with progress mid-season", since Watched wins over progress everywhere on purpose and `finish-show` covers the usual case.
 
 ### Module review sweep (2026-10-30 to 2026-11-03)
 
@@ -355,7 +313,7 @@ All F5 ideas in one list: the module brainstorm (72–73) and the deep dive (219
 221. **Follow the system theme** (S). Theme is dark unless changed, whatever the OS says. A third choice, "System", default for new devices (an existing saved choice is kept), follows `prefers-color-scheme` live through `applyDocumentTheme`. First paint without an inline script: a `@media (prefers-color-scheme: light)` rule for `body:not(.theme-chosen)` in `index.css` gives the light background before the bundle runs, and the bundle adds `theme-chosen` once it applies a theme. The toggle in the sidebar footer becomes a three-way choice without a new footer cell (sidebar height budget). `themeContrast` and `theme-readability` already cover both palettes. **Proposed as `system-theme` (2026-12-11):** a CSS-only first paint would flash light for a device that saved Dark on a light OS, so a tiny same-origin `public/theme-boot.js` resolves the theme before paint (`script-src 'self'` allows it); phones had no theme control at all and get one in the More drawer; the Playwright configs pin `colorScheme: "dark"`. **Built in 0.47.0 (2026-12-12)**, archived 2026-12-12 after its tests and the 1366×768 sidebar check.
 226. **Friendlier crash screen** (S). The per-route boundary fallback offers Reload only. Add "Go back" (`goBack` with a fallback) and "Copy details" (error name and message, the route pattern from `matchRoutes`, the app version from `package.json` at build time, never the URL's query string or any token route's path, as `isPublicLinkPath` names them). The shell and nav stay usable because the boundary stays per route. **Proposed as `crash-screen-actions` (2026-12-11):** the route pattern comes from `useParams()` (values swapped back to `:name`) rather than `matchRoutes` over a copied route list; the version is set in the Dockerfile build, since `.env.*` files are untracked. **Built in 0.48.0 (2026-12-12)**, archived 2026-12-12.
 73. **Windows contrast themes** (S, rescoped). The app ignores `forced-colors: active` (Windows High Contrast and its successors), where the browser replaces colors: gold-only states (an active watchlist or watched icon, the selected rating), card outlines and the custom focus outline can vanish. A `@media (forced-colors: active)` block in `App.css` giving those a system color (`Highlight`, `CanvasText`, `ButtonText`) or a border, checked with Playwright's `forcedColors: "active"` in `theme-readability.spec.ts`. Replaces custom OLED and high-contrast token sets: each would be a third and fourth copy of every theme-scoped rule (the light/dark parity rule), and the people who need high contrast already have it from the OS. **Proposed as `forced-colors-support` (2026-12-11):** the controls whose state is color or background only are Rate, Menu selection, the Tabs ink bar, Switch, Radio, Segmented and Progress; outlines already survive. **Built in 0.48.0 (2026-12-12)**, archived 2026-12-12 after its tests and the browser survey. **0.50.3:** the Stats charts and heatmap, left out of it, now show too (backlog 83). **0.50.6:** so does the heatmap's current day.
-72. ★ **TV mode** (M). Large type, focus rings and d-pad navigation for a smart-TV browser. Built on keyboard-driven poster grids that help on desktop too: arrow keys across a grid, `w` adds to the watchlist, `m` marks watched (single keys, unlike the Ctrl+K palette, 36). `?` opens an overlay listing the current page's keys (from 207). Build the keyboard grids first and ship them on their own; the TV layout (type scale, focus visibility from across a room) follows only if someone uses it on a TV. **First step built as `keyboard-grids` (0.49.0, 2026-12-12):** arrows by card position (no width checks) on every poster grid, `w`/`m` only on a focused browse card (WCAG 2.1.4; `m` marks, never unmarks), the `?` list; archived 2026-12-12. Still open: the TV layout (type scale, focus visibility from across a room), `w`/`m` on library cards, Home's strips.
+72. ★ **TV mode** (M). Large type, focus rings and d-pad navigation for a smart-TV browser. Built on keyboard-driven poster grids that help on desktop too: arrow keys across a grid, `w` adds to the watchlist, `m` marks watched (single keys, unlike the Ctrl+K palette, 36). `?` opens an overlay listing the current page's keys (from 207). Build the keyboard grids first and ship them on their own; the TV layout (type scale, focus visibility from across a room) follows only if someone uses it on a TV. **First step built as `keyboard-grids` (0.49.0, 2026-12-12):** arrows by card position (no width checks) on every poster grid, `w`/`m` only on a focused browse card (WCAG 2.1.4; `m` marks, never unmarks), the `?` list; archived 2026-12-12. The TV layout was dropped 2026-12-15 (nobody uses the app on a TV; see Dropped after review). Not covered: `w`/`m` on library cards, Home's strips.
 
 ### I1 Deploy & CI (0.49.0 to 0.50.2, 2026-12-12)
 
@@ -421,10 +379,37 @@ One brainstorm per module (ideas 40–76), each built on something that module a
 - Manifest polish (228) → the PWA (31).
 - Upgrade-path test (235) → step 2 of the compose smoke (232).
 - First-run setup script (236) + optional HTTPS in compose (239) → self-host deploy kit (76).
+- Shield specials (1b) → the spoiler shield's two gaps (1a).
+- Year in Review (21) → Stats for one year (19).
+- Per-user secret URL tokens (24) → first step of the Plex/Jellyfin scrobble (26).
 
 ### Dropped after review
 
 Ideas checked against the code and found not worth building. Numbers stay retired.
+
+Open ideas round (reviewed 2026-12-15):
+
+- **7. "Why you'll like it" lines.** The example ("shares director and tone") can't be built: no director is stored, and a candidate comes with genres only. What is left repeats the section's own label ("Because you watched…", "Your Taste: Drama & Crime").
+- **12. Subscription rotation planner.** Its input is the platform on each watch, which is optional and rarely filled (none of 2,150 watches in the local dev library), so "keep or cancel" advice would be guesswork. The "On my services" filter (9) answers the useful half.
+- **18. Localized TMDB data.** The interface stays English, so it serves few people, and it reaches everything: stored titles would change language with the device that last refreshed them, and search, exports, recommendations and the proxy cache would each carry a language.
+- **203. Stats split into tabs.** It waited on 19 making the page too long; 19 is now a year picker that adds almost no cards.
+- **23. Image share renderer.** Technically fine (TMDB's images send `Access-Control-Allow-Origin: *`, checked 2026-12-15), but what it was for is gone: Wrapped is 19 and tier lists are dropped. A screenshot shares a rating or a list.
+- **27. Scheduler in the Docker stack.** A foundation with nothing left on it: 28 and 29 are dropped, and the `backup` service runs its own loop.
+- **28. Weekly email digest.** Mail is optional on an instance, and it repeats the bell and Stats to people who open the app anyway (the reason Web Push, 137, was dropped).
+- **29. Guest demo mode.** For a public site. An instance is private, often with registration closed; `seed_demo` covers showing the app.
+- **57. Personal data API.** No reader: the backup and the CSV exports already carry the library, and nobody has asked for a live feed.
+- **30. Vibe search (LLM).** A paid key, a new vendor that receives what users type, a budget and an off switch, for an occasional question any chat assistant answers; 5 then opens the result from its link.
+- **32. Watchlist triage.** Select mode with bulk remove clears a long watchlist, and Tonight (11) is the better way to face one. The trailer feed goes with it.
+- **33. Pairwise bracket.** A second scoring system to contradict the first. The rate queue is what gets titles rated.
+- **34. Compare view.** Two tabs do it, and "what shall we watch" is 11.
+- **35. Episode ratings with a season heat grid.** A new collection with everything that brings (limits, backup, clear, sync), to rate single episodes. The grid of TMDB's scores alone is a spoiler (1a hides exactly those).
+- **36. Command palette.** The sidebar already lists every page and search opens any title. A `/` key for search is part of 5; the rest is a second navigation to keep current.
+- **37. Ambient theming.** A color taken from any poster can't be held to the 4.5:1 contrast floor in both themes without flattening it to almost nothing.
+- **38. Play (quiz, six degrees).** A novelty beside the app's purpose, and six degrees spends a TMDB call per step.
+- **39. Ops page.** No reader on a small instance: `manage.py doctor` answers "is it healthy", and counters in the cache aren't atomic. It would also need the first staff-only gate since the Django admin was removed.
+- **72's TV layout.** It was to follow only if someone used the app on a TV, and nobody has. The keyboard grids, its useful half, shipped in 0.49.0.
+
+Also from this round, parts of ideas that stay: smart lists (11), the offline library (31), Netflix import (14), the tier layout (16), the full diary (20), the automatic source (6), the binge planner (13), the taste timeline and challenges (19).
 
 B1 (reviewed 2026-12-07):
 

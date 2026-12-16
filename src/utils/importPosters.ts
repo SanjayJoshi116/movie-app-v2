@@ -2,11 +2,6 @@ import { fetchMoviePoster, fetchTVPoster } from "../api/tmdb";
 import type { MediaType } from "../types";
 import { pacedLookup } from "./pacedLookup";
 
-export interface PosterInfo {
-  posterPath: string | null;
-  voteAverage: number;
-}
-
 /** An imported row, with the poster and score its file gives, if any. */
 export interface ImportRow {
   mediaId: number;
@@ -33,31 +28,34 @@ const lookupKey = (row: ImportRow) => `${row.type}:${row.mediaId}`;
  * many rows or backup sections carry it, paced to the TMDB proxy's rate
  * limit (pacedLookup). The file's values beat the lookup's, so re-importing
  * the app's own export makes no lookups. `found[i]` is row i's final values;
- * `missing` counts titles left without a poster, each once.
+ * `missing` counts titles left without a poster, each once; `failed` counts
+ * lookups TMDB didn't answer (a title it doesn't have is an answer).
  */
 export async function lookupImportPosters(
   rows: ImportRow[],
   onProgress?: (done: number, total: number) => void,
   shouldStop?: () => boolean,
-): Promise<{ found: ImportPoster[]; missing: number }> {
+): Promise<{ found: ImportPoster[]; missing: number; failed: number }> {
   const toLookUp = new Map<string, ImportRow>();
   for (const row of rows) {
     if ((!row.posterPath || row.voteAverage === undefined) && !toLookUp.has(lookupKey(row))) {
       toLookUp.set(lookupKey(row), row);
     }
   }
-  const looked = new Map<string, PosterInfo | undefined>();
+  const looked = new Map<string, ImportPoster | undefined>();
+  let failed = 0;
   if (toLookUp.size > 0) {
     const keys = [...toLookUp.keys()];
-    const { results } = await pacedLookup(
+    const lookups = await pacedLookup(
       [...toLookUp.values()],
-      async (row) => {
+      async (row): Promise<ImportPoster> => {
         const { data } = await (row.type === "tv" ? fetchTVPoster(row.mediaId) : fetchMoviePoster(row.mediaId));
         return { posterPath: data.poster_path ?? null, voteAverage: data.vote_average };
       },
       { onProgress, shouldStop },
     );
-    keys.forEach((key, j) => { looked.set(key, results[j]); });
+    keys.forEach((key, j) => { looked.set(key, lookups.results[j]); });
+    failed = lookups.failed;
   }
   const found = rows.map((row) => {
     const lookup = looked.get(lookupKey(row));
@@ -67,7 +65,7 @@ export async function lookupImportPosters(
     };
   });
   const missing = new Set(rows.filter((_, i) => !found[i]!.posterPath).map(lookupKey)).size;
-  return { found, missing };
+  return { found, missing, failed };
 }
 
 /** The result-message suffix for titles saved without a poster ("" when none). */

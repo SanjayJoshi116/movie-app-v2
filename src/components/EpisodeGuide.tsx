@@ -134,6 +134,7 @@ const EpisodeGuide = ({
     <div>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
         <Select
+          aria-label="Season"
           value={selectedSeason}
           onChange={handleSeasonChange}
           disabled={!ready}

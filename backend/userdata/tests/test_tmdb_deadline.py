@@ -90,7 +90,7 @@ class SharedClientTests(SimpleTestCase):
         with patch("userdata.tmdb_client._session.request", return_value=self._answer(body)):
             self.assertEqual(
                 tmdb_client.get_details_with_cast(1, "movie"),
-                {"genre_ids": [], "original_language": "??", "release_year": -1, "top_cast": []},
+                {"genre_ids": [], "original_language": "??", "release_year": -1, "runtime_minutes": 0, "top_cast": []},
             )
             self.assertEqual(tmdb_client.discover("movie", "18"), [])
 

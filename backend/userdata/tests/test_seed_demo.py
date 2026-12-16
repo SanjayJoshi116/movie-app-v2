@@ -110,7 +110,7 @@ class SeedDemoTests(APITestCase):
         self.assertEqual(
             TMDBMediaCache.objects.count(), len({(t["id"], t["type"]) for t in load_data()["titles"]}),
         )
-        self.assertTrue(backfill_entries(entries))
+        self.assertTrue(backfill_entries(entries).complete)
         self.assertTrue(all(e.original_language and e.release_year is not None for e in entries))
         self.assertTrue(any(e.genre_ids for e in entries))
         self.assertFalse(TmdbTitleBudget.objects.filter(user=user).exists())

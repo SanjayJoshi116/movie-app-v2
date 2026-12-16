@@ -121,6 +121,58 @@ class WatchedZoneStorageTests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
 
+class PinZoneTests(APITestCase):
+    """library-repair: watches without a zone get the device's, on request."""
+
+    URL = "/api/watched/pin-zone/"
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="pin", password="Xk9#mQ2vTz8p")
+        self.other = User.objects.create_user(username="other", password="Xk9#mQ2vTz8p")
+        self.client.force_authenticate(user=self.user)
+        self.at = datetime(2026, 10, 6, 19, 30, tzinfo=UTC)  # 01:00 on the 7th in Kolkata
+        self.blank = self._watch(self.user, 1, "")
+        self.logged = self._watch(self.user, 2, LONDON)
+        self.theirs = self._watch(self.other, 1, "")
+
+    def _watch(self, user, media_id, tz):
+        return WatchedEntry.objects.create(
+            user=user, media_id=media_id, media_type="movie", title="T", watched_at=self.at, watched_tz=tz,
+        )
+
+    def _zones(self):
+        return dict(WatchedEntry.objects.values_list("pk", "watched_tz"))
+
+    def test_only_the_users_blank_rows_change(self):
+        with patch("userdata.signals.schedule_refresh") as refresh:
+            res = self.client.post(self.URL, HTTP_X_TIMEZONE=KOLKATA)
+        self.assertEqual((res.status_code, res.data), (200, {"updated": 1}))
+        self.assertEqual(self._zones(), {self.blank.pk: KOLKATA, self.logged.pk: LONDON, self.theirs.pk: ""})
+        self.assertEqual(set(WatchedEntry.objects.values_list("watched_at", flat=True)), {self.at})
+        refresh.assert_not_called()
+
+    def test_no_usable_zone_is_refused(self):
+        before = self._zones()
+        for headers in ({}, {"HTTP_X_TIMEZONE": "Mars/Olympus_Mons"}):
+            with self.subTest(headers=headers):
+                res = self.client.post(self.URL, **headers)
+                self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("detail", res.data)
+        self.assertEqual(self._zones(), before)
+
+    def test_the_day_stays_put_on_a_device_elsewhere(self):
+        shown = entry_day(self.blank, _request(KOLKATA))
+        self.assertNotEqual(entry_day(self.blank, _request(NEW_YORK)), shown)  # what the pin prevents
+        self.client.post(self.URL, HTTP_X_TIMEZONE=KOLKATA)
+        self.blank.refresh_from_db()
+        for zone in (KOLKATA, NEW_YORK):
+            self.assertEqual(entry_day(self.blank, _request(zone)), shown)
+
+    def test_requires_auth(self):
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self.client.post(self.URL, HTTP_X_TIMEZONE=KOLKATA).status_code, 401)
+
+
 @patch("userdata.stats_views.request_backfill")
 @patch("userdata.tmdb_client.cached_genre_names", return_value={})
 class StatsLocalDayTests(APITestCase):

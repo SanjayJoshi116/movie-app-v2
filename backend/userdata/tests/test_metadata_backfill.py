@@ -9,8 +9,8 @@ from django.utils import timezone
 from django.test import SimpleTestCase
 from rest_framework.test import APITestCase
 
-from userdata import metadata_backfill
-from userdata.metadata_backfill import backfill_entries, entry_needs_metadata, request_backfill
+from userdata import metadata_backfill, tmdb_budget
+from userdata.metadata_backfill import BackfillResult, backfill_entries, entry_needs_metadata, request_backfill
 from userdata.models import TMDBMediaCache, WatchedEntry
 from userdata.recommendations import _ensure_cached
 
@@ -127,7 +127,9 @@ class RequestBackfillTests(_Base):
         self.client.get("/api/stats/")
         req.assert_called_once_with(self.user.id)
 
-        WatchedEntry.objects.filter(pk=entry.pk).update(genre_ids=[18], original_language="en", release_year=1999)
+        WatchedEntry.objects.filter(pk=entry.pk).update(
+            genre_ids=[18], original_language="en", release_year=1999, runtime_minutes=90,
+        )
         req.reset_mock()
         self.client.get("/api/stats/")
         req.assert_not_called()
@@ -208,7 +210,7 @@ class BackfillBoundsTests(_Base):
         migration = importlib.import_module("userdata.migrations.0022_watchedentry_metadata_settled")
         sentinel = self._entry(1, genre_ids=[], original_language="??", release_year=-1)
         no_genres = self._entry(2, genre_ids=[], original_language="en", release_year=1999)
-        filled = self._entry(3, genre_ids=[18], original_language="en", release_year=1999)
+        filled = self._entry(3, genre_ids=[18], original_language="en", release_year=1999, runtime_minutes=90)
         migration.settle_not_found_rows(apps, None)
         settled = set(WatchedEntry.objects.filter(metadata_settled=True).values_list("pk", flat=True))
         self.assertEqual(settled, {sentinel.pk})
@@ -221,11 +223,11 @@ class BackfillCompletenessTests(_Base):
 
     @patch("userdata.tmdb_client._get", return_value=_details())
     def test_clean_run_is_complete(self, _):
-        self.assertTrue(backfill_entries([self._entry(1), self._entry(2)]))
+        self.assertTrue(backfill_entries([self._entry(1), self._entry(2)]).complete)
 
     @patch("userdata.tmdb_client._get", side_effect=_http_error(404))
     def test_not_found_is_complete(self, _):
-        self.assertTrue(backfill_entries([self._entry()]))
+        self.assertTrue(backfill_entries([self._entry()]).complete)
 
     @patch("userdata.tmdb_client._get", side_effect=requests.Timeout())
     def test_transient_failure_is_incomplete_but_its_backoff_is_not(self, get):
@@ -233,8 +235,8 @@ class BackfillCompletenessTests(_Base):
         run's failure, so a later refresh isn't refused as an outage for it."""
         entry = self._entry()
         with self.assertLogs("userdata.metadata_backfill", level="WARNING") as logs:
-            self.assertFalse(backfill_entries([entry]))
-        self.assertTrue(backfill_entries([entry]))  # skipped while in backoff
+            self.assertFalse(backfill_entries([entry]).complete)
+        self.assertTrue(backfill_entries([entry]).complete)  # skipped while in backoff
         self.assertEqual(get.call_count, 1)
         # The type only: an HTTPError's text carries the URL with api_key.
         self.assertIn("Timeout", logs.output[0])
@@ -250,7 +252,7 @@ class BackfillCompletenessTests(_Base):
         for media_id, data in enumerate(answers, start=1):
             with self.subTest(data=data), patch("userdata.tmdb_client._get", return_value=data):
                 entry = self._entry(media_id)
-                self.assertTrue(backfill_entries([entry]))
+                self.assertTrue(backfill_entries([entry]).complete)
                 entry.refresh_from_db()
                 self.assertEqual(entry.genre_ids, [18] if media_id == 3 else [])
                 self.assertEqual(entry.original_language, metadata_backfill.UNKNOWN_LANGUAGE)
@@ -263,13 +265,125 @@ class BackfillCompletenessTests(_Base):
             metadata_backfill.WatchedEntry.objects, "filter", side_effect=metadata_backfill.DBError("db"),
         )
         with db_down, self.assertLogs("userdata.metadata_backfill", level="ERROR"):
-            self.assertFalse(backfill_entries([entry]))
+            self.assertFalse(backfill_entries([entry]).complete)
 
     @patch("userdata.tmdb_client._get", return_value=_details())
     def test_run_cap_alone_is_complete(self, _):
         a, b = self._entry(1), self._entry(2)
         with patch.object(metadata_backfill, "MAX_PER_RUN", 1):
-            self.assertTrue(backfill_entries([a, b]))
+            self.assertTrue(backfill_entries([a, b]).complete)
+
+
+BASICS = {"genre_ids": [18], "original_language": "en", "release_year": 1999}
+
+
+class RuntimeFillTests(_Base):
+    """library-runtimes: blank watch runtimes are filled, others never touched."""
+
+    def _filled(self, media_id=1, **fields):
+        return self._entry(media_id, **{**BASICS, **fields})
+
+    def _fill(self, entry, data):
+        with patch("userdata.tmdb_client._get", return_value=data) as get:
+            backfill_entries([WatchedEntry.objects.get(pk=entry.pk)])
+        entry.refresh_from_db()
+        return get.call_count
+
+    def test_blank_runtime_is_filled_on_a_title_that_has_its_genres(self):
+        entry = self._filled(metadata_checked_at=timezone.now())
+        self.assertTrue(entry_needs_metadata(entry))
+        self.assertEqual(self._fill(entry, {**_details(), "runtime": 139}), 1)
+        self.assertEqual((entry.runtime_minutes, entry.runtime_checked), (139, True))
+        self.assertFalse(entry_needs_metadata(entry))
+
+    def test_a_runtime_fetch_keeps_genres_tmdb_has_by_now(self):
+        """Genre-less, and its 30-day recheck isn't due: the fetch is for the runtime."""
+        entry = self._filled(genre_ids=[], metadata_checked_at=timezone.now() - timedelta(days=20))
+        self.assertEqual(self._fill(entry, {**_details(), "runtime": 110}), 1)
+        self.assertEqual((entry.genre_ids, entry.runtime_minutes), ([18, 80], 110))
+        self.assertEqual((entry.original_language, entry.release_year), ("en", 1999))
+
+    def test_entered_runtimes_are_kept(self):
+        for media_id, entered in ((1, 95), (2, 0)):
+            with self.subTest(entered=entered):
+                entry = self._entry(media_id, runtime_minutes=entered)  # fetched for its genres
+                self.assertEqual(self._fill(entry, {**_details(), "runtime": 139}), 1)
+                self.assertEqual((entry.runtime_minutes, entry.genre_ids), (entered, [18, 80]))
+                self.assertFalse(entry_needs_metadata(entry))
+
+    def test_no_runtime_answer_stores_no_placeholder_and_waits_30_days(self):
+        entry = self._filled()
+        none_listed = {**_details(), "runtime": 0}
+        self.assertEqual(self._fill(entry, none_listed), 1)
+        self.assertEqual((entry.runtime_minutes, entry.runtime_checked), (None, True))
+        self.assertEqual(self._fill(entry, none_listed), 0)
+        WatchedEntry.objects.filter(pk=entry.pk).update(metadata_checked_at=timezone.now() - timedelta(days=31))
+        TMDBMediaCache.objects.all().delete()
+        self.assertEqual(self._fill(entry, {**_details(), "runtime": 88}), 1)
+        self.assertEqual(entry.runtime_minutes, 88)
+
+    def test_settled_title_is_not_fetched(self):
+        entry = self._entry(original_language="??", release_year=-1, metadata_settled=True)
+        self.assertEqual(self._fill(entry, {**_details(), "runtime": 139}), 0)
+        self.assertIsNone(entry.runtime_minutes)
+
+    @patch("userdata.tmdb_client._get", side_effect=_http_error(404))
+    def test_title_dropped_by_tmdb_keeps_its_genres(self, _):
+        entry = self._filled()
+        self.assertTrue(backfill_entries([entry]).complete)
+        entry.refresh_from_db()
+        self.assertEqual((entry.genre_ids, entry.original_language, entry.release_year), ([18], "en", 1999))
+        self.assertTrue(entry.metadata_settled)
+        self.assertFalse(entry_needs_metadata(entry))
+
+    @patch("userdata.tmdb_client._get", return_value={**_details(), "runtime": 100})
+    def test_titles_missing_the_basics_come_first(self, get):
+        runtime_only = self._filled(1)
+        imported = self._entry(2, watched_at=timezone.now() - timedelta(days=900))
+        with patch.object(metadata_backfill, "MAX_PER_RUN", 1):
+            backfill_entries([runtime_only, imported])
+        self.assertEqual(get.call_args.args[0], "/movie/2")
+
+    @patch("userdata.tmdb_client._get", return_value={**_details(), "runtime": 100})
+    def test_without_runtimes_only_titles_missing_the_basics_are_fetched(self, get):
+        result = backfill_entries([self._filled(1), self._entry(2)], runtimes=False)
+        self.assertEqual(result, BackfillResult(complete=True, fetched=1))
+        self.assertEqual(get.call_args.args[0], "/movie/2")
+
+
+class BackgroundRunSizeTests(_Base):
+    """library-runtimes: one background run is up to five batches."""
+
+    def setUp(self):
+        super().setUp()
+        for target, value in (("MAX_PER_RUN", 2), ("connection", MagicMock())):  # the test's own connection stays open
+            p = patch.object(metadata_backfill, target, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _run(self, titles, **get):
+        WatchedEntry.objects.bulk_create([
+            WatchedEntry(user=self.user, media_id=i, media_type="movie", title=f"T{i}") for i in range(1, titles + 1)
+        ])
+        with patch("userdata.tmdb_client._get", **get) as mock:
+            metadata_backfill._run_backfill(self.user.id)
+        return mock.call_count
+
+    def test_at_most_five_batches(self):
+        self.assertEqual(self._run(13, return_value=_details()), 10)
+        self.assertEqual(WatchedEntry.objects.filter(original_language="ja").count(), 10)
+
+    def test_ends_when_everything_is_filled(self):
+        self.assertEqual(self._run(3, return_value=_details()), 3)
+
+    def test_a_failed_batch_is_the_last(self):
+        with self.assertLogs("userdata.metadata_backfill", level="WARNING"):
+            self.assertEqual(self._run(8, side_effect=requests.Timeout()), 2)
+
+    def test_stops_at_the_daily_budget(self):
+        tmdb_budget.take(self.user.id, tmdb_budget.DAILY_TITLE_FETCHES - 3)
+        self.assertEqual(self._run(8, return_value=_details()), 3)
+        self.assertTrue(tmdb_budget.spent_today(self.user.id))
 
 
 class BackfillConcurrencyCapTests(SimpleTestCase):
@@ -296,7 +410,7 @@ class BackfillConcurrencyCapTests(SimpleTestCase):
 
         users = range(1, cap + 4)
         with patch.object(metadata_backfill.WatchedEntry.objects, "filter", side_effect=load), \
-                patch.object(metadata_backfill, "backfill_entries", return_value=True), \
+                patch.object(metadata_backfill, "backfill_entries", return_value=BackfillResult()), \
                 patch.object(metadata_backfill.connection, "close"):
             threads = [threading.Thread(target=metadata_backfill._run_backfill, args=(u,)) for u in users]
             for t in threads:

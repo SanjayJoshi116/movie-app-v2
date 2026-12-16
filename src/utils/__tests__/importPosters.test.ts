@@ -90,3 +90,14 @@ it("keeps a row's own file poster within a looked-up title", async () => {
   expect(found).toEqual([{ posterPath: "/own.jpg", voteAverage: 6 }, { posterPath: "/m.jpg", voteAverage: 6 }]);
   expect(missing).toBe(0);
 });
+
+// library-repair: "TMDB has no poster" and "TMDB didn't answer" are told apart.
+it("counts unanswered lookups as failed, not titles TMDB doesn't have", async () => {
+  movie.mockImplementation(async (id: number) => {
+    if (id === 1) throw notFound;
+    if (id === 2) throw new Error("down");
+    return { data: { poster_path: null, vote_average: 5 } };
+  });
+  const { missing, failed } = await lookupImportPosters([1, 2, 3].map((mediaId) => ({ mediaId, type: "movie" as const })));
+  expect({ missing, failed }).toEqual({ missing: 3, failed: 1 });
+});

@@ -5,6 +5,34 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-16
+
+Library repair: imported titles get their runtimes, and missing posters and time zones can be fixed in one action each. Adds a migration (`0047_library_runtimes`).
+
+### Added
+- **Hours Watched counts imported titles** (`library-runtimes`): watched titles without a runtime get TMDB's in the background, by the same rule Mark as Watched uses (a show is its episodes times their length). A runtime you entered is never changed. The card says how many titles still aren't counted.
+- **Repair library** (`library-repair`), in Edit Profile › Data & TMDB when something needs it: look up every missing poster at once, and store this device's time zone on watches that have none, so their days no longer move when you travel. The poster lookup saves as it goes and stops by itself when TMDB doesn't answer.
+
+### Changed
+- One background fill from Stats covers up to 500 titles instead of 100, within the same daily budget, and stops at the first failure.
+
+### Fixed
+- **Scores are readable on their colored tags** (backlog 89): the score on Movies, TV, Anime, For You and Calendar cards was white on amber, green or red (1.9 to 3.3:1). It is black now, at least 6.4:1; the colors are unchanged.
+- **Every select says what it's for** (backlog 90): the list pages' sort and type filters, the Watchlist's watched filter, the episode guide's season and the CSV list import's target list had no name for a screen reader.
+
+### Tests
+- The accessibility scan covers Movies, For You and Calendar with cards on them, one per score color.
+- The server's runtime rule and Mark as Watched's share one table of cases, so a drift between them fails. The live TMDB check for the metadata fill also asserts a runtime.
+- The Movies and For You `visual` baselines need their refresh (the score tags' text color), on top of the one pending since 0.50.3.
+
+### Reviews
+- `/simplify`, `/code-review` (four findings, fixed before release) and `/security-review` (none) over this version; see `docs/BUG_BACKLOG.md`.
+
+### Docs
+- `ideas.md`: every open idea checked against the code, rescoped and reordered (P1 to P3); those that need a public site, a scheduler, a paid service or stored data the app lacks were dropped with the reason.
+- The six P1 ideas were proposed as seven OpenSpec changes. `library-runtimes` and `library-repair` are built and archived here; `spoiler-shield-gaps`, `rating-gap`, `person-seen-marks`, `paste-link` and `up-next` are next.
+- `docs/BUG_BACKLOG.md`: 89 and 90 done. New, older than this work: 91, default buttons and the selected tab show gold text on near-white in the light theme. Open items are 81 and 91.
+
 ## [0.50.6] - 2026-12-15
 
 Fixes from `/simplify` and `/code-review` over the 0.50.3 to 0.50.5 work (backlog 85-88, moved to Done).

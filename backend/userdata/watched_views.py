@@ -95,6 +95,26 @@ def watched_bulk_remove(request):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+def watched_pin_zone(request):
+    """Store the requesting device's zone on the user's watches that have none
+    (library-repair), so their days stay as this device shows them now.
+
+    Without a usable zone it refuses: the UTC fallback used for reading would
+    be a guess stored for good. `.update()` sends no signals, so no
+    recommendations refresh starts.
+    """
+    zone = request_tz_name(request)
+    if not zone:
+        return Response(
+            {"detail": "Your device didn't send a time zone, so nothing was changed."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    updated = WatchedEntry.objects.filter(user=request.user, watched_tz="").update(watched_tz=zone)
+    return Response({"updated": updated})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def bulk_watched(request):
     def build(user, media_type, item):
         vote_average = item.get("voteAverage")
