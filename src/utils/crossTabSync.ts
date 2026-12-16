@@ -14,7 +14,7 @@
 
 export const SYNC_COLLECTIONS = [
   "watched", "watchlist", "ratings", "abandoned", "lists",
-  "followed", "followedStudios", "muted", "dismissed", "episodeProgress", "notifications",
+  "followed", "followedStudios", "services", "muted", "dismissed", "episodeProgress", "notifications",
 ] as const;
 
 export type SyncCollection = (typeof SYNC_COLLECTIONS)[number];
@@ -54,6 +54,7 @@ export function collectionsForWrite(method: string | undefined, url: string | un
   if (path === "/library/snapshot/bulk/") return ["watchlist", "watched", "lists", "abandoned"];
   if (has("/followed-people/")) return ["followed", "notifications"];
   if (has("/followed-companies/")) return ["followedStudios", "notifications"];
+  if (has("/my-services/")) return ["services"];
   if (has("/episode-progress/")) return ["episodeProgress", "notifications"];
   if (has("/notifications/mark-seen/")) return ["notifications"];
   if (has("/notifications/muted/")) return ["muted", "notifications"];

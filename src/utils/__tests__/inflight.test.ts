@@ -1,4 +1,4 @@
-import { bindSessionUser } from "../../api/userApi";
+import { bindSessionUser, SessionEndedError } from "../../api/userApi";
 import { createInflight } from "../inflight";
 
 function deferred<T = void>() {
@@ -186,6 +186,26 @@ describe("createInflight across sessions", () => {
     await expect(pa).resolves.toBe("a");
     await expect(pb).resolves.toBe("b");
     expect(b).toHaveBeenCalledTimes(1);
+  });
+
+  it("a queued write or clear whose session ended is never sent", async () => {
+    bindSessionUser(1);
+    const { run, runExclusive } = createInflight();
+    const first = deferred();
+    const pa = run("movie-550", () => first.promise, "add");
+    const restore = jest.fn(async () => undefined);
+    const clear = jest.fn(async () => undefined);
+    const queued = [run("movie-550", restore, "restore"), runExclusive(clear)].map((p) => p.catch((e: unknown) => e));
+
+    bindSessionUser(2); // another account signs in while both wait
+    const next = jest.fn(async () => "b");
+    const pb = run("movie-550", next, "add");
+    first.resolve();
+    await pa;
+    for (const outcome of await Promise.all(queued)) expect(outcome).toBeInstanceOf(SessionEndedError);
+    await expect(pb).resolves.toBe("b"); // the new account's own write still goes
+    expect(restore).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalled();
   });
 
   it("a repeated clear after an account switch runs again", async () => {

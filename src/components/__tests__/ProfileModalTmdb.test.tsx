@@ -21,7 +21,9 @@ jest.mock("../../context/UIContext", () => ({
   useUIContext: () => ({ region: "US", setRegion: jest.fn() }),
 }));
 jest.mock("../../hooks/useToast", () => ({ useToast: () => ({ showSuccess: jest.fn(), showError: jest.fn(), showInfo: jest.fn() }) }));
-jest.mock("../../api/tmdb", () => ({ fetchProviderRegions: () => new Promise(() => {}) }));
+jest.mock("../../api/tmdb", () => ({
+  fetchProviderRegions: () => new Promise(() => {}), fetchProviderList: () => new Promise(() => {}),
+}));
 // A stand-in that can report a refused read, as the real dialog does on a 409.
 jest.mock("../TmdbImportModal", () => (props: { open: boolean; onConnectionRefused?: () => void }) =>
   props.open

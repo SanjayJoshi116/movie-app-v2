@@ -22,6 +22,7 @@ import { useRatingsContext } from "../context/RatingsContext";
 import { useListsContext } from "../context/useListsContext";
 import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
 import { FollowedCompaniesContext } from "../context/FollowedCompaniesContext";
+import { MyServicesContext } from "../context/MyServicesContext";
 import { AbandonedContext } from "../context/AbandonedContext";
 import CSVUploadModal from "./CSVUploadModal";
 import CSVImportAllModal from "./lists/CSVImportAllModal";
@@ -30,6 +31,7 @@ import TmdbPushModal from "./TmdbPushModal";
 import PasswordStrengthMeter from "./PasswordStrengthMeter";
 import { InfoTooltip } from "./InfoTooltip";
 import { RegionSelect } from "./RegionSelect";
+import { MyServicesPicker } from "./MyServicesPicker";
 import { DevicesTab } from "./DevicesTab";
 import { LibraryRepair } from "./LibraryRepair";
 import { notifyEpisodeProgressChanged } from "../hooks/useEpisodeProgress";
@@ -38,7 +40,7 @@ import { MutedTitlesContext } from "../context/MutedTitlesContext";
 import { downloadAllAsZip } from "../utils/export";
 import {
   getTMDBAuthStatus, type TMDBAuthStatus, getTMDBRequestToken, disconnectTMDB, uploadAvatar, removeAvatar,
-  getFollowedPeople, getFollowedCompanies, getAllEpisodeProgress, getMutedTitles, getDismissedRecommendations, clearLibrary, deleteAccount, currentSessionGeneration, isCurrentSession,
+  getFollowedPeople, getFollowedCompanies, getAllEpisodeProgress, getMutedTitles, getDismissedRecommendations, getMyServices, clearLibrary, deleteAccount, currentSessionGeneration, isCurrentSession,
   sendVerificationEmail,
   type ClearLibraryResult,
 } from "../api/userApi";
@@ -66,7 +68,7 @@ const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 /** Backup parts read at export time, named in the "couldn't load" message. */
 const SOCIAL_PARTS = {
   followed: "followed people", progress: "episode progress", muted: "titles hidden from notifications",
-  dismissed: "titles hidden from For You", studios: "followed studios",
+  dismissed: "titles hidden from For You", studios: "followed studios", services: "streaming services",
 };
 
 /** "Removed 120 watched, 3 lists (14 items)…" from a clear's counts. */
@@ -78,6 +80,7 @@ function clearSummary(r: ClearLibraryResult): string {
     r.lists && `${r.lists} ${r.lists === 1 ? "list" : "lists"} (${r.listItems} ${r.listItems === 1 ? "item" : "items"})`,
     r.followed && `${r.followed} followed ${r.followed === 1 ? "person" : "people"}`,
     r.followedStudios && `${r.followedStudios} followed ${r.followedStudios === 1 ? "studio" : "studios"}`,
+    r.services && `${r.services} streaming ${r.services === 1 ? "service" : "services"}`,
     r.episodeProgress && `episode progress for ${r.episodeProgress} ${r.episodeProgress === 1 ? "show" : "shows"}`,
     r.didntFinish && `${r.didntFinish} from Didn't finish`,
     r.muted && `${r.muted} hidden from notifications`,
@@ -102,6 +105,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   // would start the provider's lazy fetch on every Profile open.
   const reloadFollowed = useContext(FollowedPeopleContext)?.reload;
   const reloadFollowedStudios = useContext(FollowedCompaniesContext)?.reload;
+  const reloadServices = useContext(MyServicesContext)?.retry;
   // Read without starting the lazy list fetch; reload refetches only if it was shown.
   const reloadMuted = useContext(MutedTitlesContext)?.reload;
   // Read directly: this dialog's tests render without the shelf's provider.
@@ -166,9 +170,9 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
       // Follows and episode progress have no always-loaded context (the
       // followed-people provider is lazy on purpose): read them now, and
       // refuse to write a backup without them, like the parts above.
-      const [followed, progress, muted, dismissed, studios] = await Promise.allSettled([
+      const [followed, progress, muted, dismissed, studios, services] = await Promise.allSettled([
         getFollowedPeople(), getAllEpisodeProgress(), getMutedTitles(), getDismissedRecommendations(),
-        getFollowedCompanies(),
+        getFollowedCompanies(), getMyServices(),
       ]);
       const socialFailed = [
         ...(followed.status === "rejected" ? [SOCIAL_PARTS.followed] : []),
@@ -176,11 +180,12 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         ...(muted.status === "rejected" ? [SOCIAL_PARTS.muted] : []),
         ...(dismissed.status === "rejected" ? [SOCIAL_PARTS.dismissed] : []),
         ...(studios.status === "rejected" ? [SOCIAL_PARTS.studios] : []),
+        ...(services.status === "rejected" ? [SOCIAL_PARTS.services] : []),
       ];
       // Spelled out per part (not socialFailed.length) so TS narrows each to fulfilled.
       if (
         followed.status === "rejected" || progress.status === "rejected" || muted.status === "rejected"
-        || dismissed.status === "rejected" || studios.status === "rejected"
+        || dismissed.status === "rejected" || studios.status === "rejected" || services.status === "rejected"
       ) {
         setExportBlocked(socialFailed);
         return;
@@ -205,6 +210,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
           followedStudios: studios.value.map((c) => ({
             companyId: c.companyId, name: c.name, logoPath: c.logoPath, followedAt: c.followedAt,
           })),
+          services: services.value.data,
         },
       );
     } catch {
@@ -286,6 +292,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
       );
       reloadMuted?.();
       reloadFollowedStudios?.();
+      reloadServices?.();
       notifyDismissedChanged("cleared");
       notifyEpisodeProgressChanged();
     } catch (err) {
@@ -565,6 +572,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
     <>
       <Form layout="vertical">
         <RegionSelect />
+        <MyServicesPicker />
       </Form>
       {sectionHeader(<DatabaseOutlined />, "Data")}
       <Space direction="vertical" style={{ width: "100%" }}>
@@ -658,7 +666,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
       {sectionHeader(<ClearOutlined />, "Clear my library")}
       <Typography.Text type="secondary" style={dangerText}>
         Removes your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people and
-        studios, episode progress and titles hidden from notifications or For You. Your account,
+        studios, streaming services, episode progress and titles hidden from notifications or For You. Your account,
         profile, photo and TMDB connection stay.
       </Typography.Text>
       <Input.Password
@@ -675,8 +683,8 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         title="Clear your whole library?"
         description={
           <div style={{ maxWidth: 280 }}>
-            Your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people and studios, episode
-            progress and titles hidden from notifications or For You are removed; your
+            Your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people and studios, streaming
+            services, episode progress and titles hidden from notifications or For You are removed; your
             account stays. This cannot be undone. Ratings already sent to TMDB stay on TMDB.
           </div>
         }

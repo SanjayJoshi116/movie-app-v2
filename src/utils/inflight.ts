@@ -22,8 +22,11 @@
  *   account's click would otherwise share the previous account's request
  *   (whose result the session check drops) and report a write never sent.
  *   Across sessions it queues behind the old run and sends its own.
+ * - A queued run whose session ended while it waited is never started: it
+ *   rejects with `SessionEndedError`. It would otherwise send one account's
+ *   write with the next account's token.
  */
-import { currentSessionGeneration } from "../api/userApi";
+import { currentSessionGeneration, SessionEndedError } from "../api/userApi";
 
 export interface Inflight {
   run<T>(key: string, fn: () => Promise<T>, action?: string): Promise<T>;
@@ -56,6 +59,17 @@ export function createInflight({ onSettle }: InflightOptions = {}): Inflight {
     return p;
   }
 
+  /** `fn` after `waits`, unless the session that asked for it ended meanwhile. */
+  function queued<T>(waits: Promise<unknown>[], session: number, fn: () => Promise<T>): () => Promise<T> {
+    // Nothing to wait for: call fn now, as callers (and the double-click
+    // dedupe) expect the request to start synchronously.
+    if (waits.length === 0) return fn;
+    return () => Promise.all(waits.map((w) => w.catch(ignore))).then(() => {
+      if (currentSessionGeneration() !== session) throw new SessionEndedError();
+      return fn();
+    });
+  }
+
   function run<T>(key: string, fn: () => Promise<T>, action?: string): Promise<T> {
     const existing = pending.get(key);
     const session = currentSessionGeneration();
@@ -64,9 +78,7 @@ export function createInflight({ onSettle }: InflightOptions = {}): Inflight {
     }
     const waits = [existing?.promise, exclusive?.promise].filter((w): w is Promise<unknown> => !!w);
     const p = track(
-      // Nothing to wait for: call fn now, as callers (and the double-click
-      // dedupe) expect the request to start synchronously.
-      waits.length === 0 ? fn : () => Promise.all(waits.map((w) => w.catch(ignore))).then(fn),
+      queued(waits, session, fn),
       (settled) => { if (pending.get(key)?.promise === settled) pending.delete(key); },
     );
     pending.set(key, { action, promise: p, exclusiveGen, session });
@@ -82,7 +94,7 @@ export function createInflight({ onSettle }: InflightOptions = {}): Inflight {
     const waits = [...[...pending.values()].map((e) => e.promise), exclusive?.promise]
       .filter((w): w is Promise<unknown> => !!w);
     const p = track(
-      waits.length === 0 ? fn : () => Promise.all(waits.map((w) => w.catch(ignore))).then(fn),
+      queued(waits, session, fn),
       (settled) => { if (exclusive?.promise === settled) exclusive = null; },
     );
     exclusive = { action, promise: p, runGen, session };

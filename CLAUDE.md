@@ -62,6 +62,7 @@ Keep this file lean: a new rule is one or two sentences here, its story goes in 
 - `InfoTooltip` (**Info tooltips**), `ConfirmIconButton` for an icon button that confirms, `PosterPlaceholder` (**No-poster fallback**; never an SVG data URI or `placehold.co`), `StartEmpty` for empty library pages.
 - **Search inputs**: explicit `id`, `name` (`"<page>-search"`) and `autoComplete="off"`; ids unique on the page.
 - **Region**: `useRegion()` + `pickRegion()`, never `results.US`; say so in the UI when it falls back.
+- **My services**: read only through `useMyServices()`; known stores stay out through `STORE_PROVIDER_IDS`. A grid that honors "On my services" goes through `useBrowseFilters()`, so it waits or fails with the services and never shows unfiltered titles.
 - **Spoiler shield**: anything naming an upcoming episode uses `isEpisodeHidden`; hidden content is not rendered, never blurred.
 
 ### Styling, theme, accessibility
@@ -81,7 +82,8 @@ Keep this file lean: a new rule is one or two sentences here, its story goes in 
 - **Load and write feedback**:
   - Every load renders loading → `<LoadError onRetry />` → empty → content; a failure never looks empty. Infinite scroll uses `loadMoreError` + `<LoadMoreError>`.
   - Writes: `try { await x(); showSuccess() } catch (err) { showError(getApiError(err, …)) }`. Never show `err.message` or read `response.data`.
-  - Double clicks are deduped in hooks with `createInflight()`: `run(key, fn, action)`, clears through `runExclusive()`. Inside a hook, guarded wrappers call the unguarded inner functions, or they deadlock.
+  - A removal that doesn't ask first goes through `useUndoableRemoval()` (**Undoable removals**), one behind a confirm doesn't. `showUndo` takes the title's `titleKey`.
+  - Double clicks are deduped in hooks with `createInflight()`: `run(key, fn, action)`, clears through `runExclusive()`. A queued run whose session ended rejects with `SessionEndedError` and is never sent. Inside a hook, guarded wrappers call the unguarded inner functions, or they deadlock.
   - A new library collection hook builds on `useLibraryCollection`; other reloads go through `guardedReload()`. A write that can be queued reads a synchronously updated ref, not render state.
   - Requests whose input can change drop superseded answers (request id or `cancelled`; `useLatestOnly()` for file reads).
   - Clients have a default timeout; calls long by nature pass `LONG_REQUEST_TIMEOUT_MS`. Raising a server budget or `--timeout` may mean raising it.
@@ -121,7 +123,7 @@ Keep this file lean: a new rule is one or two sentences here, its story goes in 
 - **E2E fixtures and the strict catch-all**: import `test`/`expect` from `e2e/fixtures.ts` (Python: `authed_page`). An unmocked `/api/**` call fails the test: add the mock, don't loosen the catch-all. App-wide calls go in `mockAuthedBase`/`mockAppApi` and `mock_base_django_routes`. Mock lists with `paginated([...])`, patterns with a trailing `**`, and wait for a positive anchor before asserting absence. DTO and serializer fields must match (`test_e2e_mock_shapes.py`).
 - No retries: fix a flaky test's wait. CI runs `e2e-ts` in 4 shards; add a shard when one nears 12 min. Keep `timeout_method = thread` in `e2e/python/pytest.ini`.
 - **Visual regression** runs only on CI; refresh baselines through the `update-visual-baselines` workflow input when a look changes on purpose.
-- **Accessibility scan**: a new route joins `e2e/axe.spec.ts` with mocks that fill the page (an empty page hides violations), a new dialog `dialogsAxe.test.tsx`. The baseline is empty; fix violations.
+- **Accessibility scan**: a new route joins `e2e/axe.spec.ts` with mocks that fill the page (an empty page hides violations), a new dialog `dialogsAxe.test.tsx`. An antd `Select` scanned open needs `virtual={false}` (backlog 92). The baseline is empty; fix violations.
 - **Live TMDB checks**: `RUN_LIVE_TMDB=1 pytest -m live_tmdb` from `backend/`, before archiving a change that adds or alters a TMDB request; such a change also adds a check there. Never print the API key.
 - **Everything CI runs is pinned** (action SHAs, image digests, exact versions); bump on purpose and in pairs (`test_compose_config.py`, `test_dependency_versions.py`). Don't install into the shared `DJANGO_PYTHON` env unless asked: edit the pin and dry-run. An accepted vulnerability needs a reasoned, dated `security/allowlist.json` entry. Raise `bundle-budget.json` only for deliberate growth, with a note.
 - No test may read a file under `docs/`, `openspec/` or any `*.md`: such changes start no CI run.

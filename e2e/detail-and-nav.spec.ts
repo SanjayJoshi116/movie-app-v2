@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, mockAuthedBase, mockLibrarySnapshot, paginated, movieDetail, tvDetail } from "./fixtures";
 import type { FollowedPersonEntry, PersonalizedRecSection } from "../src/api/userApi";
-import type { RatingEntryDTO, UserListDTO, UserListItemDTO, WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
+import type { RatingEntryDTO, StreamingServiceDTO, UserListDTO, UserListItemDTO, WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
 
 /** The row of Statistic facts (rating, runtime, seasons...) under the title. */
 const factsRow = (page: Page) =>
@@ -126,6 +126,39 @@ test.describe("Where to Watch", () => {
     await expect(page.getByText("Region: United Kingdom")).toBeVisible();
     await expect(page.getByText(/Not available to stream/)).toHaveCount(0);
   });
+});
+
+// my-services: pick a service in Edit Profile, and the title page marks it at once.
+test("a picked service is marked under Where to Watch", async ({ page, isMobile }) => {
+  await mockAuthedBase(page);
+  const netflix = { provider_id: 8, provider_name: "Netflix", logo_path: "/n.jpg" };
+  const prime = { provider_id: 9, provider_name: "Prime Video", logo_path: "/p.jpg" };
+  const services: StreamingServiceDTO[] = [];
+  await page.route("**/api/my-services/**", (route) => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      services.push({ ...(req.postDataJSON() as Omit<StreamingServiceDTO, "addedAt">), addedAt: "2026-12-01T10:00:00Z" });
+    }
+    return route.fulfill({ json: services });
+  });
+  await page.route(/\/api\/tmdb\/watch\/providers\/(movie|tv)/, (route) => route.fulfill({
+    json: { results: [netflix, prime].map((p, i) => ({ ...p, display_priority: i, display_priorities: { US: i } })) },
+  }));
+  await page.route("**/api/tmdb/movie/100**", (route) =>
+    route.fulfill({ json: movieDetail({ "watch/providers": { results: { US: { link: "https://x.test", flatrate: [prime, netflix] } } } }) }));
+  await page.goto("/movie/100");
+  const logos = page.getByRole("img", { name: /^(Netflix|Prime Video)/ });
+  await expect(logos.first()).toHaveAttribute("alt", "Prime Video");
+
+  if (isMobile) await page.getByRole("button", { name: "More navigation options" }).click();
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  await page.getByRole("tab", { name: "Data & TMDB" }).click();
+  await page.getByRole("combobox", { name: "My services" }).fill("Netf");
+  await page.locator(".ant-select-item-option[title=\"Netflix\"]").click();
+  await expect(page.getByText("Added Netflix to your services")).toBeVisible();
+  await page.locator(".ant-modal").filter({ hasText: "Edit Profile" }).getByRole("button", { name: "Close" }).click();
+
+  await expect(logos.first()).toHaveAttribute("alt", "Netflix (your service)");
 });
 
 const BROWSE_MOVIES = Array.from({ length: 3 }, (_, i) => ({

@@ -195,3 +195,21 @@ describe("notifications across an account switch", () => {
     expect(result.current.hasError).toBe(false);
   });
 });
+
+it("drops A's Undo answer once B is signed in", async () => {
+  (userApi as unknown as { delete: jest.Mock; post: jest.Mock }).delete = jest.fn().mockResolvedValue({});
+  const answer = deferred<unknown>();
+  (userApi as unknown as { post: jest.Mock }).post = jest.fn().mockReturnValue(answer.promise);
+  mockGet.mockResolvedValueOnce({ data: [watchedDTO(550)] }).mockResolvedValue({ data: [] });
+  const { result, rerender } = renderHook(() => useWatched(), { wrapper });
+  await waitFor(() => expect(result.current.watchedList).toHaveLength(1));
+  let undo!: Promise<void>;
+  await act(async () => { undo = result.current.restore((await result.current.remove(550, "movie"))!); });
+
+  switchAccount(rerender, 2);
+  await act(async () => {
+    answer.resolve({ data: { added: 1, skipped: 0, ignored: 0, overLimit: 0, id: 9 } });
+    await undo;
+  });
+  expect(result.current.watchedList).toEqual([]);
+});

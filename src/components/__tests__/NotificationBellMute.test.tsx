@@ -48,9 +48,9 @@ it("mutes the item, then offers Undo, which unmutes it", async () => {
   mockUnmute.mockResolvedValue(undefined);
   openBell();
   fireEvent.click(await screen.findByRole("button", { name: "Not interested: Cameo Doc" }));
-  await waitFor(() => expect(mockToast.showUndo).toHaveBeenCalledWith("Hidden from notifications: Cameo Doc", expect.any(Function)));
+  await waitFor(() => expect(mockToast.showUndo).toHaveBeenCalledWith("Hidden from notifications: Cameo Doc", expect.any(String), expect.any(Function)));
   expect(mockMute).toHaveBeenCalledWith(1, "movie", "Cameo Doc");
-  const undo = mockToast.showUndo.mock.calls[0][1] as () => void;
+  const undo = mockToast.showUndo.mock.calls[0][2] as () => void;
   await act(async () => { undo(); });
   expect(mockUnmute).toHaveBeenCalledWith(1, "movie");
   expect(mockToast.showSuccess).toHaveBeenCalledWith("Cameo Doc is back in notifications");

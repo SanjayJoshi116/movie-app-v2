@@ -10,13 +10,14 @@ import type { MediaSummary } from "../../utils/mediaSummary";
 const mockIsWatched = jest.fn(() => false);
 const mockIsIn = jest.fn(() => false);
 const mockWatched = { add: jest.fn(async () => undefined), remove: jest.fn(async () => undefined) };
-const mockWatchlist = { add: jest.fn(async () => undefined), remove: jest.fn(async () => undefined) };
+const mockWatchlist = { add: jest.fn(async () => undefined), remove: jest.fn() };
 const mockShowSuccess = jest.fn();
+const mockShowUndo = jest.fn();
 jest.mock("../../context/WatchedContext", () => ({ useWatchedContext: () => ({ isWatched: mockIsWatched, ...mockWatched }) }));
 jest.mock("../../context/WatchlistContext", () => ({ useWatchlistContext: () => ({ isIn: mockIsIn, ...mockWatchlist }) }));
 jest.mock("../../hooks/useActionIconColor", () => ({ useActionIconColor: () => "currentColor" }));
 jest.mock("../../hooks/useScrollBehavior", () => ({ useScrollBehavior: () => "auto" }));
-jest.mock("../../hooks/useToast", () => ({ useToast: () => ({ showSuccess: mockShowSuccess, showError: () => undefined }) }));
+jest.mock("../../hooks/useToast", () => ({ useToast: () => ({ showSuccess: mockShowSuccess, showError: () => undefined, showUndo: mockShowUndo }) }));
 jest.mock("../MarkWatchedModal", () => ({
   MarkWatchedModal: ({ open, mediaId, mediaType }: { open: boolean; mediaId: number; mediaType: string }) =>
     (open ? <div data-testid="mark-watched">{`${mediaType}:${mediaId}`}</div> : null),
@@ -34,7 +35,7 @@ beforeEach(() => {
   mockWatched.add.mockResolvedValue(undefined);
   mockWatched.remove.mockResolvedValue(undefined);
   mockWatchlist.add.mockResolvedValue(undefined);
-  mockWatchlist.remove.mockResolvedValue(undefined);
+  mockWatchlist.remove.mockResolvedValue({ id: 550, type: "movie" });
 });
 
 const MOVIE: MediaSummary = { id: 550, type: "movie", title: "Fight Club", posterPath: "/fc.jpg", voteAverage: 8.4, year: "1999" };
@@ -68,7 +69,7 @@ it("w removes a title already on the watchlist", async () => {
   renderGrid();
   poster().focus();
   fireEvent.keyDown(poster(), { key: "w" });
-  await waitFor(() => expect(mockShowSuccess).toHaveBeenCalledWith("Removed from watchlist"));
+  await waitFor(() => expect(mockShowUndo).toHaveBeenCalledWith("Removed from watchlist: Fight Club", "movie-550", expect.any(Function)));
   expect(mockWatchlist.remove).toHaveBeenCalledWith(550, "movie");
   expect(mockWatchlist.add).not.toHaveBeenCalled();
 });
@@ -118,4 +119,12 @@ it("does nothing without a focused card", () => {
   fireEvent.keyDown(document.body, { key: "m" });
   expect(mockWatchlist.add).not.toHaveBeenCalled();
   expect(screen.queryByTestId("mark-watched")).toBeNull();
+});
+
+it("unmarking on the card offers Undo", async () => {
+  mockIsWatched.mockReturnValue(true);
+  mockWatched.remove.mockResolvedValue({ id: 550, type: "movie" } as never);
+  renderGrid();
+  fireEvent.click(screen.getByRole("button", { name: "Unmark watched: Fight Club" }));
+  await waitFor(() => expect(mockShowUndo).toHaveBeenCalledWith("Removed from watched: Fight Club", "movie-550", expect.any(Function)));
 });

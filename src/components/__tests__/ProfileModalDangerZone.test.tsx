@@ -3,6 +3,7 @@ import ProfileModal from "../ProfileModal";
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
 import {
   clearLibrary, getAllEpisodeProgress, getDismissedRecommendations, getFollowedCompanies, getFollowedPeople, getMutedTitles,
+  getMyServices,
 } from "../../api/userApi";
 import { downloadAllAsZip } from "../../utils/export";
 
@@ -43,7 +44,9 @@ jest.mock("../../context/UIContext", () => ({
 }));
 const mockToast = { showSuccess: jest.fn(), showError: jest.fn(), showInfo: jest.fn() };
 jest.mock("../../hooks/useToast", () => ({ useToast: () => mockToast }));
-jest.mock("../../api/tmdb", () => ({ fetchProviderRegions: () => new Promise(() => {}) }));
+jest.mock("../../api/tmdb", () => ({
+  fetchProviderRegions: () => new Promise(() => {}), fetchProviderList: () => new Promise(() => {}),
+}));
 jest.mock("../TmdbImportModal", () => () => null);
 jest.mock("../CSVUploadModal", () => () => null);
 jest.mock("../lists/CSVImportAllModal", () => () => null);
@@ -59,6 +62,7 @@ jest.mock("../../api/userApi", () => ({
   getMutedTitles: jest.fn(() => Promise.resolve([])),
   getDismissedRecommendations: jest.fn(() => Promise.resolve([])),
   getFollowedCompanies: jest.fn(() => Promise.resolve([])),
+  getMyServices: jest.fn(),
   clearLibrary: jest.fn(), deleteAccount: jest.fn(),
   currentSessionGeneration: () => 1,
   isCurrentSession: () => true,
@@ -81,6 +85,7 @@ beforeEach(() => {
   (getMutedTitles as jest.Mock).mockResolvedValue([]);
   (getDismissedRecommendations as jest.Mock).mockResolvedValue([]);
   (getFollowedCompanies as jest.Mock).mockResolvedValue([]);
+  (getMyServices as jest.Mock).mockResolvedValue({ data: [] });
   (downloadAllAsZip as jest.Mock).mockResolvedValue(undefined);
 });
 
@@ -101,7 +106,7 @@ async function confirmClear(password = "Xk9#mQ2vTz8p") {
   fireEvent.click(within(popup).getByRole("button", { name: "Clear Library" }));
 }
 
-const COUNTS = { watched: 3, watchlist: 0, ratings: 1, lists: 1, listItems: 2, followed: 0, episodeProgress: 0, didntFinish: 0 };
+const COUNTS = { watched: 3, watchlist: 0, ratings: 1, lists: 1, listItems: 2, followed: 0, services: 2, episodeProgress: 0, didntFinish: 0 };
 
 it("the backup button saves the same backup as Export All", async () => {
   await openDangerZone();
@@ -118,12 +123,24 @@ it("a failed part blocks the backup and names it, with Retry", async () => {
   expect(downloadAllAsZip).not.toHaveBeenCalled();
 }, 40000);
 
+it("the backup carries the streaming services, and their failure blocks it", async () => {
+  const netflix = { providerId: 8, name: "Netflix", logoPath: null, addedAt: "2026-12-01T10:00:00Z" };
+  (getMyServices as jest.Mock).mockRejectedValueOnce(new Error("down")).mockResolvedValue({ data: [netflix] });
+  await openDangerZone();
+  fireEvent.click(screen.getByRole("button", { name: /Download a backup first/ }));
+  expect(await screen.findByText("Couldn't load your streaming services. The backup would be incomplete.")).toBeInTheDocument();
+  expect(downloadAllAsZip).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /Download a backup first/ }));
+  await waitFor(() => expect(downloadAllAsZip).toHaveBeenCalledTimes(1));
+  expect((downloadAllAsZip as jest.Mock).mock.calls[0]).toContainEqual(expect.objectContaining({ services: [netflix] }));
+}, 40000);
+
 it("a successful clear reports the counts and reloads every part", async () => {
   (clearLibrary as jest.Mock).mockResolvedValue({ data: COUNTS });
   await openDangerZone();
   await confirmClear();
   await waitFor(() => expect(mockToast.showSuccess).toHaveBeenCalledWith(
-    "Library cleared: removed 3 watched, 1 rating, 1 list (2 items).",
+    "Library cleared: removed 3 watched, 1 rating, 1 list (2 items), 2 streaming services.",
   ));
   expect(clearLibrary).toHaveBeenCalledWith("Xk9#mQ2vTz8p");
   for (const reload of [...Object.values(mockReloads), reloadFollowed]) expect(reload).toHaveBeenCalledTimes(1);

@@ -25,7 +25,7 @@ jest.mock("../../context/WatchedContext", () => ({
   useWatchedContext: () => mockWatched,
   WatchedContext: jest.requireActual("react").createContext(null),
 }));
-const mockToast = { showSuccess: jest.fn(), showError: jest.fn() };
+const mockToast = { showSuccess: jest.fn(), showError: jest.fn(), showUndo: jest.fn() };
 jest.mock("../../hooks/useToast", () => ({ useToast: () => mockToast }));
 const mockEpisodes = {
   progress: null as null | { season: number; episode: number },
@@ -54,7 +54,7 @@ beforeEach(() => {
   mockApp.getRating.mockReturnValue(undefined);
   mockWatched.isWatched.mockReturnValue(false);
   mockWatchlist.add.mockResolvedValue(undefined);
-  mockWatchlist.remove.mockResolvedValue(undefined);
+  mockWatchlist.remove.mockResolvedValue({ id: 550, type: "movie" });
   mockEpisodes.progress = null;
 });
 
@@ -92,7 +92,7 @@ describe("watchlist button", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove from watchlist" }));
     await waitFor(() => expect(mockWatchlist.remove).toHaveBeenCalledWith(550, "movie"));
     expect(mockWatchlist.add).not.toHaveBeenCalled();
-    expect(mockToast.showSuccess).toHaveBeenCalledWith("Removed from watchlist");
+    expect(mockToast.showUndo).toHaveBeenCalledWith("Removed from watchlist: Fight Club", expect.any(String), expect.any(Function));
   });
 });
 

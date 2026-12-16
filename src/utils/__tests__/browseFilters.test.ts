@@ -7,7 +7,7 @@ import {
 
 const EMPTY: FilterValues = {
   yearFrom: "", yearTo: "", minRating: "", maxRating: "",
-  language: "", minRuntime: "", maxRuntime: "", includeAdult: false,
+  language: "", minRuntime: "", maxRuntime: "", includeAdult: false, onMyServices: false,
 };
 
 describe("hasActiveFilters", () => {
@@ -24,6 +24,10 @@ describe("hasActiveFilters", () => {
     expect(hasActiveFilters({ ...EMPTY, yearFrom: "2010" }, "popularity.desc", [])).toBe(true);
   });
 
+  it("is true for On my services alone", () => {
+    expect(hasActiveFilters({ ...EMPTY, onMyServices: true }, "popularity.desc", [])).toBe(true);
+  });
+
   it("is true for a non-default sort", () => {
     expect(hasActiveFilters(EMPTY, "vote_average.desc", [])).toBe(true);
   });
@@ -34,6 +38,14 @@ describe("hasActiveFilters", () => {
 });
 
 describe("filtersToTMDBParams", () => {
+  it("asks for titles on any of the user's services in their region, only when the filter is on", () => {
+    const services = { providerIds: "8|119", region: "IN" };
+    const on = filtersToTMDBParams({ ...EMPTY, onMyServices: true }, "popularity.desc", "movie", services);
+    expect(on).toMatchObject({ with_watch_providers: "8|119", watch_region: "IN" });
+    expect(on).not.toHaveProperty("with_watch_monetization_types");
+    expect(filtersToTMDBParams(EMPTY, "popularity.desc", "movie", services)).not.toHaveProperty("with_watch_providers");
+  });
+
   it("maps the title sort to TV's field", () => {
     expect(filtersToTMDBParams(EMPTY, "original_title.asc", "tv").sort_by).toBe("original_name.asc");
   });

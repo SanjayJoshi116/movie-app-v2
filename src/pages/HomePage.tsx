@@ -11,6 +11,7 @@ import { LoadMoreError } from "../components/LoadMoreError";
 import { LoadError } from "../components/LoadError";
 import { PosterPlaceholder } from "../components/PosterPlaceholder";
 import CardLink from "../components/CardLink";
+import { useBrowseFilters } from "../hooks/useBrowseFilters";
 import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
 import { usePaginatedFetch } from "../hooks/usePaginatedFetch";
 import {
@@ -18,9 +19,7 @@ import {
   fetchMoviesByCategory,
   fetchTVByCategory,
   discoverTV,
-  filtersToTMDBParams,
 } from "../api/tmdb";
-import { genresFor, hasActiveFilters } from "../utils/browseFilters";
 import { stashReturnState } from "../utils/browseReturnState";
 import { mediaLabel } from "../utils/mediaLabel";
 import type { MediaType, TMDBMovieSummary, TMDBTVSummary, FilterValues, SortOption } from "../types";
@@ -71,22 +70,20 @@ function HomePage({ tab, externalFilters, externalSortBy, externalGenres }: Prop
   );
 
   const mediaType = isMovie ? "movie" : "tv";
-  const validGenres = genresFor(mediaType, externalGenres);
-  const genreString = validGenres.join(",");
-  const hasFilters = hasActiveFilters(externalFilters, externalSortBy, validGenres);
+  const { hasFilters, discoverParams, retryServices } = useBrowseFilters(externalFilters, externalSortBy, externalGenres, mediaType);
 
   const fetchPage = useCallback(
     async (page: number): Promise<{ results: (TMDBMovieSummary | TMDBTVSummary)[]; totalPages: number }> => {
+      const filterParams = await discoverParams();
       // Category endpoints ignore with_genres, so genres only go to discover
-      // (hasFilters is true whenever a genre is selected).
+      // (a selected genre is an active filter, so it always gets params).
       const baseParams: Record<string, string | number> = { page };
 
       let response;
 
       // No search mode: the search box always opens the Search page.
-      if (hasFilters) {
-        const filterParams = filtersToTMDBParams(externalFilters ?? undefined, externalSortBy, mediaType);
-        const params = { ...baseParams, ...filterParams, ...(genreString && { with_genres: genreString }) };
+      if (filterParams) {
+        const params = { ...baseParams, ...filterParams };
         response = isMovie ? await discoverMovies(params) : await discoverTV(params);
       } else if (isMovie) {
         switch (activeCategory) {
@@ -126,7 +123,7 @@ function HomePage({ tab, externalFilters, externalSortBy, externalGenres }: Prop
         totalPages: pageableTotal(response.data.total_pages),
       };
     },
-    [isMovie, mediaType, genreString, hasFilters, activeCategory, externalFilters, externalSortBy]
+    [isMovie, activeCategory, externalSortBy, discoverParams]
   );
 
   const { items: allItems, currentPage, hasMore, loading, loadingMore, loadMore, error, retry, loadMoreError, retryLoadMore } = usePaginatedFetch<TMDBMovieSummary | TMDBTVSummary>({
@@ -224,7 +221,7 @@ function HomePage({ tab, externalFilters, externalSortBy, externalGenres }: Prop
       {loading ? (
         <SkeletonCard count={18} />
       ) : error ? (
-        <LoadError onRetry={retry} />
+        <LoadError onRetry={retryServices ?? retry} />
       ) : isMovie ? (
         <Movies
           movies={visibleItems as TMDBMovieSummary[]}

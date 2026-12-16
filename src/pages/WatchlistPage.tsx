@@ -11,6 +11,7 @@ import { useAppContext } from "../context/useAppContext";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
 import { useToast } from "../hooks/useToast";
+import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { useRateTitle } from "../hooks/useRateTitle";
 import { stashReturnState } from "../utils/browseReturnState";
 import { RatingModal } from "../components/watchlist/RatingModal";
@@ -82,8 +83,9 @@ function WatchlistPage() {
   const {
     hasLoaded: watchedLoaded, isLoading: watchedLoading, error: watchedError, reload: reloadWatched,
     // Explicit add/remove, never toggle: a stale render can't run the opposite.
-    add: addWatched, remove: removeWatched, watchedList,
+    add: addWatched, watchedList,
   } = useWatchedContext();
+  const { unwatch } = useUndoableRemoval();
   const { showSuccess, showError } = useToast();
   const rateTitle = useRateTitle();
   const [ratingTarget, setRatingTarget] = useState<RatingTarget | null>(null);
@@ -226,12 +228,7 @@ function WatchlistPage() {
                 onClick={async (e) => {
                   e.stopPropagation();
                   if (watched) {
-                    try {
-                      await removeWatched(item.id, item.type);
-                      showSuccess("Removed from watched");
-                    } catch (err) {
-                      showError(getApiError(err, "Failed to update watched status."));
-                    }
+                    await unwatch(item.id, item.type, label);
                   } else {
                     setPendingWatch({ id: item.id, type: item.type, title: label, posterPath: item.posterPath, voteAverage: item.voteAverage });
                   }

@@ -6,6 +6,8 @@ import { titleKey } from "../utils/titleKey";
 import { mediaLabel } from "../utils/mediaLabel";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
 import { removeManyAction, removeManyTitles } from "../utils/removeMany";
+import { restoreEntry } from "../utils/restoreEntry";
+import { insertNewestFirst } from "../utils/insertNewestFirst";
 
 
 const EMPTY: WatchlistEntry[] = [];
@@ -55,16 +57,48 @@ export function useWatchlist() {
     });
   }, [isAuthenticated, setWatchlist, dbIdMap, watchlistRef]);
 
-  const removeRaw = useCallback(async (id: number, type: string) => {
-    if (!isAuthenticated) return;
+  // Resolves with the entry it removed, for Undo, or undefined when nothing
+  // of this session's was removed.
+  const removeRaw = useCallback(async (id: number, type: string): Promise<WatchlistEntry | undefined> => {
+    if (!isAuthenticated) return undefined;
     const dbId = dbIdMap.current[titleKey(id, type)];
-    if (dbId == null) return;
+    if (dbId == null) return undefined;
+    const removed = watchlistRef.current.find((i) => i.id === id && i.type === type);
     const gen = currentSessionGeneration();
     await userApi.delete(`/watchlist/${dbId}/`);
-    if (!isCurrentSession(gen)) return;
+    if (!isCurrentSession(gen)) return undefined;
     delete dbIdMap.current[titleKey(id, type)];
     setWatchlist((prev) => prev.filter((i) => !(i.id === id && i.type === type)));
-  }, [isAuthenticated, setWatchlist, dbIdMap]);
+    return removed;
+  }, [isAuthenticated, setWatchlist, dbIdMap, watchlistRef]);
+
+  // undo-removals: puts a removed entry back with its added date and pin. One
+  // added again meanwhile wins, here and on the server. Resolves with whether
+  // the pin was left out because the pin limit filled up.
+  const restoreRaw = useCallback(async (entry: WatchlistEntry): Promise<boolean> => {
+    if (!isAuthenticated) return false;
+    if (watchlistRef.current.some((i) => i.id === entry.id && i.type === entry.type)) return false;
+    const gen = currentSessionGeneration();
+    const { id, pinDropped } = await restoreEntry("watchlist", {
+      mediaId: entry.id,
+      mediaType: entry.type,
+      title: entry.title,
+      posterPath: entry.posterPath,
+      voteAverage: entry.voteAverage,
+      addedAt: entry.addedAt,
+      ...(entry.pinnedAt ? { pinnedAt: entry.pinnedAt } : {}),
+    });
+    if (!isCurrentSession(gen)) return false;
+    // Already back (another tab or device): only a reload knows its row.
+    if (id === null) { await reload({ quiet: true }); return false; }
+    dbIdMap.current[titleKey(entry.id, entry.type)] = id;
+    setWatchlist((prev) => (
+      prev.some((i) => i.id === entry.id && i.type === entry.type)
+        ? prev
+        : insertNewestFirst(prev, pinDropped ? { ...entry, pinnedAt: null } : entry, (i) => i.addedAt)
+    ));
+    return pinDropped;
+  }, [isAuthenticated, setWatchlist, dbIdMap, watchlistRef, reload]);
 
   // Waits for this collection's pending item writes, and writes started
   // meanwhile wait for it, so the screen follows the order the user acted in.
@@ -91,6 +125,10 @@ export function useWatchlist() {
   const remove = useCallback((id: number, type: string) =>
     inflight.current.run(titleKey(id, type), () => removeRaw(id, type), "remove"),
   [removeRaw, inflight]);
+
+  const restore = useCallback((entry: WatchlistEntry) =>
+    inflight.current.run(titleKey(entry.id, entry.type), () => restoreRaw(entry), "restore"),
+  [restoreRaw, inflight]);
 
   // watchlist-pins: shown only after the server accepted it (a full pin set
   // is a 400 naming the limit). Shares the title's slot, so a pin queues
@@ -127,6 +165,6 @@ export function useWatchlist() {
 
   // No toggle: every button runs the add or remove it showed (write-feedback).
   return {
-    watchlist, isLoading, hasLoaded, error, add, remove, clearAll, isIn, reload, applySnapshot, removeMany, setPinned,
+    watchlist, isLoading, hasLoaded, error, add, remove, restore, clearAll, isIn, reload, applySnapshot, removeMany, setPinned,
   };
 }

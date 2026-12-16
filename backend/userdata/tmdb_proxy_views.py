@@ -65,7 +65,7 @@ _LIST_PATH = re.compile(
     r"^(?:(?:trending|discover|search)/"
     r"|(?:movie|tv|person)/(?:popular|now_playing|upcoming|top_rated|airing_today|on_the_air)$)"
 )
-_STATIC_PATH = re.compile(r"^(?:genre/|configuration)")
+_STATIC_PATH = re.compile(r"^(?:genre/|configuration|watch/providers/)")
 _SEARCH_PATH = re.compile(r"^search/")
 # Per-user TMDB data must never be cached or shared between users.
 _CREDENTIAL_PARAMS = {"session_id", "guest_session_id"}

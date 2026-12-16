@@ -7,6 +7,7 @@ import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
 import { useToast } from "../hooks/useToast";
 import { useMuteTitle } from "../hooks/useMuteTitle";
+import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { useMuteActions } from "../context/MutedTitlesContext";
 import type { MediaType } from "../types";
 import { getApiError } from "../utils/apiError";
@@ -59,10 +60,13 @@ const RecCard = memo(function RecCard({ item, navigate, from, onMute, onDismiss 
   const idleIconColor = useActionIconColor();
   // Explicit add/remove, never toggle (like MediaCard): the action is the one
   // the card showed, so a stale render can't run the opposite under its toast.
-  const { isIn: isInWatchlist, add: addToWatchlist, remove: removeFromWatchlist } = useWatchlistContext();
-  const { isWatched, add: addWatched, remove: removeWatched } = useWatchedContext();
+  const { isIn: isInWatchlist, add: addToWatchlist } = useWatchlistContext();
+  const { isWatched, add: addWatched } = useWatchedContext();
+  const { unwatch, unlist } = useUndoableRemoval();
   const { showSuccess, showError } = useToast();
   const [showMarkWatchedModal, setShowMarkWatchedModal] = useState(false);
+  // Mounted on first open, as in MediaCard: one closed dialog per card is a lot of them.
+  const [markWatchedMounted, setMarkWatchedMounted] = useState(false);
   return (
     <>
     <motion.div
@@ -118,13 +122,9 @@ const RecCard = memo(function RecCard({ item, navigate, from, onMute, onDismiss 
                     onClick={async (e) => {
                       e.stopPropagation();
                       if (isWatched(item.id, item.type)) {
-                        try {
-                          await removeWatched(item.id, item.type);
-                          showSuccess("Removed from watched");
-                        } catch (err) {
-                          showError(getApiError(err, "Failed to update watched status."));
-                        }
+                        await unwatch(item.id, item.type, item.title);
                       } else {
+                        setMarkWatchedMounted(true);
                         setShowMarkWatchedModal(true);
                       }
                     }}
@@ -139,11 +139,10 @@ const RecCard = memo(function RecCard({ item, navigate, from, onMute, onDismiss 
                     style={{ color: isInWatchlist(item.id, item.type) ? IN_WATCHLIST_BLUE : idleIconColor }}
                     onClick={async (e) => {
                       e.stopPropagation();
-                      const inList = isInWatchlist(item.id, item.type);
+                      if (isInWatchlist(item.id, item.type)) { await unlist(item.id, item.type, item.title); return; }
                       try {
-                        if (inList) await removeFromWatchlist(item.id, item.type);
-                        else await addToWatchlist({ id: item.id, type: item.type, title: item.title, posterPath: item.posterPath, voteAverage: item.voteAverage });
-                        showSuccess(inList ? "Removed from watchlist" : "Added to watchlist");
+                        await addToWatchlist({ id: item.id, type: item.type, title: item.title, posterPath: item.posterPath, voteAverage: item.voteAverage });
+                        showSuccess("Added to watchlist");
                       } catch (err) {
                         showError(getApiError(err, "Failed to update watchlist."));
                       }
@@ -193,6 +192,7 @@ const RecCard = memo(function RecCard({ item, navigate, from, onMute, onDismiss 
       </Card>
     </motion.div>
 
+    {markWatchedMounted && (
     <MarkWatchedModal
       open={showMarkWatchedModal}
       mediaId={item.id}
@@ -209,6 +209,7 @@ const RecCard = memo(function RecCard({ item, navigate, from, onMute, onDismiss 
         setShowMarkWatchedModal(false);
       }}
     />
+    )}
     </>
   );
 });
@@ -390,7 +391,7 @@ function RecommendationsPage() {
       return;
     }
     // Undo after a sign-out would act for the next account: it does nothing then.
-    showUndo(`Won't be recommended: ${label}`, () => {
+    showUndo(`Won't be recommended: ${label}`, titleKey(item.id, item.type), () => {
       if (isCurrentSession(gen)) void handleUndismiss(item.id, item.type, item.title);
     });
   }, [dismiss, showError, showUndo, handleUndismiss]);

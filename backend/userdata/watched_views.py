@@ -148,4 +148,5 @@ def bulk_watched(request):
         build=build,
         after_insert=after_insert,
         limit="watched",
+        name_single=True,
     )

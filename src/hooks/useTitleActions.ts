@@ -4,6 +4,7 @@ import { useWatchedContext } from "../context/WatchedContext";
 import { useWatchlistContext } from "../context/WatchlistContext";
 import { useToast } from "./useToast";
 import { useRateTitle } from "./useRateTitle";
+import { useUndoableRemoval } from "./useUndoableRemoval";
 import { getApiError } from "../utils/apiError";
 import { NUDGE_MIN_RATING } from "../utils/followNudge";
 import type { MediaType } from "../types";
@@ -28,9 +29,10 @@ export interface TitleSummary {
  */
 export function useTitleActions(summary: TitleSummary) {
   const { id, type, title, posterPath, voteAverage } = summary;
-  const { isIn: isInWatchlist, add: addToWatchlist, remove: removeFromWatchlist } = useWatchlistContext();
+  const { isIn: isInWatchlist, add: addToWatchlist } = useWatchlistContext();
   const { get: getRating } = useRatingsContext();
-  const { isWatched, hasLoaded: watchedLoaded, add: addWatched, remove: removeWatched } = useWatchedContext();
+  const { isWatched, hasLoaded: watchedLoaded, add: addWatched } = useWatchedContext();
+  const { unwatch, unlist } = useUndoableRemoval();
   const { showSuccess, showError } = useToast();
   const [ratingOpen, setRatingOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -50,27 +52,22 @@ export function useTitleActions(summary: TitleSummary) {
 
   // What the button showed decides the action, never the state at run time.
   const onWatchlistClick = async () => {
+    if (inWatchlist) { await unlist(id, type, title); return; }
     try {
-      if (inWatchlist) await removeFromWatchlist(id, type);
-      else await addToWatchlist(item);
-      showSuccess(inWatchlist ? "Removed from watchlist" : "Added to watchlist");
+      await addToWatchlist(item);
+      showSuccess("Added to watchlist");
     } catch (err) {
       showError(getApiError(err, "Failed to update watchlist."));
     }
   };
 
-  // Marking opens MarkWatchedModal; unmarking is immediate.
+  // Marking opens MarkWatchedModal; unmarking is immediate, with Undo.
   const onWatchedClick = async () => {
     if (!watched) {
       setMarkWatchedOpen(true);
       return;
     }
-    try {
-      await removeWatched(id, type);
-      showSuccess("Removed from watched");
-    } catch (err) {
-      showError(getApiError(err, "Failed to update watched status."));
-    }
+    await unwatch(id, type, title);
   };
 
   // Rejects on failure (after its toast), so the dialog stays open with what was typed.

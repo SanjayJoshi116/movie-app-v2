@@ -9,6 +9,7 @@ import { useWatchlistContext } from "../context/WatchlistContext";
 import { useWatchedContext } from "../context/WatchedContext";
 import { RatingsContext } from "../context/RatingsContext";
 import { useToast } from "../hooks/useToast";
+import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { getApiError } from "../utils/apiError";
 import { MarkWatchedModal } from "./MarkWatchedModal";
 import { PosterPlaceholder } from "./PosterPlaceholder";
@@ -37,8 +38,9 @@ interface Props extends MediaSummary {
 
 const MediaCard = ({ id, type, title, posterPath, voteAverage, year, onKnowMore }: Props) => {
   const idleIconColor = useActionIconColor();
-  const { isIn: isInWatchlist, add: addToWatchlist, remove: removeFromWatchlist } = useWatchlistContext();
-  const { isWatched, add: addWatched, remove: removeWatched } = useWatchedContext();
+  const { isIn: isInWatchlist, add: addToWatchlist } = useWatchlistContext();
+  const { isWatched, add: addWatched } = useWatchedContext();
+  const { unwatch, unlist } = useUndoableRemoval();
   const { showSuccess, showError } = useToast();
   const [showMarkWatchedModal, setShowMarkWatchedModal] = useState(false);
   // Mounted from the first open on (kept after, for its close animation): a
@@ -117,12 +119,7 @@ const MediaCard = ({ id, type, title, posterPath, voteAverage, year, onKnowMore 
                     onClick={async (e) => {
                       e.stopPropagation();
                       if (watched) {
-                        try {
-                          await removeWatched(id, type);
-                          showSuccess("Removed from watched");
-                        } catch (err) {
-                          showError(getApiError(err, "Failed to update watched status."));
-                        }
+                        await unwatch(id, type, title);
                       } else {
                         setMarkWatchedMounted(true);
                         setShowMarkWatchedModal(true);
@@ -142,10 +139,10 @@ const MediaCard = ({ id, type, title, posterPath, voteAverage, year, onKnowMore 
                       e.stopPropagation();
                       // Explicit add/remove, not toggle: the toast names the action
                       // taken, even when the list changed since this render.
+                      if (inWatchlist) { await unlist(id, type, title); return; }
                       try {
-                        if (inWatchlist) await removeFromWatchlist(id, type);
-                        else await addToWatchlist(item);
-                        showSuccess(inWatchlist ? "Removed from watchlist" : "Added to watchlist");
+                        await addToWatchlist(item);
+                        showSuccess("Added to watchlist");
                       } catch (err) {
                         showError(getApiError(err, "Failed to update watchlist."));
                       }

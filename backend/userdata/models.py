@@ -401,6 +401,25 @@ class FollowedCompany(models.Model):
         return f"{self.user.username} follows studio {self.name}"
 
 
+class StreamingService(models.Model):
+    """A streaming service the user has (my-services), by TMDB's provider id.
+    Ids differ by region (Prime Video is 9 in the US and 119 in India), so the
+    name and logo are kept: an entry stays readable where TMDB doesn't list it."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="streaming_services")
+    provider_id = models.IntegerField()
+    name = models.CharField(max_length=500, blank=True)
+    logo_path = models.CharField(max_length=500, blank=True, null=True)
+    added_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        unique_together = ("user", "provider_id")
+        constraints = (models.CheckConstraint(condition=Q(provider_id__gt=0), name="streaming_provider_id_pos"),)
+
+    def __str__(self):
+        return f"{self.user.username} has {self.name}"
+
+
 class EpisodeProgress(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="episode_progress")
     show_id = models.IntegerField()

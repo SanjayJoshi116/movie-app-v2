@@ -13,7 +13,7 @@ from rest_framework import serializers
 from . import library_limits
 from .models import (
     MEDIA_TYPES, AbandonedEntry, DismissedRecommendation, FollowedPerson, MutedTitle, WatchlistEntry, WatchedEntry,
-    RatingEntry, UserList,
+    RatingEntry, StreamingService, UserList,
     UserListItem,
 )
 
@@ -557,6 +557,28 @@ class FollowCompanyInputSerializer(serializers.Serializer):
 
 class BulkFollowedCompanySerializer(FollowCompanyInputSerializer):
     followedAt = _past_timestamp()
+
+
+class StreamingServiceSerializer(serializers.ModelSerializer):
+    """my-services: one saved service, as the API answers it."""
+
+    providerId = serializers.IntegerField(source="provider_id")
+    logoPath = serializers.CharField(source="logo_path", allow_null=True)
+    addedAt = serializers.DateTimeField(source="added_at")
+
+    class Meta:
+        model = StreamingService
+        fields = ("providerId", "name", "logoPath", "addedAt")
+
+
+class StreamingServiceInputSerializer(serializers.Serializer):
+    providerId = serializers.IntegerField(min_value=1, max_value=INT32_MAX)
+    name = serializers.CharField(max_length=500, allow_blank=True, default="")
+    logoPath = serializers.CharField(max_length=500, allow_null=True, allow_blank=True, required=False)
+
+
+class BulkStreamingServiceSerializer(StreamingServiceInputSerializer):
+    addedAt = _past_timestamp()
 
 
 class BulkEpisodeProgressSerializer(serializers.Serializer):

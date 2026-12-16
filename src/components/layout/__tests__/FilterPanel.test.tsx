@@ -12,6 +12,10 @@ jest.mock("../../../context/UIContext", () => ({
   }),
 }));
 
+// my-services: none saved unless a test says so.
+let mockServices: { services: { providerId: number }[]; loading: boolean; error: unknown };
+jest.mock("../../../hooks/useMyServices", () => ({ useMyServices: () => mockServices }));
+
 jest.setTimeout(20_000);
 
 beforeAll(() => {
@@ -23,7 +27,10 @@ beforeAll(() => {
 const ACTION_MOVIE_ONLY = 28; // TV uses 10759 "Action & Adventure"
 const COMEDY_BOTH = 35;
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockServices = { services: [], loading: false, error: null };
+});
 
 function renderPanel(isMovie: boolean, onApply: (...args: unknown[]) => void = () => undefined, open = true) {
   const ui = (o: boolean) => (
@@ -94,4 +101,21 @@ it("labels every field and swaps a backwards year range on Apply", async () => {
   fireEvent.change(screen.getByLabelText("To"), { target: { value: "1990" } });
   fireEvent.click(screen.getByRole("button", { name: /apply/i }));
   expect(onApply.mock.calls[0][0]).toMatchObject({ yearFrom: "1990", yearTo: "2020" });
+});
+
+// my-services
+it("can't filter by services when none are saved, and says where to add them", async () => {
+  renderPanel(true);
+  expect(await screen.findByRole("switch", { name: "On my services" })).toBeDisabled();
+  expect(screen.getByText(/Add the services you have in Edit Profile/)).toBeInTheDocument();
+});
+
+it("applies On my services", async () => {
+  mockServices = { services: [{ providerId: 8 }], loading: false, error: null };
+  appliedGenres = [];
+  const onApply = jest.fn();
+  renderPanel(true, onApply);
+  fireEvent.click(await screen.findByRole("switch", { name: "On my services" }));
+  fireEvent.click(screen.getByRole("button", { name: /apply/i }));
+  expect(onApply.mock.calls[0][0]).toMatchObject({ onMyServices: true });
 });

@@ -38,7 +38,7 @@ export interface AppContextType
   // Watchlist
   watchlist: WatchlistEntry[];
   addToWatchlist(entry: WatchlistInput): Promise<void>;
-  removeFromWatchlist(id: number, type: string): Promise<void>;
+  removeFromWatchlist(id: number, type: string): Promise<unknown>;
   clearAllWatchlist(): Promise<void>;
   isInWatchlist(id: number, type: string): boolean;
   reloadWatchlist(): Promise<void>;
@@ -47,7 +47,7 @@ export interface AppContextType
   // Watched
   watchedList: WatchedEntry[];
   addToWatched(entry: WatchedInput): Promise<void>;
-  removeFromWatched(id: number, type: string): Promise<void>;
+  removeFromWatched(id: number, type: string): Promise<unknown>;
   clearAllWatched(): Promise<void>;
   reloadWatched(): Promise<void>;
   watchedError: unknown;

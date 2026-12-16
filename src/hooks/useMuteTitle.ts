@@ -4,6 +4,7 @@ import { useMuteActions } from "../context/MutedTitlesContext";
 import type { MediaType } from "../types";
 import { getApiError } from "../utils/apiError";
 import { mediaLabel } from "../utils/mediaLabel";
+import { titleKey } from "../utils/titleKey";
 import { useToast } from "./useToast";
 
 /**
@@ -32,7 +33,7 @@ export function useMuteTitle() {
       await mute(mediaId, mediaType, title);
       // The toast can outlive the session: Undo after a sign-out (or as the
       // next account) would unmute for someone else, so it does nothing then.
-      showUndo(`Hidden from notifications: ${label}`, () => {
+      showUndo(`Hidden from notifications: ${label}`, titleKey(mediaId, mediaType), () => {
         if (isCurrentSession(gen)) void unmuteTitle(mediaId, mediaType, title);
       });
     } catch (err) {

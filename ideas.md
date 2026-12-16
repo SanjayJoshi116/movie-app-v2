@@ -12,10 +12,8 @@ Each was checked against the code on 2026-12-15, and against what the app is: a 
 
 | # | Idea | Effort | Section | Notes |
 |---|---|---|---|---|
-| 17 | Undo for the removals that never ask | S | P2 | Proposed: `undo-removals`. The confirms stay |
-| 9 | "My services" setting | M | P2 | Proposed: `my-services`. Useful alone; 11 uses it |
 | 10 | Watchlist releases in the calendar and bell | M | P2 | Proposed: `watchlist-releases`. Builds the watchlist facts 11 needs |
-| 11 | Tonight: filters on the Watchlist | S–M | P2 | Proposed: `tonight-filters`. Needs 9 and 10 first |
+| 11 | Tonight: filters on the Watchlist | S–M | P2 | Proposed: `tonight-filters`. Needs 10 first (9 is built) |
 | 14 | Imports from IMDb and Letterboxd | M each | P2 | Proposed: `imdb-import`, then `letterboxd-import`. Both start from a real export file |
 | 31 | Installable app with a share target | S | P2 | Proposed: `installable-app`. Needs HTTPS and one try on a real Android phone |
 | 26 | Plex/Jellyfin scrobble | M | P3 | Merges 24 (URL tokens) as its first step |
@@ -30,23 +28,14 @@ Each was checked against the code on 2026-12-15, and against what the app is: a 
 ```
  10 watchlist facts ──┐
                       ├──▶ 11 Tonight filters
-  9 My services ──────┘
+  9 My services (built) ┘
  26 URL tokens + scrobble ──▶ 25 calendar feed
 ```
 
 ### P2: worth building next
 
-In the order to build them. All proposed on 2026-12-16 as seven changes, each checked against the code and live TMDB first.
+In the order to build them. Proposed on 2026-12-16 as seven changes, each checked against the code and live TMDB first; `undo-removals` (17) and `my-services` (9) are built, five are left.
 
-17. **Undo for the removals that never ask** (S, proposed: `undo-removals`). One click on a poster card, a detail page, For You or the Watchlist unmarks a watched title, with no confirm and no undo, and its date, time zone, runtime and platform are gone for good. The watchlist button on cards, detail pages and For You does the same to a title's added date and pin. Show `showUndo` there, as "Not interested" does, and put the row back as it was through the bulk endpoint, which accepts every one of those fields (the single add stamps "now").
-    - Success shows only after `await`, and the undo queues in the same per-item slot as the removal.
-    - The existing confirms stay (Watchlist, Watched, Ratings, Didn't finish, a list). Swapping them for a 6-second toast would trade a question the user can answer at any pace for a button that is easy to miss, most of all from a keyboard or a screen reader.
-    - Ratings stay out: removing one also deletes it at TMDB, and the bulk endpoint never pushes, so an undo would leave the two out of step.
-9. **"My services" setting** (M, proposed: `my-services`). The streaming services you pay for, per account, in Edit Profile's Data & TMDB tab beside the region. Three uses on the day it ships: yours first in Where to watch, yours first in Mark as Watched's "Watched on", and "On my services" in the browse filters.
-    - The filter is one discover request, not one per title: `with_watch_providers` (ids joined by `|`) with `watch_region`. Checked live on 2026-12-16: right for subscription and free services (48 of 48 sampled titles stream on Netflix or Prime), wrong for stores such as Apple TV Store or Amazon Video, whose rentals match too. `with_watch_monetization_types` doesn't help there (0 of 10 streamed), so known stores are left out of the picker.
-    - Where to watch reads only `flatrate`, `rent` and `buy`; free and ad-supported services are missing from it and would have to be added.
-    - Provider ids depend on the region, which is a device preference: store ids, match against the current region.
-    - A new user-owned collection, so clear, backup, cross-tab sync and limits come with it.
 10. **Watchlist releases** (M, proposed: `watchlist-releases`). The calendar and the bell know your followed people and tracked shows, but not your watchlist. Add a "From your watchlist" switch on the Release Calendar and a bell item when a watchlist movie comes out digitally in your region (`release_dates` type 4) or a watchlist show starts a season.
     - The work is the data: `WatchlistEntry` stores no dates. A `DeadlineFetcher` for movies, as show news has, asks TMDB once per title for `release_dates` and `watch/providers`; that answer also carries runtime and genres, so keep all four ("watchlist facts") and 11 costs no further requests. Shows can use the show facts the bell already caches, with genres and providers added (a new key version).
     - Cache by title with every region's dates trimmed to what is shown, and let the request name the region: the cache is shared by all users.
@@ -92,10 +81,9 @@ How the app works today, where an idea depends on it. Each fact names the ideas 
 - `WatchedEntry`, `RatingEntry` and `WatchlistEntry` are one row per title (`unique_together(user, media_id, media_type)`), so no rewatches. → 20
 - `UserListItem` has no position: lists are unordered. → 16
 - `TMDBMediaCache` keeps genres, language, year, runtime and three cast names, for watched and rated titles only: no director or providers. → 22, and why 11 needs 10
-- Watch providers are read only with a title's detail request and never stored. → 9, 10, 11
+- Watch providers are read only with a title's detail request and never stored. → 10, 11
 - No relationships between users; "follow" means TMDB people and studios only. → Watch together (parked)
 - `WatchlistEntry` stores no release date, runtime or genre. A movie's page appends `release_dates`, but only when someone opens it. → 10, 11
-- Unmarking a watched title deletes its date, zone, runtime and platform at once. → 17
 - The manifest has no `id`, `scope` or maskable icon. → 31
 
 ---
@@ -112,7 +100,6 @@ Reviewed 2026-12-11. The decision left is narrower than "single-player or social
 
 | Foundation | Unlocks |
 |---|---|
-| 9. "My services" setting | 11 "On my services" |
 | 10. Watchlist facts (dates, runtime, genres, providers per title) | 11 Tonight |
 | 26. Secret URL tokens (was 24) | 25 calendar feed |
 
@@ -162,6 +149,13 @@ The six ideas the 2026-12-15 review of the open ideas put first. All are archive
 - **5. Paste a link** (`paste-link`). TMDB links open directly, IMDb ids are looked up through `/find`, Letterboxd and JustWatch links search their words. `/` focuses the search box. `findByImdbId` and `parseTitleLink` are the foundation for 14 (IMDb import) and 31 (share target).
 - **8. Seen marks on person pages** (`person-seen-marks`). Counts for films acted in and directed only: producer credits and talk shows would drown any other count. TV credits get the mark alone.
 - **13. Up Next** (`up-next`). Behind, On the latest episode, Stalled, Other shows and Not checked yet, from the bell's cached show facts. The binge planner's finish date was dropped: newer shows often have no episode length.
+
+### P2 ideas (0.53.0, 2026-12-16)
+
+The first two of the P2 list. Both are archived with specs synced.
+
+- **17. Undo for the removals that never ask** (`undo-removals`). Unmarking a watched title and the watchlist button offer Undo, which puts the entry back with its date, zone, runtime and platform, or its added date and pin. The confirms stay, and ratings stay out: removing one also deletes it at TMDB.
+- **9. "My services" setting** (`my-services`). Per account, in Edit Profile: yours first in Where to Watch and Mark as Watched, and "On my services" in the browse filters. Where to Watch gained a Free heading. Stores are left out of the picker, since TMDB's discover counts their rentals. 11 uses it next.
 
 ### Module review sweep (2026-10-30 to 2026-11-03)
 

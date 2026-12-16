@@ -291,7 +291,8 @@ class TmdbProxyCacheTtlTests(SimpleTestCase):
         for path in ("trending/all/day", "discover/tv", "search/movie", "movie/popular", "movie/now_playing",
                      "movie/upcoming", "movie/top_rated", "tv/airing_today", "tv/on_the_air", "person/popular"):
             self.assertEqual(ttl(path), tmdb_proxy_views.LIST_TTL, path)
-        for path in ("genre/movie/list", "genre/tv/list", "configuration", "configuration/languages"):
+        for path in ("genre/movie/list", "genre/tv/list", "configuration", "configuration/languages",
+                     "watch/providers/regions", "watch/providers/movie"):
             self.assertEqual(ttl(path), tmdb_proxy_views.STATIC_TTL, path)
         for path in ("movie/550", "movie/550/similar", "tv/1399/season/1", "person/287", "movie/popularity"):
             self.assertEqual(ttl(path), tmdb_proxy_views.DETAIL_TTL, path)

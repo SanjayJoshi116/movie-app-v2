@@ -7,6 +7,7 @@ import { AppProvider } from "./context/AppContext";
 import { ListsProvider } from "./context/ListsContext";
 import { FollowedPeopleProvider } from "./context/FollowedPeopleContext";
 import { FollowedCompaniesProvider } from "./context/FollowedCompaniesContext";
+import { MyServicesProvider } from "./context/MyServicesContext";
 import { NotificationsProvider } from "./hooks/useNotifications";
 import { MutedTitlesProvider } from "./context/MutedTitlesContext";
 import { CrossTabSync } from "./components/CrossTabSync";
@@ -45,9 +46,11 @@ root.render(
               <FollowedCompaniesProvider>
                 <NotificationsProvider>
                   <MutedTitlesProvider>
+                  <MyServicesProvider>
                     {/* Reloads what this account's other tabs changed (cross-tab-library-sync). */}
                     <CrossTabSync />
                     <App />
+                  </MyServicesProvider>
                   </MutedTitlesProvider>
                 </NotificationsProvider>
               </FollowedCompaniesProvider>

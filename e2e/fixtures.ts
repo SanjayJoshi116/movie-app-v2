@@ -100,6 +100,8 @@ export async function mockAppApi(page: Page) {
   );
   // Followed studios (follow-studios): the Following page's Studios section and company pages.
   await page.route("**/api/followed-companies/**", (route) => route.fulfill({ json: paginated([]) }));
+  // The user's streaming services (my-services): a plain list, read wherever providers show.
+  await page.route("**/api/my-services/**", (route) => route.fulfill({ json: [] }));
   // Read by an empty Watched or Watchlist page to offer a TMDB import; not connected by default.
   await page.route("**/api/tmdb-auth/status/**", (route) =>
     route.fulfill({ json: { connected: false, needsReconnect: false } })

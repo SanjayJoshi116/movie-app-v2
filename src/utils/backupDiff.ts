@@ -6,7 +6,7 @@
  * rows in both whose values differ ("changed") are shown for information.
  */
 import userApi, {
-  getAllEpisodeProgress, getDismissedRecommendations, getFollowedCompanies, getFollowedPeople, getMutedTitles,
+  getAllEpisodeProgress, getDismissedRecommendations, getFollowedCompanies, getFollowedPeople, getMutedTitles, getMyServices,
   type EpisodeProgressData,
 } from "../api/userApi";
 import type { MediaType, RatingEntryDTO, UserListDTO, WatchlistEntryDTO } from "../types";
@@ -17,6 +17,7 @@ import { orderForImport } from "./listImport";
 import { mediaLabel } from "./mediaLabel";
 import { personLabel } from "./personLabel";
 import { companyLabel } from "./companyLabel";
+import { serviceLabel } from "./serviceLabel";
 import { titleKey } from "./titleKey";
 
 /** A library title the account holds: only its identity is compared. */
@@ -35,13 +36,14 @@ export interface AccountSnapshot {
   muted: TitleRef[];
   dismissed: TitleRef[];
   followedStudios: { companyId: number }[];
+  services: { providerId: number }[];
 }
 
 /** Read every section at once; one failed read fails the whole snapshot,
  *  because a partial one would show titles the account has as missing. */
 export async function readAccountSnapshot(): Promise<AccountSnapshot> {
   const page = { pageSize: LIBRARY_PAGE_SIZE };
-  const [watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, followedStudios] =
+  const [watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, followedStudios, services] =
     await Promise.all([
       fetchAllPages<TitleRef>(userApi, "/watchlist/", page),
       fetchAllPages<TitleRef>(userApi, "/watched/", page),
@@ -53,8 +55,12 @@ export async function readAccountSnapshot(): Promise<AccountSnapshot> {
       getMutedTitles(),
       getDismissedRecommendations(),
       getFollowedCompanies(),
+      getMyServices(),
     ]);
-  return { watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, followedStudios };
+  return {
+    watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, followedStudios,
+    services: services.data,
+  };
 }
 
 interface ExistingList {
@@ -96,7 +102,7 @@ export const restorableRatings = (rows: BackupRow[]) => rows.filter((r) => r.use
 
 export type SectionKey =
   | "watchlist" | "watched" | "ratings" | "didntFinish" | "followed" | "episodeProgress" | "muted" | "dismissed"
-  | "followedStudios" | `list:${number}`;
+  | "followedStudios" | "services" | `list:${number}`;
 
 /** A row the backup has and the account lacks: restorable, with a checkbox. */
 export interface MissingRow {
@@ -140,6 +146,7 @@ const mediaKey = (r: MediaRef) => titleKey(r.mediaId, (r.mediaType ?? r.type)!);
 const personKey = (r: { personId: number }) => `person:${r.personId}`;
 const showKey = (r: { showId: number }) => `show:${r.showId}`;
 const studioKey = (r: { companyId: number }) => `studio:${r.companyId}`;
+const serviceKey = (r: { providerId: number }) => `service:${r.providerId}`;
 
 /** First row per key: the bulk endpoints skip a repeat in the same request. */
 function firstByKey<T>(rows: T[], keyOf: (r: T) => string): Map<string, T> {
@@ -255,6 +262,11 @@ export function diffBackup(contents: BackupContents, snapshot: AccountSnapshot):
       "followedStudios", "Followed studios", contents.followedStudios, snapshot.followedStudios, studioKey,
       (c, id) => ({ id, label: companyLabel(c.name, c.companyId) }),
     ));
+  add(contents.services, () =>
+    compareSection(
+      "services", "My services", contents.services, snapshot.services, serviceKey,
+      (s, id) => ({ id, label: serviceLabel(s) }),
+    ));
   add(contents.episodeProgress, () =>
     compareSection(
       "episodeProgress", "Episode progress", contents.episodeProgress, snapshot.episodeProgress, showKey,
@@ -313,6 +325,7 @@ export function pickedContents(contents: BackupContents, picks: BackupPicks): Ba
     lists: contents.lists.map((list, index) => ({ ...list, entries: keep(`list:${index}`, list.entries, mediaKey) })),
     followed: keep("followed", contents.followed, personKey),
     followedStudios: keep("followedStudios", contents.followedStudios, studioKey),
+    services: keep("services", contents.services, serviceKey),
     episodeProgress: keep("episodeProgress", contents.episodeProgress, showKey),
     muted: keep("muted", contents.muted, mediaKey),
     dismissed: keep("dismissed", contents.dismissed, mediaKey),

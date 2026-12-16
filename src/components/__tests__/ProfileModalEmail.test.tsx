@@ -24,7 +24,9 @@ jest.mock("../../context/UIContext", () => ({
   useUIContext: () => ({ region: "US", setRegion: jest.fn() }),
 }));
 jest.mock("../../hooks/useToast", () => ({ useToast: () => mockToast }));
-jest.mock("../../api/tmdb", () => ({ fetchProviderRegions: () => new Promise(() => {}) }));
+jest.mock("../../api/tmdb", () => ({
+  fetchProviderRegions: () => new Promise(() => {}), fetchProviderList: () => new Promise(() => {}),
+}));
 jest.mock("../TmdbImportModal", () => () => null);
 jest.mock("../CSVUploadModal", () => () => null);
 jest.mock("../lists/CSVImportAllModal", () => () => null);

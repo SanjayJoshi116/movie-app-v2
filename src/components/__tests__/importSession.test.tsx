@@ -56,6 +56,7 @@ const mockBackup: BackupContents = {
   muted: [],
   dismissed: [],
   followedStudios: [],
+  services: [],
   didntFinish: [],
 } as unknown as BackupContents;
 // Plain functions, not jest.fn(impl): CRA's resetMocks clears those before each test.
@@ -73,7 +74,7 @@ let mockReadZip: () => Promise<BackupContents> = async () => mockBackup;
 // picked); the fallback tests make it fail.
 const EMPTY_ACCOUNT: AccountSnapshot = {
   watchlist: [], watched: [], ratings: [], didntFinish: [], lists: [], followed: [], episodeProgress: [],
-  muted: [], dismissed: [], followedStudios: [],
+  muted: [], dismissed: [], followedStudios: [], services: [],
 };
 const emptySnapshot = async () => EMPTY_ACCOUNT;
 const noSnapshot = () => Promise.reject(new Error("offline"));
@@ -387,7 +388,7 @@ describe("backup restore", () => {
   /** Restore `sections` through the real lookup over a mocked TMDB. */
   async function restoreWithRealLookup(sections: Partial<BackupContents>) {
     const saved = { ...mockBackup };
-    Object.assign(mockBackup, { watchlist: [], watched: [], ratings: [], lists: [], followed: [], episodeProgress: [], muted: [], dismissed: [], followedStudios: [] }, sections);
+    Object.assign(mockBackup, { watchlist: [], watched: [], ratings: [], lists: [], followed: [], episodeProgress: [], muted: [], dismissed: [], followedStudios: [], services: [] }, sections);
     resetPacer();
     lookup.mockImplementation(realLookup);
     const get = jest.spyOn(userApi, "get").mockResolvedValue({ data: { results: [], next: null } } as never);

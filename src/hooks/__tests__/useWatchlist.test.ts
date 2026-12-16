@@ -250,3 +250,29 @@ describe("useWatchlist setPinned", () => {
     expect(result.current.watchlist[0]!.pinnedAt).toBeNull();
   });
 });
+
+describe("restore (undo-removals)", () => {
+  const PINNED = { id: 7, mediaId: 1, mediaType: "movie", title: "T", posterPath: null, voteAverage: 7, addedAt: "2024-01-01T00:00:00Z", pinnedAt: "2024-02-01T00:00:00Z" };
+
+  it.each([
+    ["with its date and pin", 0, "2024-02-01T00:00:00Z"],
+    ["unpinned when the pins filled up", 1, null],
+  ])("puts the entry back %s", async (_label, pinsDropped, pinnedAt) => {
+    mockGet.mockResolvedValue({ data: [{ ...PINNED, id: 8, mediaId: 2, addedAt: "2025-01-01T00:00:00Z", pinnedAt: null }, PINNED] });
+    const { result } = renderHook(() => useWatchlist(), { wrapper });
+    await waitFor(() => expect(result.current.watchlist).toHaveLength(2));
+    let entry: Awaited<ReturnType<typeof result.current.remove>>;
+    await act(async () => { entry = await result.current.remove(1, "movie"); });
+
+    mockPost.mockResolvedValueOnce({ data: { added: 1, skipped: 0, ignored: 0, overLimit: 0, pinsDropped, id: 90 } });
+    let dropped: boolean | undefined;
+    await act(async () => { dropped = await result.current.restore(entry!); });
+
+    expect(dropped).toBe(pinsDropped > 0);
+    expect(mockPost).toHaveBeenCalledWith("/watchlist/bulk/", { entries: [expect.objectContaining({
+      mediaId: 1, addedAt: "2024-01-01T00:00:00Z", pinnedAt: "2024-02-01T00:00:00Z",
+    })] });
+    expect(result.current.watchlist.map((w) => w.id)).toEqual([2, 1]);
+    expect(result.current.watchlist[1]).toMatchObject({ addedAt: "2024-01-01T00:00:00Z", pinnedAt });
+  });
+});

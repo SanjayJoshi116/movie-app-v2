@@ -12,12 +12,12 @@ const row = (mediaId: number, extra: Partial<BackupRow> = {}): BackupRow => ({
 
 const contents = (extra: Partial<BackupContents> = {}): BackupContents => ({
   version: 3, watchlist: [], watched: [], ratings: [], didntFinish: [], lists: [], followed: [],
-  episodeProgress: [], muted: [], dismissed: [], followedStudios: [], ...extra,
+  episodeProgress: [], muted: [], dismissed: [], followedStudios: [], services: [], ...extra,
 });
 
 const snapshot = (extra: Partial<AccountSnapshot> = {}): AccountSnapshot => ({
   watchlist: [], watched: [], ratings: [], didntFinish: [], lists: [], followed: [], episodeProgress: [],
-  muted: [], dismissed: [], followedStudios: [], ...extra,
+  muted: [], dismissed: [], followedStudios: [], services: [], ...extra,
 });
 
 const title = (mediaId: number, mediaType: "movie" | "tv" = "movie") => ({ mediaId, mediaType });

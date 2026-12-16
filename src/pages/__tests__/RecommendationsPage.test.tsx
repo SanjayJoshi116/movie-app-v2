@@ -271,7 +271,7 @@ describe("Don't recommend", () => {
     await waitFor(() => expect(screen.queryByText("Se7en")).toBeNull());
     expect(mockDismissed.dismiss).toHaveBeenCalledWith(1, "movie", "Se7en");
     expect(screen.getByText("Zodiac")).toBeInTheDocument();
-    const [message, undo] = mockToast.showUndo.mock.calls[0];
+    const [message, , undo] = mockToast.showUndo.mock.calls[0];
     expect(message).toBe("Won't be recommended: Se7en");
     undo();
     expect(await screen.findByText("Se7en")).toBeInTheDocument();
@@ -369,4 +369,20 @@ describe("Show others", () => {
     await waitFor(() => expect(screen.queryByText("Title 3")).toBeNull());
     expect(screen.getByText("Title 13")).toBeInTheDocument();
   });
+});
+
+it.each([
+  ["watched", "Unmark watched: Se7en", "Removed from watched: Se7en"],
+  ["watchlist", "Remove from watchlist: Se7en", "Removed from watchlist: Se7en"],
+])("offers Undo after an instant %s removal", async (_kind, button, message) => {
+  mockForYou.mockResolvedValue({ data: { seedCount: 1, status: "ready", sections: [section("a", "Se7en")] } });
+  mockPersonalized.mockResolvedValue({ data: { seedCount: 1, status: "ready", sections: [] } });
+  mockFollowed.mockResolvedValue({ data: [] });
+  mockWatched.isWatched.mockReturnValue(true);
+  mockWatchlist.isIn.mockReturnValue(true);
+  mockWatched.remove.mockResolvedValue({ id: 1, type: "movie" });
+  mockWatchlist.remove.mockResolvedValue({ id: 1, type: "movie" });
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: button }));
+  await waitFor(() => expect(mockToast.showUndo).toHaveBeenCalledWith(message, "movie-1", expect.any(Function)));
 });

@@ -43,7 +43,7 @@ def inserted_ids(model, objs):
 
 def bulk_import(
     request, *, model, entry_serializer, build, after_insert=None, max_entries=MAX_BULK_ENTRIES, scope=None,
-    identity=None, limit=None, also_existing=None,
+    identity=None, limit=None, also_existing=None, name_single=False,
 ):
     """Validate a `{"entries": [...], "mediaType": ...}` body and create the
     entries that don't exist yet.
@@ -69,7 +69,9 @@ def bulk_import(
     the new rows; it may return extra fields for the response (the
     watchlist's `pinsDropped`). `also_existing(user, ids)`
     returns more (media_id, media_type) keys to skip as if present (the
-    shelf skips watched titles).
+    shelf skips watched titles). `name_single` adds the new row's `id` to the
+    answer when the request held exactly one entry and it was added, so an
+    Undo can remove it again without reloading the collection.
     """
     body = BulkImportSerializer(data=request.data)
     body.is_valid(raise_exception=True)
@@ -138,6 +140,8 @@ def bulk_import(
             ids_added = inserted_ids(model, to_create)
             added = len(ids_added)
             extra = (after_insert(user, ids_added) if after_insert is not None else None) or {}
+            if name_single and len(entries) == 1 and ids_added:
+                extra = {**extra, "id": ids_added[0]}
     except IntegrityError:
         # FKs are deferred, so a user deleted mid-import surfaces at commit.
         # Their session is gone: 401, not a 500. Anything else is a real bug.

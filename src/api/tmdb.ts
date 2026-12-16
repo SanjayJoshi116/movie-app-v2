@@ -13,6 +13,7 @@ import type {
   TMDBPersonCredits,
   TMDBPersonImages,
   TMDBPersonSummary,
+  TMDBListedProvider,
   FilterValues,
   SortOption,
 } from "../types";
@@ -255,6 +256,12 @@ export const fetchProviderRegions = (): Promise<AxiosResponse<{
   results: Array<{ iso_3166_1: string; english_name: string; native_name?: string }>;
 }>> => sharedGet("/watch/providers/regions");
 
+/** The services TMDB has titles of one type on in a region (the My services picker). */
+export const fetchProviderList = (
+  mediaType: "movie" | "tv", region: string,
+): Promise<AxiosResponse<{ results: TMDBListedProvider[] }>> =>
+  sharedGet(`/watch/providers/${mediaType}`, { params: { watch_region: region } });
+
 // ─── Trending ─────────────────────────────────────────────────────────────────
 
 /** TMDB's item shape per trending media type ("all" mixes both). */
@@ -273,6 +280,7 @@ export function filtersToTMDBParams(
   filters: Partial<FilterValues> = {},
   sortBy: SortOption = "popularity.desc",
   mediaType: "movie" | "tv" = "movie",
+  services?: { providerIds: string; region: string },
 ): Record<string, string | number> {
   const isTV = mediaType === "tv";
   const dateField = isTV ? "first_air_date" : "primary_release_date";
@@ -307,5 +315,11 @@ export function filtersToTMDBParams(
   if (!isTV && filters.minRuntime) params["with_runtime.gte"] = filters.minRuntime;
   if (!isTV && filters.maxRuntime) params["with_runtime.lte"] = filters.maxRuntime;
   if (filters.includeAdult) params["include_adult"] = "true";
+  // Ids joined by "|" mean "on any of them". No with_watch_monetization_types:
+  // TMDB checks it apart from the provider, so it would promise what it can't keep.
+  if (filters.onMyServices && services?.providerIds) {
+    params["with_watch_providers"] = services.providerIds;
+    params["watch_region"] = services.region;
+  }
   return params;
 }

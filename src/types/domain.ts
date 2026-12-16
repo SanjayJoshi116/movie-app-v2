@@ -84,6 +84,8 @@ export interface FilterValues {
   minRuntime: string;
   maxRuntime: string;
   includeAdult: boolean;
+  /** Only titles on the user's streaming services, in their region (my-services). */
+  onMyServices: boolean;
 }
 
 export type SortOption =
@@ -199,6 +201,8 @@ export interface BulkImportResponseDTO {
   overLimit: number;
   /** Watchlist only: added, but unpinned because the 50-pin limit was reached. */
   pinsDropped?: number;
+  /** Watched and watchlist only: the new row, when one entry was sent and added. */
+  id?: number;
 }
 
 /** One live sign-in session (GET /api/auth/sessions/). `id` and `signedInAt` are null for a session from before sessions were named, until it next refreshes. */
@@ -244,6 +248,14 @@ export interface DismissedRecommendationDTO {
   mediaType: MediaType;
   title: string;
   dismissedAt: string;
+}
+
+/** A streaming service the user has, as `/api/my-services/` answers (my-services). */
+export interface StreamingServiceDTO {
+  providerId: number;
+  name: string;
+  logoPath: string | null;
+  addedAt: string;
 }
 
 /** A followed studio, as `/api/followed-companies/` answers (follow-studios). */

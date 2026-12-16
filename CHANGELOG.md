@@ -5,6 +5,30 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-16
+
+Undo for instant removals and the streaming services you have. Adds a migration (`0048_streaming_services`).
+
+### Added
+- **Undo for removals that never ask** (`undo-removals`): unmarking a watched title (cards, detail pages, For You, Watchlist) and the watchlist button (cards, detail pages, For You) now offer Undo for 6 seconds. Undo puts the entry back with its date, time zone, runtime and platform, or its added date and pin. Removals that ask first are unchanged.
+- **My services** (`my-services`): pick the streaming services you have in Edit Profile, beside the region, from the ones TMDB lists there (up to 50; stores that only rent or sell are left out). Yours come first, with a check mark, under Streaming and Free in Where to Watch, and first in Mark as Watched's platform list. "On my services" in the Movies, TV and Anime filters shows only titles on one of them. Saved with your account, in the backup (`services.csv`), the library clear and other open tabs.
+- **Where to Watch lists free services** under their own heading: free and free-with-ads were missing.
+- `/api/my-services/` (`GET`, `POST`), `/api/my-services/<provider_id>/` (`DELETE`) and `/api/my-services/bulk/`.
+
+### Fixed
+- A write still waiting behind a slow request when its account signed out is no longer sent; it could land in the library of the next account signed in on the same tab. Covers every collection.
+- Hiding two titles with the same name from the notifications or For You keeps both messages, each with its own Undo.
+
+### Tests
+- Run 2026-12-16: the new and changed Jest files with their direct tests (41 files, 431 tests), the changed pytest files and the direct tests of the changed views (173), the three live TMDB checks on providers and services, typecheck, lint, ruff and the migration check. The e2e suites are left to CI.
+- That run found one fault in the app, fixed before release: the open My services list gave its options `aria-selected` without a role, which axe rates critical. antd's virtual list does that, so the picker turns it off. Other selects share it (backlog 92).
+- The other faults were in the tests: a missing `matchMedia` stub, an old `showUndo` call shape, and time limits too short for whole dialogs and pages in jsdom.
+
+### Docs
+- `ideas.md`: 17 and 9 are built; 11 now waits only for 10. The OpenSpec changes `undo-removals` and `my-services` are archived with specs synced (new `my-services` spec).
+- `docs/BUG_BACKLOG.md`: item 92, the same axe fault in the app's other selects.
+- `CLAUDE.md`: rules for My services, undoable removals and scanning an open select.
+
 ## [0.52.0] - 2026-12-16
 
 Up Next, pasted links, seen marks on person pages and your score's gap from TMDB's. No migration.

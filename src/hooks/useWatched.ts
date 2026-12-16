@@ -6,6 +6,8 @@ import { titleKey } from "../utils/titleKey";
 import { mediaLabel } from "../utils/mediaLabel";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
 import { removeManyAction, removeManyTitles } from "../utils/removeMany";
+import { restoreEntry } from "../utils/restoreEntry";
+import { insertNewestFirst } from "../utils/insertNewestFirst";
 
 /** The app's entry for one API row. `satisfies Required<WatchedEntry>`
  *  makes leaving out any WatchedEntry field a type error: one was dropped
@@ -26,15 +28,6 @@ function toWatchedEntry(item: WatchedEntryDTO): WatchedEntry {
   } satisfies Required<WatchedEntry>;
 }
 
-
-/** `entry` placed before the first entry that isn't newer: newest first, and a
- *  new entry ahead of an equal time, like the server's (-watched_at, -id). */
-export function insertByWatchedAt(list: WatchedEntry[], entry: WatchedEntry): WatchedEntry[] {
-  const at = Date.parse(entry.watchedAt);
-  const index = Number.isNaN(at) ? 0 : list.findIndex((i) => !(Date.parse(i.watchedAt) > at));
-  if (index === -1) return [...list, entry];
-  return [...list.slice(0, index), entry, ...list.slice(index)];
-}
 
 const EMPTY: WatchedEntry[] = [];
 
@@ -79,20 +72,52 @@ export function useWatched() {
       // Placed where the API order (-watched_at, -id) puts it: at the front
       // for a watch logged now (Home's Recently Watched strip takes the first
       // 8), among earlier watches for a past day (watch-date-picker).
-      return insertByWatchedAt(prev, { ...entry, title, watchedAt: data.watchedAt, watchedTz: data.watchedTz ?? "" });
+      return insertNewestFirst(
+        prev, { ...entry, title, watchedAt: data.watchedAt, watchedTz: data.watchedTz ?? "" }, (i) => i.watchedAt,
+      );
     });
   }, [isAuthenticated, setWatchedList, dbIdMap, watchedRef]);
 
-  const removeRaw = useCallback(async (id: number, type: string) => {
-    if (!isAuthenticated) return;
+  // Resolves with the entry it removed, for Undo, or undefined when nothing
+  // of this session's was removed.
+  const removeRaw = useCallback(async (id: number, type: string): Promise<WatchedEntry | undefined> => {
+    if (!isAuthenticated) return undefined;
     const dbId = dbIdMap.current[titleKey(id, type)];
-    if (dbId == null) return;
+    if (dbId == null) return undefined;
+    const removed = watchedRef.current.find((i) => i.id === id && i.type === type);
     const gen = currentSessionGeneration();
     await userApi.delete(`/watched/${dbId}/`);
-    if (!isCurrentSession(gen)) return;
+    if (!isCurrentSession(gen)) return undefined;
     delete dbIdMap.current[titleKey(id, type)];
     setWatchedList((prev) => prev.filter((i) => !(i.id === id && i.type === type)));
-  }, [isAuthenticated, setWatchedList, dbIdMap]);
+    return removed;
+  }, [isAuthenticated, setWatchedList, dbIdMap, watchedRef]);
+
+  // undo-removals: puts a removed entry back as it was. One added again
+  // meanwhile wins, here and on the server.
+  const restoreRaw = useCallback(async (entry: WatchedEntry) => {
+    if (!isAuthenticated) return;
+    if (watchedRef.current.some((i) => i.id === entry.id && i.type === entry.type)) return;
+    const gen = currentSessionGeneration();
+    const { id } = await restoreEntry("watched", {
+      mediaId: entry.id,
+      mediaType: entry.type,
+      title: entry.title,
+      posterPath: entry.posterPath,
+      voteAverage: entry.voteAverage,
+      watchedAt: entry.watchedAt,
+      watchedTz: entry.watchedTz,
+      runtimeMinutes: entry.runtimeMinutes,
+      platform: entry.platform,
+    });
+    if (!isCurrentSession(gen)) return;
+    // Already back (another tab or device): only a reload knows its row.
+    if (id === null) { await reload({ quiet: true }); return; }
+    dbIdMap.current[titleKey(entry.id, entry.type)] = id;
+    setWatchedList((prev) => (
+      prev.some((i) => i.id === entry.id && i.type === entry.type) ? prev : insertNewestFirst(prev, entry, (i) => i.watchedAt)
+    ));
+  }, [isAuthenticated, setWatchedList, dbIdMap, watchedRef, reload]);
 
   const isWatched = useCallback((id: number, type: string): boolean =>
     watchedRef.current.some((i) => i.id === id && i.type === type),
@@ -109,11 +134,15 @@ export function useWatched() {
     inflight.current.run(titleKey(id, type), () => removeRaw(id, type), "remove"),
   [removeRaw, inflight]);
 
+  const restore = useCallback((entry: WatchedEntry) =>
+    inflight.current.run(titleKey(entry.id, entry.type), () => restoreRaw(entry), "restore"),
+  [restoreRaw, inflight]);
+
   const toggle = useCallback((entry: WatchedInput) =>
-    inflight.current.run(titleKey(entry.id, entry.type), () =>
-      watchedRef.current.some((i) => i.id === entry.id && i.type === entry.type)
-        ? removeRaw(entry.id, entry.type)
-        : addRaw(entry), "toggle"),
+    inflight.current.run(titleKey(entry.id, entry.type), async () => {
+      if (watchedRef.current.some((i) => i.id === entry.id && i.type === entry.type)) await removeRaw(entry.id, entry.type);
+      else await addRaw(entry);
+    }, "toggle"),
   [removeRaw, addRaw, inflight, watchedRef]);
 
   // Waits for this collection's pending item writes, and writes started
@@ -143,5 +172,5 @@ export function useWatched() {
     setWatchedList((prev) => applySnapshotToRows(prev, id, type, fields));
   }, [isAuthenticated, setWatchedList]);
 
-  return { watchedList, isLoading, hasLoaded, error, add, remove, isWatched, toggle, clearAll, reload, applySnapshot, removeMany };
+  return { watchedList, isLoading, hasLoaded, error, add, remove, restore, isWatched, toggle, clearAll, reload, applySnapshot, removeMany };
 }

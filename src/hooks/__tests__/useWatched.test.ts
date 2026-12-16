@@ -355,3 +355,71 @@ describe("useWatched with a picked watch date", () => {
     expect(mockPost.mock.calls[0][1]).not.toHaveProperty("watchedAt");
   });
 });
+
+describe("restore (undo-removals)", () => {
+  const row = (id: number, mediaId: number, watchedAt: string) => ({
+    id, mediaId, mediaType: "movie", title: `T${mediaId}`, posterPath: null, voteAverage: 7,
+    watchedAt, watchedTz: "Asia/Kolkata", runtimeMinutes: 139, platform: "Netflix",
+  });
+  const counts = (over = {}) => ({ data: { added: 1, skipped: 0, ignored: 0, overLimit: 0, ...over } });
+
+  async function removed() {
+    mockGet.mockResolvedValue({ data: [
+      row(1, 10, "2026-12-01T12:00:00Z"), row(2, 11, "2025-03-14T12:00:00Z"), row(3, 12, "2024-01-01T12:00:00Z"),
+    ] });
+    const { result } = renderHook(() => useWatched(), { wrapper });
+    await waitFor(() => expect(result.current.watchedList).toHaveLength(3));
+    const before = result.current.watchedList;
+    let entry!: NonNullable<Awaited<ReturnType<typeof result.current.remove>>>;
+    await act(async () => { entry = (await result.current.remove(11, "movie"))!; });
+    return { result, before, entry };
+  }
+
+  it("puts the entry back at its place with everything it had, removable again", async () => {
+    const { result, before, entry } = await removed();
+    mockPost.mockResolvedValueOnce(counts({ id: 77 }));
+    await act(async () => { await result.current.restore(entry); });
+
+    expect(mockPost).toHaveBeenCalledWith("/watched/bulk/", { entries: [expect.objectContaining({
+      mediaId: 11, mediaType: "movie", watchedAt: "2025-03-14T12:00:00Z", watchedTz: "Asia/Kolkata",
+      runtimeMinutes: 139, platform: "Netflix",
+    })] });
+    expect(result.current.watchedList).toEqual(before);
+    await act(async () => { await result.current.remove(11, "movie"); });
+    expect(mockDelete).toHaveBeenLastCalledWith("/watched/77/");
+  });
+
+  it("leaves an entry added again meanwhile alone", async () => {
+    const { result, entry } = await removed();
+    mockPost.mockResolvedValueOnce({ data: { id: 80, watchedAt: "2026-12-15T12:00:00Z", watchedTz: "" } });
+    await act(async () => {
+      // Queued behind the new watch in the title's slot.
+      await Promise.all([result.current.add(makeEntry({ id: 11 })), result.current.restore(entry)]);
+    });
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(result.current.watchedList.find((w) => w.id === 11)?.watchedAt).toBe("2026-12-15T12:00:00Z");
+  });
+
+  it("reloads when the server already had it", async () => {
+    const { result, entry } = await removed();
+    mockPost.mockResolvedValueOnce(counts({ added: 0, skipped: 1 }));
+    const loads = mockGet.mock.calls.length;
+    await act(async () => { await result.current.restore(entry); });
+    await waitFor(() => expect(result.current.isWatched(11, "movie")).toBe(true));
+    expect(mockGet.mock.calls.length).toBeGreaterThan(loads);
+  });
+
+  it("is an error when the collection is full", async () => {
+    const { result, entry } = await removed();
+    mockPost.mockResolvedValueOnce(counts({ added: 0, overLimit: 1 }));
+    await act(async () => { await expect(result.current.restore(entry)).rejects.toThrow("limit"); });
+    expect(result.current.isWatched(11, "movie")).toBe(false);
+  });
+
+  it("resolves with nothing when there was nothing to remove", async () => {
+    const { result } = renderHook(() => useWatched(), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await expect(result.current.remove(99, "movie")).resolves.toBeUndefined();
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+});

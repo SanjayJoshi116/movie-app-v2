@@ -9,14 +9,14 @@ import HeroBanner from "../components/HeroBanner";
 import SkeletonCard from "../components/SkeletonCard";
 import { LoadMoreError } from "../components/LoadMoreError";
 import { LoadError } from "../components/LoadError";
+import { useBrowseFilters } from "../hooks/useBrowseFilters";
 import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
 import { usePaginatedFetch } from "../hooks/usePaginatedFetch";
 import {
   discoverMovies,
   discoverTV,
-  filtersToTMDBParams,
 } from "../api/tmdb";
-import { animeModeOf, genresFor, hasActiveFilters } from "../utils/browseFilters";
+import { animeModeOf } from "../utils/browseFilters";
 import { localISODate } from "../utils/formatDate";
 import { stashReturnState } from "../utils/browseReturnState";
 import type { MediaType, TMDBMovieSummary, TMDBTVSummary, FilterValues, SortOption } from "../types";
@@ -95,12 +95,11 @@ function AnimePage({ externalFilters, externalSortBy, externalGenres, initialMod
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scopeMediaType = animeTab === "tv" ? "tv" : "movie";
-  const validGenres = genresFor(scopeMediaType, externalGenres);
-  const genreString = validGenres.join(",");
-  const hasFilters = hasActiveFilters(externalFilters, externalSortBy, validGenres);
+  const { hasFilters, discoverParams, retryServices } = useBrowseFilters(externalFilters, externalSortBy, externalGenres, scopeMediaType);
 
   const fetchPage = useCallback(
     async (page: number): Promise<{ results: (TMDBMovieSummary | TMDBTVSummary)[]; totalPages: number }> => {
+      const filterParams = await discoverParams();
       const isTV = animeTab === "tv";
       const baseParams: Record<string, string | number> = {
         page,
@@ -110,9 +109,8 @@ function AnimePage({ externalFilters, externalSortBy, externalGenres, initialMod
       let response;
 
       // No search mode: the search box always opens the Search page.
-      if (hasFilters) {
-        const filterParams = filtersToTMDBParams(externalFilters ?? undefined, externalSortBy, scopeMediaType);
-        const params = { ...baseParams, ...filterParams, ...(genreString && { with_genres: genreString }) };
+      if (filterParams) {
+        const params = { ...baseParams, ...filterParams };
         response = isTV ? await discoverTV(params) : await discoverMovies(params);
       } else {
         const params = { ...baseParams, ...categoryParams(activeCategory) };
@@ -124,7 +122,7 @@ function AnimePage({ externalFilters, externalSortBy, externalGenres, initialMod
         totalPages: pageableTotal(response.data.total_pages),
       };
     },
-    [animeTab, scopeMediaType, activeCategory, genreString, hasFilters, externalFilters, externalSortBy]
+    [animeTab, activeCategory, discoverParams]
   );
 
   const { items: allItems, setItems: setAllItems, currentPage, hasMore, loading, loadingMore, loadMore, error, retry, loadMoreError, retryLoadMore } =
@@ -205,7 +203,7 @@ function AnimePage({ externalFilters, externalSortBy, externalGenres, initialMod
       {loading ? (
         <SkeletonCard count={18} />
       ) : error ? (
-        <LoadError onRetry={retry} />
+        <LoadError onRetry={retryServices ?? retry} />
       ) : animeTab === "tv" ? (
         <TVShows
           tvShows={visibleItems as TMDBTVSummary[]}

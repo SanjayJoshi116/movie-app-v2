@@ -354,6 +354,8 @@ def mock_base_django_routes(page: Page) -> None:
     )
     # Followed studios (follow-studios): the Following page's Studios section and company pages.
     page.route("**/api/followed-companies/**", lambda r: fulfill_json(r, paginated([])))
+    # The user's streaming services (my-services): a plain list, read wherever providers show.
+    page.route("**/api/my-services/**", lambda r: fulfill_json(r, []))
     # Read by an empty Watched or Watchlist page to offer a TMDB import; not connected by default.
     page.route("**/api/tmdb-auth/status/**", lambda r: fulfill_json(r, {"connected": False, "needsReconnect": False}))
 

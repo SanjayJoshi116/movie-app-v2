@@ -1,11 +1,17 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MarkWatchedModal } from "../MarkWatchedModal";
-import { fetchMovieDetails } from "../../api/tmdb";
+import { fetchMovieDetails, fetchProviderList } from "../../api/tmdb";
 import type { ContextType } from "react";
+import { resetRegionProvidersForTests } from "../../hooks/useRegionProviders";
 import { UIContext } from "../../context/UIContext";
 
+jest.setTimeout(20_000);
+
 // mark-watched spec: the dialog holds while saving and survives a failed save.
-jest.mock("../../api/tmdb", () => ({ __esModule: true, fetchMovieDetails: jest.fn(), fetchTVDetails: jest.fn() }));
+jest.mock("../../api/tmdb", () => ({ __esModule: true, fetchMovieDetails: jest.fn(), fetchTVDetails: jest.fn(), fetchProviderList: jest.fn() }));
+// my-services: none saved unless a test says so.
+let mockServices: { services: { providerId: number; name: string; logoPath: null }[] };
+jest.mock("../../hooks/useMyServices", () => ({ useMyServices: () => mockServices }));
 
 beforeAll(() => {
   window.matchMedia = window.matchMedia ?? ((() => ({
@@ -14,6 +20,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  resetRegionProvidersForTests();
+  mockServices = { services: [] };
   (fetchMovieDetails as jest.Mock).mockResolvedValue({ data: { runtime: 139, release_date: "1999-10-15", original_language: "en" } });
 });
 
@@ -123,4 +131,41 @@ it("asks for a day when Pick a date has none", async () => {
   fireEvent.click(okButton());
   expect(await screen.findByText("Pick the day you watched it.")).toBeInTheDocument();
   expect(onConfirm).not.toHaveBeenCalled();
+});
+
+// my-services: the user's services first, whether or not they have the title.
+describe("platform order", () => {
+  const provider = (id: number, name: string) => ({ provider_id: id, provider_name: name, logo_path: "/x.png" });
+
+  async function platforms() {
+    await openDialog(jest.fn());
+    fireEvent.mouseDown(screen.getByLabelText("Watched on (optional)"));
+    await screen.findByTitle(/^Other/);
+    return () => screen.getAllByTitle(/^(Netflix|MUBI|Hulu|Joyn Plus|Other.*)$/).map((o) => o.getAttribute("title"));
+  }
+
+  beforeEach(() => {
+    (fetchMovieDetails as jest.Mock).mockResolvedValue({ data: {
+      runtime: 139,
+      "watch/providers": { results: { US: { flatrate: [provider(15, "Hulu"), provider(8, "Netflix")] } } },
+    } });
+    (fetchProviderList as jest.Mock).mockResolvedValue({ data: { results: [provider(8, "Netflix"), provider(11, "MUBI")] } });
+  });
+
+  it("lists services with the title, then the user's others the region has, then the rest", async () => {
+    mockServices.services = [
+      { providerId: 11, name: "MUBI", logoPath: null },
+      { providerId: 8, name: "Netflix", logoPath: null },
+      { providerId: 421, name: "Joyn Plus", logoPath: null }, // not in the US
+    ];
+    const titles = await platforms();
+    await waitFor(() => expect(titles()).toEqual(["Netflix", "MUBI", "Hulu", expect.stringMatching(/^Other/)]));
+    // Each name once: a picked one would also show in the closed select.
+  });
+
+  it("is the title's own providers when none are saved, with no extra request", async () => {
+    const titles = await platforms();
+    await waitFor(() => expect(titles()).toEqual(["Hulu", "Netflix", expect.stringMatching(/^Other/)]));
+    expect(fetchProviderList).not.toHaveBeenCalled();
+  });
 });

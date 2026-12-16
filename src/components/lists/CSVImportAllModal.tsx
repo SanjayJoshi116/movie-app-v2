@@ -7,13 +7,14 @@ import { useAppContext } from "../../context/useAppContext";
 import { useListsContext } from "../../context/useListsContext";
 import userApi, {
   addBulkResult, bulkAddListItems, bulkImport, bulkImportDismissed, bulkImportEpisodeProgress, bulkImportFollowed,
-  bulkImportFollowedCompanies, bulkImportMuted,
+  bulkImportFollowedCompanies, bulkImportMuted, bulkImportServices,
   currentSessionGeneration, emptyBulkResult, isCurrentSession,
   sessionGuard, SessionEndedError,
   type BulkImportResult, type SessionGuard,
 } from "../../api/userApi";
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
 import { FollowedCompaniesContext } from "../../context/FollowedCompaniesContext";
+import { MyServicesContext } from "../../context/MyServicesContext";
 import { AbandonedContext } from "../../context/AbandonedContext";
 import { MutedTitlesContext } from "../../context/MutedTitlesContext";
 import { notifyDismissedChanged } from "../../hooks/useDismissedRecommendations";
@@ -116,6 +117,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
   const reloadFollowed = useContext(FollowedPeopleContext)?.reload;
   const reloadMuted = useContext(MutedTitlesContext)?.reload;
   const reloadFollowedStudios = useContext(FollowedCompaniesContext)?.reload;
+  const reloadServices = useContext(MyServicesContext)?.retry;
   // Read directly: the dialog's tests render without the shelf's provider.
   const reloadAbandoned = useContext(AbandonedContext)?.reload;
   const [contents, setContents] = useState<BackupContents | null>(null);
@@ -379,6 +381,11 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
           { collection: "followed_companies" },
         );
       }
+      if (source.services.length > 0) {
+        await run("My services", () => bulkImportServices(source.services, { guard }), {
+          collection: "streaming_services",
+        });
+      }
       if (source.episodeProgress.length > 0) {
         await run("Episode progress", () => bulkImportEpisodeProgress(source.episodeProgress, { guard }), {
           collection: "episode_progress",
@@ -406,6 +413,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       if (source.followed.length > 0) reloadFollowed?.();
       if (source.muted.length > 0) reloadMuted?.();
       if (source.followedStudios.length > 0) reloadFollowedStudios?.();
+      if (source.services.length > 0) reloadServices?.();
       if (source.dismissed.length > 0) notifyDismissedChanged("restored");
 
       setResults(sections);
@@ -549,6 +557,9 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
                 {contents.followed.length > 0 && <Tag color="cyan">{contents.followed.length} followed people</Tag>}
                 {contents.followedStudios.length > 0 && (
                   <Tag color="cyan">{contents.followedStudios.length} followed {contents.followedStudios.length === 1 ? "studio" : "studios"}</Tag>
+                )}
+                {contents.services.length > 0 && (
+                  <Tag color="cyan">{contents.services.length} streaming {contents.services.length === 1 ? "service" : "services"}</Tag>
                 )}
                 {contents.episodeProgress.length > 0 && (
                   <Tag color="geekblue">{contents.episodeProgress.length} shows in progress</Tag>

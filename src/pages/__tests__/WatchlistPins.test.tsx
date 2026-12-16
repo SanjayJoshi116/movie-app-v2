@@ -17,7 +17,7 @@ jest.mock("../../hooks/useRateTitle", () => ({ useRateTitle: () => ({ save: asyn
 jest.mock("../../hooks/useActionIconColor", () => ({ useActionIconColor: () => "#000000" }));
 jest.mock("../../components/MarkWatchedModal", () => ({ MarkWatchedModal: () => null }));
 jest.mock("../../hooks/useToast", () => {
-  const toast = { showSuccess: jest.fn(), showError: jest.fn(), showInfo: jest.fn(), showWarning: jest.fn() };
+  const toast = { showSuccess: jest.fn(), showError: jest.fn(), showInfo: jest.fn(), showWarning: jest.fn(), showUndo: jest.fn() };
   return { useToast: () => toast };
 });
 
@@ -97,3 +97,24 @@ it("reports a failed pin", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Pin: Alien" }));
   await waitFor(() => expect(useToast().showError).toHaveBeenCalledWith("Failed to pin."));
 });
+
+// undo-removals: unmarking is instant and offers Undo; removing here asks first, so it doesn't.
+it("offers Undo for an unwatch but not for a confirmed removal", async () => {
+  const removeFromWatchlist = jest.fn().mockResolvedValue({ id: 2, type: "movie" });
+  (useAppContext as jest.Mock).mockReturnValue({
+    watchlist: entries, removeFromWatchlist, clearAllWatchlist: jest.fn(), getRating: () => undefined,
+    isWatched: (id: number) => id === 2,
+  });
+  (useWatchedContext as jest.Mock).mockReturnValue({
+    isLoading: false, hasLoaded: true, error: null, add: jest.fn(),
+    remove: jest.fn().mockResolvedValue({ id: 2, type: "movie" }),
+  });
+  renderPage();
+  fireEvent.click(screen.getByRole("button", { name: "Mark unwatched: Alien" }));
+  await waitFor(() => expect(useToast().showUndo).toHaveBeenCalledWith("Removed from watched: Alien", expect.any(String), expect.any(Function)));
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove from watchlist: Alien" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(useToast().showSuccess).toHaveBeenCalledWith("Removed from watchlist"));
+  expect(useToast().showUndo).toHaveBeenCalledTimes(1);
+}, 60_000); // role queries over the whole page are slow in jsdom

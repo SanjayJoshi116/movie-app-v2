@@ -15,8 +15,9 @@ import {
 } from "antd";
 import type { FilterValues, SortOption } from "../../types";
 import { useUIContext } from "../../context/UIContext";
+import { useMyServices } from "../../hooks/useMyServices";
 import { movieGenres, tvGenres } from "../../constants/genres";
-import { genresFor } from "../../utils/browseFilters";
+import { genresFor, type FilterValueField } from "../../utils/browseFilters";
 import { FONT_SIZE } from "../../constants/typography";
 import { RATING_GOLD } from "../../constants/ui";
 
@@ -53,6 +54,7 @@ const DEFAULT_FILTERS: FilterValues = {
   minRuntime: "",
   maxRuntime: "",
   includeAdult: false,
+  onMyServices: false,
 };
 
 interface Props {
@@ -89,7 +91,12 @@ export function FilterPanel({ open, onClose, isMovie, appliedFilters, appliedSor
     setDraftAdult(includeAdult);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = (key: keyof FilterValues, val: string) =>
+  // my-services: with none saved there is nothing to filter by. A failed load
+  // leaves the switch usable: the grid then says what went wrong.
+  const { services, loading: servicesLoading, error: servicesError } = useMyServices(open);
+  const noServices = !servicesLoading && servicesError == null && services.length === 0;
+
+  const set = (key: FilterValueField, val: string) =>
     setFilters((prev) => ({ ...prev, [key]: val }));
 
   const toggleDraftGenre = (id: number) =>
@@ -102,7 +109,7 @@ export function FilterPanel({ open, onClose, isMovie, appliedFilters, appliedSor
     const { yearFrom, yearTo } = filters;
     const swapYears = yearFrom !== "" && yearTo !== "" && Number(yearFrom) > Number(yearTo);
     setIncludeAdult(draftAdult);
-    onApply({ ...filters, ...(swapYears && { yearFrom: yearTo, yearTo: yearFrom }), includeAdult: draftAdult }, sortBy, draftGenres);
+    onApply({ ...filters, ...(swapYears && { yearFrom: yearTo, yearTo: yearFrom }), includeAdult: draftAdult, onMyServices: filters.onMyServices && !noServices }, sortBy, draftGenres);
   };
 
   const handleReset = () => {
@@ -131,6 +138,26 @@ export function FilterPanel({ open, onClose, isMovie, appliedFilters, appliedSor
       }
     >
       <Form layout="vertical" size="middle">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <Typography.Text strong id="filter-services-label">On my services</Typography.Text>
+          <Switch
+            id="filter-services"
+            aria-labelledby="filter-services-label"
+            aria-describedby="filter-services-hint"
+            checked={filters.onMyServices && !noServices}
+            disabled={noServices}
+            loading={servicesLoading}
+            onChange={(on) => setFilters((prev) => ({ ...prev, onMyServices: on }))}
+          />
+        </div>
+        <Typography.Text id="filter-services-hint" type="secondary" style={{ display: "block", fontSize: FONT_SIZE.caption, marginTop: 4 }}>
+          {noServices
+            ? "Add the services you have in Edit Profile, under Data & TMDB."
+            : "Only titles that are on a service you have, in your region."}
+        </Typography.Text>
+
+        <Divider style={{ margin: "16px 0" }} />
+
         <Typography.Text strong>Year Range</Typography.Text>
         <div style={{ display: "flex", gap: 8, marginTop: 8, marginBottom: 16 }}>
           <Form.Item label="From" htmlFor="filter-year-from" style={{ flex: 1, marginBottom: 0 }}>

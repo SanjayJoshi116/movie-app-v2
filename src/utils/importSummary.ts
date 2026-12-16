@@ -9,6 +9,7 @@ const FULL = {
   list: "list is full",
   followed: "follow limit reached",
   followed_companies: "studio follow limit reached",
+  streaming_services: "service limit reached",
   episode_progress: "episode progress is full",
   abandoned: "Didn't finish shelf is full",
   muted: "hidden-titles limit reached",

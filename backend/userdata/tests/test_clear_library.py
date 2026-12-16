@@ -17,6 +17,7 @@ from userdata.models import (
     LoginFailure,
     MutedTitle,
     RatingEntry,
+    StreamingService,
     TMDBProfile,
     UserList,
     UserListItem,
@@ -28,7 +29,7 @@ PASSWORD = "Xk9#mQ2vTz8p"
 URL = "/api/auth/clear-library/"
 CLEARED = (
     WatchedEntry, WatchlistEntry, RatingEntry, UserListItem, UserList, FollowedPerson, EpisodeProgress, AbandonedEntry,
-    MutedTitle, DismissedRecommendation, FollowedCompany,
+    MutedTitle, DismissedRecommendation, FollowedCompany, StreamingService,
 )
 
 
@@ -53,6 +54,9 @@ def _fill(user, n=2):
     FollowedCompany.objects.bulk_create(
         [FollowedCompany(user=user, company_id=i, name="s") for i in range(1, n + 1)]
     )
+    StreamingService.objects.bulk_create(
+        [StreamingService(user=user, provider_id=i, name="v") for i in range(1, n + 1)]
+    )
     EpisodeProgress.objects.bulk_create([EpisodeProgress(user=user, show_id=i) for i in range(1, n + 1)])
     AbandonedEntry.objects.bulk_create(
         [AbandonedEntry(user=user, media_id=100 + i, media_type="movie", title="a") for i in range(1, n + 1)]
@@ -74,6 +78,7 @@ def _owned(user):
         "listItems": UserListItem.objects.filter(user_list__user=user).count(),
         "followed": FollowedPerson.objects.filter(user=user).count(),
         "followedStudios": FollowedCompany.objects.filter(user=user).count(),
+        "services": StreamingService.objects.filter(user=user).count(),
         "episodeProgress": EpisodeProgress.objects.filter(user=user).count(),
         "didntFinish": AbandonedEntry.objects.filter(user=user).count(),
         "muted": MutedTitle.objects.filter(user=user).count(),
@@ -82,8 +87,8 @@ def _owned(user):
 
 
 ZERO = dict.fromkeys(
-    ("watched", "watchlist", "ratings", "lists", "listItems", "followed", "followedStudios", "episodeProgress",
-     "didntFinish", "muted", "dismissed"), 0,
+    ("watched", "watchlist", "ratings", "lists", "listItems", "followed", "followedStudios", "services",
+     "episodeProgress", "didntFinish", "muted", "dismissed"), 0,
 )
 
 
@@ -108,8 +113,8 @@ class ClearLibraryTests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data, {
             "watched": 2, "watchlist": 2, "ratings": 2, "lists": 2,
-            "listItems": 6, "followed": 2, "followedStudios": 2, "episodeProgress": 2, "didntFinish": 2, "muted": 2,
-            "dismissed": 2,
+            "listItems": 6, "followed": 2, "followedStudios": 2, "services": 2, "episodeProgress": 2,
+            "didntFinish": 2, "muted": 2, "dismissed": 2,
         })
         self.assertEqual(_owned(self.user), ZERO)
         refresh.assert_called_once_with(self.user.id)

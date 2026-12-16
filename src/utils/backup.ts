@@ -30,6 +30,14 @@ export interface BackupStudio {
   followedAt?: string;
 }
 
+/** A streaming service the user has (my-services): services.csv. */
+export interface BackupService {
+  providerId: number;
+  name: string;
+  logoPath: string | null;
+  addedAt?: string;
+}
+
 /** A title hidden from notifications (mute-notification-items): muted.csv. */
 export interface BackupMuted {
   mediaId: number;
@@ -65,6 +73,8 @@ export interface BackupSocial {
   dismissed?: BackupDismissed[];
   /** Followed studios: followed_studios.csv. */
   followedStudios?: BackupStudio[];
+  /** The user's streaming services: services.csv. */
+  services?: BackupService[];
 }
 
 export interface BackupManifest {
@@ -94,6 +104,8 @@ export interface BackupContents {
   dismissed: BackupDismissed[];
   /** Empty for backups without followed_studios.csv (follow-studios). */
   followedStudios: BackupStudio[];
+  /** Empty for backups without services.csv (my-services). */
+  services: BackupService[];
 }
 
 const LIST_COLUMNS = ["tmdb_id", "title", "type", "vote_average", "added_at", "poster_path"];
@@ -190,6 +202,17 @@ export function buildBackupZip(
         company_id: c.companyId, name: c.name, logo_path: c.logoPath ?? "", followed_at: c.followedAt ?? "",
       })),
       ["company_id", "name", "logo_path", "followed_at"],
+    ),
+  );
+
+  // my-services: additive, so older readers ignore the file.
+  zip.file(
+    "services.csv",
+    csvOrHeader(
+      (social.services ?? []).map((s) => ({
+        provider_id: s.providerId, name: s.name, logo_path: s.logoPath ?? "", added_at: s.addedAt ?? "",
+      })),
+      ["provider_id", "name", "logo_path", "added_at"],
     ),
   );
 
@@ -327,6 +350,22 @@ async function readFollowedStudios(zip: JSZip): Promise<BackupStudio[]> {
   return out;
 }
 
+async function readServices(zip: JSZip): Promise<BackupService[]> {
+  const out: BackupService[] = [];
+  for (const r of await readRecords(zip, "services.csv")) {
+    const providerId = parseId(r.provider_id);
+    if (providerId === null) continue; // that row only
+    const addedAt = normalizeWatchedAt(r.added_at ?? "");
+    out.push({
+      providerId,
+      name: parseTitle(r.name),
+      logoPath: parsePosterPath(r.logo_path) ?? null,
+      ...(addedAt ? { addedAt } : {}),
+    });
+  }
+  return out;
+}
+
 async function readMuted(zip: JSZip): Promise<BackupMuted[]> {
   const out: BackupMuted[] = [];
   for (const r of await readRecords(zip, "muted.csv")) {
@@ -382,7 +421,7 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
 
   const csvFiles = listCSVFiles(zip);
   const hasData =
-    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "followed_studios.csv", "episode_progress.csv", "muted.csv", "dismissed.csv"].some((f) => zip.file(f)) ||
+    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "followed_studios.csv", "services.csv", "episode_progress.csv", "muted.csv", "dismissed.csv"].some((f) => zip.file(f)) ||
     csvFiles.length > 0;
   if (!hasData && !manifest) {
     throw new Error("No recognizable CSV files found. Expected watchlist.csv, watched.csv, or lists/*.csv.");
@@ -420,5 +459,6 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
     muted: await readMuted(zip),
     dismissed: await readDismissed(zip),
     followedStudios: await readFollowedStudios(zip),
+    services: await readServices(zip),
   };
 }

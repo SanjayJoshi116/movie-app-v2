@@ -2,7 +2,7 @@ import axios from "axios";
 import { fetchAllPages } from "../utils/fetchAllPages";
 import type { MediaType } from "../types";
 import type {
-  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedCompanyDTO, FollowedUpcomingDTO, MutedTitleDTO, SessionDTO,
+  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedCompanyDTO, FollowedUpcomingDTO, MutedTitleDTO, SessionDTO, StreamingServiceDTO,
 } from "../types/domain";
 import { deviceTimeZone } from "../utils/formatDate";
 import type { SnapshotFields } from "../utils/librarySnapshot";
@@ -401,6 +401,8 @@ export interface ClearLibraryResult {
   followed: number;
   /** Followed studios (follow-studios). */
   followedStudios: number;
+  /** The user's streaming services (my-services). */
+  services: number;
   episodeProgress: number;
   /** The "Didn't finish" shelf (did-not-finish). */
   didntFinish: number;
@@ -688,6 +690,13 @@ export function bulkImportFollowedCompanies(
   return postBulkChunks("/followed-companies/bulk/", entries, options);
 }
 
+/** Restore the user's streaming services, create-only, keeping when each was added. */
+export function bulkImportServices(
+  entries: (ServiceInput & { addedAt?: string })[], options?: BulkOptions,
+): Promise<BulkImportResult> {
+  return postBulkChunks("/my-services/bulk/", entries, options);
+}
+
 /** Restore episode progress, create-only: a show already tracked keeps its position. */
 export function bulkImportEpisodeProgress(
   entries: EpisodeProgressData[],
@@ -917,6 +926,21 @@ export const followCompany = (companyId: number, name: string, logoPath: string 
 
 export const unfollowCompany = (companyId: number) =>
   userApi.delete(`/followed-companies/${companyId}/`);
+
+// ─── My services (my-services) ────────────────────────────────────────────────
+
+/** A streaming service as the app sends it. */
+export type ServiceInput = Pick<StreamingServiceDTO, "providerId" | "name" | "logoPath">;
+
+export const getMyServices = () => userApi.get<StreamingServiceDTO[]>("/my-services/");
+
+// One service per request, so a change made from an old list can't undo another
+// device's. Both answer the whole list, which brings that device's changes too.
+export const addMyService = ({ providerId, name, logoPath }: ServiceInput) =>
+  userApi.post<StreamingServiceDTO[]>("/my-services/", { providerId, name, logoPath });
+
+export const removeMyService = (providerId: number) =>
+  userApi.delete<StreamingServiceDTO[]>(`/my-services/${providerId}/`);
 
 /** Titles from followed people dated in [from, to] (device days, at most 31), from saved credits only. */
 export const fetchFollowedUpcoming = (from: string, to: string) =>

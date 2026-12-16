@@ -366,8 +366,42 @@ class ExactCountTests(BulkTestCase):
         self.url = "/api/watched/bulk/"
         res = self.post([{"mediaId": 7, "title": "G", "watchedAt": PAST, "watchedTz": "Asia/Kolkata",
                           "runtimeMinutes": 90, "platform": "Netflix"}])
-        self.assertEqual(res.data, {"added": 1, "skipped": 0, "ignored": 0, "overLimit": 0})
         entry = WatchedEntry.objects.get(user=self.user, media_id=7)
+        self.assertEqual(res.data, {"added": 1, "skipped": 0, "ignored": 0, "overLimit": 0, "id": entry.pk})
         self.assertEqual(entry.watched_at, PAST_DT)
         self.assertEqual(entry.genre_ids, [])
         self.assertEqual((entry.watched_tz, entry.runtime_minutes, entry.platform), ("Asia/Kolkata", 90, "Netflix"))
+
+
+class NamedSingleEntryTests(BulkTestCase):
+    """undo-removals: the answer names the row when one entry was sent and added."""
+
+    def _post(self, kind, *entries):
+        res = self.client.post(f"/api/{kind}/bulk/", {"entries": list(entries)}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        return res.data
+
+    def test_id_for_one_added_entry_only(self):
+        for kind, model in (("watched", WatchedEntry), ("watchlist", WatchlistEntry)):
+            with self.subTest(kind=kind):
+                one = {"mediaId": 1, "mediaType": "movie", "title": "A"}
+                data = self._post(kind, one)
+                self.assertEqual(data["id"], model.objects.get(user=self.user, media_id=1).pk)
+                self.assertNotIn("id", self._post(kind, one))  # already there
+                self.assertNotIn("id", self._post(kind, {**one, "mediaId": 2}, {**one, "mediaId": 3}))
+
+    def test_other_collections_dont_name_the_row(self):
+        data = self._post("ratings", {"mediaId": 1, "title": "A", "userRating": 7})
+        self.assertNotIn("id", data)
+
+    def test_removed_watchlist_entry_round_trips_with_date_and_pin(self):
+        entry = WatchlistEntry.objects.create(
+            user=self.user, media_id=5, media_type="tv", title="Show", poster_path="/s.jpg", vote_average=8.1,
+            added_at=PAST_DT, pinned_at=PAST_DT,
+        )
+        row = self.client.get("/api/watchlist/").data["results"][0]
+        self.assertEqual(self.client.delete(f"/api/watchlist/{entry.pk}/").status_code, status.HTTP_204_NO_CONTENT)
+        data = self._post("watchlist", {k: v for k, v in row.items() if k != "id"})
+        self.assertEqual(data["pinsDropped"], 0)
+        back = self.client.get("/api/watchlist/").data["results"][0]
+        self.assertEqual(back, {**row, "id": data["id"]})

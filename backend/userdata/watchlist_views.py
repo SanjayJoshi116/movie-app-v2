@@ -106,5 +106,5 @@ def bulk_watchlist(request):
 
     return bulk_import(
         request, model=WatchlistEntry, entry_serializer=BulkWatchlistImportEntrySerializer, build=build,
-        limit="watchlist", after_insert=unpin_beyond_room,
+        limit="watchlist", after_insert=unpin_beyond_room, name_single=True,
     )

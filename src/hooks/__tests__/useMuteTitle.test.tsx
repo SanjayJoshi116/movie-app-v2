@@ -21,7 +21,7 @@ let mockUndo: (() => void) | undefined;
 const mockToast = {
   showError: jest.fn(),
   showSuccess: jest.fn(),
-  showUndo: (_msg: string, onUndo: () => void) => { mockUndo = onUndo; },
+  showUndo: (_msg: string, _id: string, onUndo: () => void) => { mockUndo = onUndo; },
 };
 jest.mock("../useToast", () => ({ useToast: () => mockToast }));
 

@@ -12,14 +12,14 @@ jest.mock("../../context/WatchlistContext", () => ({
 jest.mock("../../context/RatingsContext", () => ({
   useRatingsContext: () => ({ get: () => undefined, set: jest.fn(), remove: jest.fn() }),
 }));
-const mockToast = { showSuccess: jest.fn(), showError: jest.fn() };
+const mockToast = { showSuccess: jest.fn(), showError: jest.fn(), showUndo: jest.fn() };
 jest.mock("../useToast", () => ({ useToast: () => mockToast }));
 
 const MOVIE: TitleSummary = { id: 550, type: "movie", title: "Fight Club", posterPath: null, backdropPath: null, voteAverage: 8.4 };
 
 beforeEach(() => {
   // resetMocks empties implementations before each test: set them here.
-  mockWatched.remove.mockResolvedValue(undefined);
+  mockWatched.remove.mockResolvedValue({ id: 550, type: "movie" });
   mockWatched.add.mockResolvedValue(undefined);
   mockWatchlistAdd.mockResolvedValue(undefined);
 });
@@ -33,11 +33,11 @@ it("opens Mark as watched instead of writing when not watched", async () => {
   expect(mockWatched.remove).not.toHaveBeenCalled();
 });
 
-it("unmarks at once without the dialog when watched", async () => {
+it("unmarks at once without the dialog when watched, offering Undo", async () => {
   mockWatched.isWatched.mockReturnValue(true);
   const { result } = renderHook(() => useTitleActions(MOVIE));
   await act(async () => { await result.current.onWatchedClick(); });
   expect(result.current.markWatchedOpen).toBe(false);
   expect(mockWatched.remove).toHaveBeenCalledWith(550, "movie");
-  expect(mockToast.showSuccess).toHaveBeenCalledWith("Removed from watched");
+  expect(mockToast.showUndo).toHaveBeenCalledWith("Removed from watched: Fight Club", "movie-550", expect.any(Function));
 });

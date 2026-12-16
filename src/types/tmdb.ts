@@ -130,9 +130,19 @@ export interface TMDBProvider {
   logo_path: string;
 }
 
+/** One entry of `/watch/providers/movie` or `/tv`. */
+export interface TMDBListedProvider extends TMDBProvider {
+  display_priority: number;
+  /** Its place in each region's list. */
+  display_priorities: Record<string, number>;
+}
+
 export interface TMDBProviderRegion {
   link?: string;
   flatrate?: TMDBProvider[];
+  free?: TMDBProvider[];
+  /** Free with ads. */
+  ads?: TMDBProvider[];
   rent?: TMDBProvider[];
   buy?: TMDBProvider[];
 }

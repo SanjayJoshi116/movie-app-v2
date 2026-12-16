@@ -1,7 +1,7 @@
 from django.urls import path
 from . import (
     abandoned_views, auth_views, company_views, dismissed_views, library_views, lists_views, ratings_views,
-    social_views, stats_views, tmdb_views, watched_views, watchlist_views,
+    services_views, social_views, stats_views, tmdb_views, watched_views, watchlist_views,
 )
 from rest_framework_simplejwt.views import TokenBlacklistView
 
@@ -92,6 +92,11 @@ urlpatterns = [
     path("episode-progress/", social_views.episode_progress_list),
     path("episode-progress/bulk/", social_views.episode_progress_bulk),
     path("episode-progress/<int:show_id>/", social_views.episode_progress),
+
+    # Streaming services the user has (my-services)
+    path("my-services/", services_views.my_services),
+    path("my-services/bulk/", services_views.my_services_bulk),
+    path("my-services/<int:provider_id>/", services_views.my_services_detail),
 
     # Followed People
     path("followed-companies/", company_views.followed_companies_list),

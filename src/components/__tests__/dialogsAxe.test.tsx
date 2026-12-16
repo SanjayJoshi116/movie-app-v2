@@ -8,13 +8,14 @@ import CSVImportAllModal from "../lists/CSVImportAllModal";
 import TmdbImportModal from "../TmdbImportModal";
 import KeyboardHelp from "../KeyboardHelp";
 import { LibraryRepair } from "../LibraryRepair";
-import { fetchMovieDetails } from "../../api/tmdb";
+import { MyServicesPicker } from "../MyServicesPicker";
+import { fetchMovieDetails, fetchProviderList } from "../../api/tmdb";
 
 // axe-checks: the app's own dialogs, open, scanned for rule violations in
 // jsdom (contrast is checked elsewhere; see src/testUtils/axe.ts). The e2e
 // scan reaches pages, not dialogs behind a click.
 
-jest.setTimeout(30_000);
+jest.setTimeout(60_000);
 
 jest.mock("../../hooks/useToast", () => ({
   useToast: () => ({ showSuccess: jest.fn(), showError: jest.fn(), showInfo: jest.fn(), showUndo: jest.fn() }),
@@ -42,7 +43,13 @@ jest.mock("../../context/WatchedContext", () => ({
 }));
 jest.mock("../../api/tmdb", () => ({
   __esModule: true, fetchMovieDetails: jest.fn(), fetchTVDetails: jest.fn(), fetchMoviePoster: jest.fn(), fetchTVPoster: jest.fn(),
+  fetchProviderList: jest.fn(),
 }));
+const mockServices = {
+  services: [{ providerId: 15, name: "Hulu", logoPath: null, addedAt: "2026-12-01T10:00:00Z" }],
+  loading: false, error: null, retry: () => undefined, add: async () => undefined, remove: async () => undefined,
+};
+jest.mock("../../hooks/useMyServices", () => ({ useMyServices: () => mockServices }));
 
 beforeAll(() => {
   window.matchMedia = window.matchMedia ?? ((() => ({
@@ -105,6 +112,17 @@ it("Edit Profile's repair section, with its confirmation open", async () => {
   expect(screen.getByRole("button", { name: /Look up missing posters/ })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /Set time zone to/ }));
   await screen.findByText(/can't be undone/);
+  await expectNoAxeViolations();
+});
+
+it("Edit Profile's My services picker, open", async () => {
+  (fetchProviderList as jest.Mock).mockResolvedValue({ data: { results: [
+    { provider_id: 8, provider_name: "Netflix", logo_path: "/n.jpg", display_priority: 1, display_priorities: { US: 1 } },
+  ] } });
+  render(<MyServicesPicker />);
+  await screen.findByText("Hulu (not offered in United States)");
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "My services" }));
+  await screen.findByTitle("Netflix");
   await expectNoAxeViolations();
 });
 

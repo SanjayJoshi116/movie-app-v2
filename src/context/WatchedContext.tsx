@@ -7,12 +7,12 @@ export const WatchedContext = createContext<WatchedContextType | null>(null);
 
 export function WatchedProvider({ children }: { children: ReactNode }) {
   const {
-    watchedList, isLoading, hasLoaded, error, add, remove, isWatched, toggle, clearAll, reload, applySnapshot, removeMany,
+    watchedList, isLoading, hasLoaded, error, add, remove, restore, isWatched, toggle, clearAll, reload, applySnapshot, removeMany,
   } = useWatched();
 
   const value = useMemo<WatchedContextType>(() => ({
-    watchedList, isLoading, hasLoaded, error, add, remove, isWatched, toggle, clearAll, reload, applySnapshot, removeMany,
-  }), [watchedList, isLoading, hasLoaded, error, add, remove, isWatched, toggle, clearAll, reload, applySnapshot, removeMany]);
+    watchedList, isLoading, hasLoaded, error, add, remove, restore, isWatched, toggle, clearAll, reload, applySnapshot, removeMany,
+  }), [watchedList, isLoading, hasLoaded, error, add, remove, restore, isWatched, toggle, clearAll, reload, applySnapshot, removeMany]);
 
   return <WatchedContext.Provider value={value}>{children}</WatchedContext.Provider>;
 }

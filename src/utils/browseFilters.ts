@@ -3,7 +3,10 @@ import { movieGenres, tvGenres } from "../constants/genres";
 
 export const DEFAULT_SORT: SortOption = "popularity.desc";
 
-const VALUE_FIELDS: (keyof FilterValues)[] = [
+/** The filters typed or picked as text (the rest are switches); "" is unset. */
+export type FilterValueField = Exclude<keyof FilterValues, "includeAdult" | "onMyServices">;
+
+const VALUE_FIELDS: FilterValueField[] = [
   "yearFrom", "yearTo", "minRating", "maxRating", "language", "minRuntime", "maxRuntime",
 ];
 
@@ -21,7 +24,7 @@ export function hasActiveFilters(
   if (genres.length > 0) return true;
   if (sortBy !== DEFAULT_SORT) return true;
   if (!filters) return false;
-  return VALUE_FIELDS.some((k) => filters[k] !== "");
+  return filters.onMyServices || VALUE_FIELDS.some((k) => filters[k] !== "");
 }
 
 /**

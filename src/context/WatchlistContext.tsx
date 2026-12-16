@@ -6,11 +6,11 @@ type WatchlistContextType = ReturnType<typeof useWatchlist>;
 export const WatchlistContext = createContext<WatchlistContextType | null>(null);
 
 export function WatchlistProvider({ children }: { children: ReactNode }) {
-  const { watchlist, isLoading, hasLoaded, error, add, remove, clearAll, isIn, reload, applySnapshot, removeMany, setPinned } = useWatchlist();
+  const { watchlist, isLoading, hasLoaded, error, add, remove, restore, clearAll, isIn, reload, applySnapshot, removeMany, setPinned } = useWatchlist();
 
   const value = useMemo<WatchlistContextType>(() => ({
-    watchlist, isLoading, hasLoaded, error, add, remove, clearAll, isIn, reload, applySnapshot, removeMany, setPinned,
-  }), [watchlist, isLoading, hasLoaded, error, add, remove, clearAll, isIn, reload, applySnapshot, removeMany, setPinned]);
+    watchlist, isLoading, hasLoaded, error, add, remove, restore, clearAll, isIn, reload, applySnapshot, removeMany, setPinned,
+  }), [watchlist, isLoading, hasLoaded, error, add, remove, restore, clearAll, isIn, reload, applySnapshot, removeMany, setPinned]);
 
   return <WatchlistContext.Provider value={value}>{children}</WatchlistContext.Provider>;
 }

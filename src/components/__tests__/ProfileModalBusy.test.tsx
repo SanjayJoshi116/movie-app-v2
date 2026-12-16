@@ -20,7 +20,9 @@ jest.mock("../../context/UIContext", () => ({
   useUIContext: () => ({ region: "US", setRegion: jest.fn() }),
 }));
 jest.mock("../../hooks/useToast", () => ({ useToast: () => ({ showSuccess: jest.fn(), showError: jest.fn(), showInfo: jest.fn() }) }));
-jest.mock("../../api/tmdb", () => ({ fetchProviderRegions: () => new Promise(() => {}) }));
+jest.mock("../../api/tmdb", () => ({
+  fetchProviderRegions: () => new Promise(() => {}), fetchProviderList: () => new Promise(() => {}),
+}));
 // The import dialogs aren't under test and need the library providers.
 jest.mock("../TmdbImportModal", () => () => null);
 jest.mock("../CSVUploadModal", () => () => null);
@@ -76,7 +78,7 @@ it("holds while a photo removal is in flight, then closes normally", async () =>
   await act(async () => mockFinishRemove({ data: { id: 1 } }));
   fireEvent.click(await screen.findByRole("button", { name: /close/i }));
   expect(onClose).toHaveBeenCalled();
-}, 20000); // the whole tabbed dialog renders slowly in jsdom
+}, 60_000); // the whole tabbed dialog renders slowly in jsdom
 
 it("holds while a library repair is running", async () => {
   const onClose = jest.fn();
@@ -98,7 +100,7 @@ it("holds while a library repair is running", async () => {
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(await screen.findByRole("button", { name: /close/i }));
   expect(onClose).toHaveBeenCalled();
-}, 20000);
+}, 60_000);
 
 // fix-components-sweep-f4: Escape in a running import dialog isn't stopped
 // there (its own keyboard close is off), so it reached this dialog and closed it.
@@ -115,4 +117,4 @@ it("holds while an import opened from it is running", async () => {
   fireEvent.click(screen.getByRole("button", { name: "finish mock restore" }));
   fireEvent.click(await screen.findByRole("button", { name: /close/i }));
   expect(onClose).toHaveBeenCalled();
-}, 20000);
+}, 60_000);

@@ -2,13 +2,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Form, InputNumber, Select, Input, Spin, Segmented, DatePicker } from "antd";
 import { fetchMovieDetails, fetchTVDetails } from "../api/tmdb";
 import type {
-  MediaType, TMDBMovieDetailResponse, TMDBProvider, TMDBProviderRegion, TMDBTVDetailResponse, TMDBWatchProviderResponse,
+  MediaType, TMDBMovieDetailResponse, TMDBProviderRegion, TMDBTVDetailResponse, TMDBWatchProviderResponse,
 } from "../types";
-import { arrayOr, objectOr } from "../utils/appended";
+import { objectOr } from "../utils/appended";
 import { prefillRuntime } from "../utils/watchRuntime";
 import { isUnpickableDay, watchedAtFor, WHEN_OPTIONS, type WatchedWhen } from "../utils/watchDate";
 import { pickRegion } from "../utils/region";
 import { useRegion } from "../hooks/useRegion";
+import { useMyServices } from "../hooks/useMyServices";
+import { useRegionProviders } from "../hooks/useRegionProviders";
+import { platformNames } from "../utils/platformNames";
 
 const OTHER_VALUE = "__other__";
 
@@ -84,16 +87,17 @@ export function MarkWatchedModal({ open, mediaId, mediaType, onCancel, onConfirm
     return () => { cancelled = true; };
   }, [open, mediaId, mediaType, form]);
 
+  // The user's services come first (my-services). Which of them the region has
+  // is asked only when there are some; until it answers, or when it can't, only
+  // the ones this title is on are known to be there.
+  const { services: mine } = useMyServices(open);
+  const { list: offered } = useRegionProviders(userRegion, open && mine.length > 0);
+
   const options = useMemo(() => {
     // The user's region, else the US.
     const region = objectOr<Partial<TMDBProviderRegion>>(pickRegion(providersByRegion, userRegion).data, {});
-    const names = Array.from(new Set(
-      [...arrayOr<TMDBProvider>(region.flatrate), ...arrayOr<TMDBProvider>(region.rent), ...arrayOr<TMDBProvider>(region.buy)]
-        .map((p) => p?.provider_name)
-        .filter((name): name is string => typeof name === "string" && name.length > 0),
-    ));
-    return names.map((name) => ({ label: name, value: name }));
-  }, [providersByRegion, userRegion]);
+    return platformNames(region, mine, offered).map((name) => ({ label: name, value: name }));
+  }, [providersByRegion, userRegion, mine, offered]);
 
   const handleOk = async () => {
     if (saving) return;

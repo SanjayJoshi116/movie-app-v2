@@ -16,7 +16,7 @@ A detail page SHALL show the runtime, number of seasons and number of episodes o
 - **THEN** the episode count is hidden and the season count still shows if it is positive
 
 ### Requirement: Where to Watch lists every way to watch in the US
-The "Where to Watch" section SHALL list the streaming, rent and buy providers of the region it shows (the user's region, or the US as a fallback) under separate headings. A heading SHALL appear only when it has at least one provider. When neither the user's region nor the US has a provider of any kind (including when the providers data is missing or malformed), the section SHALL say the title is not available to stream, rent or buy, naming the user's region rather than saying "your region".
+The "Where to Watch" section SHALL list the streaming, free, rent and buy providers of the region it shows (the user's region, or the US as a fallback) under separate headings. "Free" SHALL hold the providers that show the title free or with ads, each once. A heading SHALL appear only when it has at least one provider. When neither the user's region nor the US has a provider of any kind (including when the providers data is missing or malformed), the section SHALL say the title is not available to stream, rent or buy, naming the user's region rather than saying "your region".
 
 #### Scenario: Buy-only title
 - **WHEN** a title's only providers in the shown region are under "buy"
@@ -25,6 +25,10 @@ The "Where to Watch" section SHALL list the streaming, rent and buy providers of
 #### Scenario: No providers anywhere
 - **WHEN** TMDB has no entry for the user's region nor for the US
 - **THEN** the section says it is not available to stream, rent or buy in the user's region
+
+#### Scenario: Free with ads
+- **WHEN** a title is on Tubi with ads and on no other service in the shown region
+- **THEN** the section shows a "Free" heading with Tubi
 
 ### Requirement: The user's region decides where-to-watch data
 The app SHALL have a region preference: by default the region of the device's locale (US when it has none), changeable in Edit Profile, and kept on that device like the theme. Where to Watch and the certification on movie pages SHALL use that region's TMDB data. When TMDB has nothing for that region, they SHALL show the US data instead and name the US as its region; otherwise they SHALL name the user's region.
@@ -116,3 +120,13 @@ When the user has rated a title, its movie or TV page SHALL open its Reviews sec
 - **WHEN** the user rated an unreleased title that TMDB lists with no votes
 - **THEN** the card shows the user's score and no comparison
 
+### Requirement: Where to Watch puts the user's services first
+Under the Streaming and Free headings, Where to Watch SHALL list the user's services before the others and mark them in a way that doesn't rely on color alone and is read out by a screen reader. Rent and Buy SHALL NOT mark any service. With no services saved, or while they load or can't be loaded, the section SHALL list the providers in their usual order with none marked.
+
+#### Scenario: One of the user's services
+- **WHEN** a user with Netflix saved opens a title streaming on Prime Video and Netflix
+- **THEN** Netflix comes first under Streaming, marked as theirs
+
+#### Scenario: Services failed to load
+- **WHEN** the user's services can't be loaded
+- **THEN** Where to Watch lists every provider, none marked, with no error

@@ -12,6 +12,7 @@ import { AbandonedContext } from "../../context/AbandonedContext";
 import { ListsContext } from "../../context/ListsContext";
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
 import { MutedTitlesContext } from "../../context/MutedTitlesContext";
+import { MyServicesContext } from "../../context/MyServicesContext";
 import { NotificationsContext } from "../../hooks/useNotifications";
 import { notifyEpisodeProgressChanged } from "../../hooks/useEpisodeProgress";
 import { resetCrossTabSyncForTests } from "../../utils/crossTabSync";
@@ -23,7 +24,7 @@ jest.mock("../../hooks/useDismissedRecommendations", () => ({ notifyDismissedCha
 type AnyContext = React.Context<unknown>;
 
 const resolved = () => jest.fn(() => Promise.resolve());
-type FakeName = "watched" | "watchlist" | "ratings" | "abandoned" | "lists" | "followed" | "muted" | "notifications";
+type FakeName = "watched" | "watchlist" | "ratings" | "abandoned" | "lists" | "followed" | "services" | "muted" | "notifications";
 let fakes: Record<FakeName, jest.Mock>;
 let otherTab: FakeBroadcastChannel;
 let uninstall: () => void;
@@ -32,7 +33,7 @@ let visibility: DocumentVisibilityState;
 function renderSync(user: { id: number } | null) {
   fakes = {
     watched: resolved(), watchlist: resolved(), ratings: resolved(), abandoned: resolved(), lists: resolved(),
-    followed: jest.fn(), muted: jest.fn(), notifications: jest.fn(),
+    followed: jest.fn(), services: jest.fn(), muted: jest.fn(), notifications: jest.fn(),
   };
   const nest = (pairs: [AnyContext, unknown][], child: React.ReactNode) =>
     pairs.reduceRight<React.ReactNode>((acc, [ctx, value]) => React.createElement(ctx.Provider, { value }, acc), child);
@@ -44,6 +45,7 @@ function renderSync(user: { id: number } | null) {
     [AbandonedContext as unknown as AnyContext, { reload: fakes.abandoned }],
     [ListsContext as unknown as AnyContext, { reloadLists: fakes.lists }],
     [FollowedPeopleContext as unknown as AnyContext, { quietReload: fakes.followed }],
+    [MyServicesContext as unknown as AnyContext, { quietReload: fakes.services }],
     [MutedTitlesContext as unknown as AnyContext, { quietReload: fakes.muted }],
     [NotificationsContext as unknown as AnyContext, { refresh: fakes.notifications }],
   ], <CrossTabSync />));
@@ -89,6 +91,13 @@ test("the same account's change reloads each named collection once per batch, qu
   expect(notifyEpisodeProgressChanged).toHaveBeenCalledTimes(1);
   expect(fakes.watchlist).not.toHaveBeenCalled();
   expect(fakes.followed).not.toHaveBeenCalled();
+});
+
+test("a services change in another tab reloads them", async () => {
+  renderSync({ id: 5 });
+  await send(5, ["services"]);
+  await wait(RECEIVE_BATCH_MS);
+  expect(fakes.services).toHaveBeenCalledTimes(1);
 });
 
 test("another account's change is ignored", async () => {

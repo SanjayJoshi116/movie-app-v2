@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect, mockAppApi, seedAuth, paginated, movieDetail, tvDetail } from "./fixtures";
 import { AXE_BASELINE } from "./axe-baseline";
 import type { PersonalizedRecSection, StatsData, UpNextData, UpNextItem } from "../src/api/userApi";
-import type { UserListDTO, WatchedEntryDTO } from "../src/types/domain";
+import type { StreamingServiceDTO, UserListDTO, WatchedEntryDTO } from "../src/types/domain";
 import type { TMDBMovieSummary } from "../src/types/tmdb";
 
 // axe-checks: every routed page over mocked data, scanned for WCAG 2.1 A/AA
@@ -200,6 +200,26 @@ async function scan(page: Page): Promise<Map<string, string>> {
   }
   return found;
 }
+
+// my-services: Edit Profile's Data tab, with a service saved and one the region doesn't have.
+test("the profile's data tab has no accessibility violations", async ({ page, isMobile }) => {
+  await seedAuth(page);
+  await mockAppApi(page);
+  const provider = (id: number, name: string) => ({ provider_id: id, provider_name: name, logo_path: "/x.png" });
+  await page.route("**/api/my-services/**", (r) => r.fulfill({ json: [
+    { providerId: 8, name: "Netflix", logoPath: null, addedAt: "2026-12-01T10:00:00Z" },
+    { providerId: 421, name: "Joyn Plus", logoPath: null, addedAt: "2026-12-01T10:00:00Z" },
+  ] satisfies StreamingServiceDTO[] }));
+  await page.route(/\/api\/tmdb\/watch\/providers\/(movie|tv)/, (r) => r.fulfill({ json: {
+    results: [{ ...provider(8, "Netflix"), display_priority: 1, display_priorities: { US: 1 } }],
+  } }));
+  await page.goto("/watchlist");
+  if (isMobile) await page.getByRole("button", { name: "More navigation options" }).click();
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  await page.getByRole("tab", { name: "Data & TMDB" }).click();
+  await expect(page.getByText("Joyn Plus (not offered in United States)")).toBeVisible();
+  expect([...(await scan(page)).values()]).toEqual([]);
+});
 
 for (const p of PAGES) {
   for (const theme of ["dark", "light"] as Theme[]) {

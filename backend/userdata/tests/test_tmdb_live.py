@@ -239,12 +239,13 @@ def assert_paginated(feature, path, data, item_schema):
 
 
 def assert_providers(feature, path, part):
-    """`watch/providers`: {results: {region: {link?, flatrate?, rent?, buy?}}}."""
+    """`watch/providers`: {results: {region: {link?, flatrate?, free?, ads?, rent?, buy?}}}."""
     assert_shape(feature, path, part, {"results": (dict, REQ)})
     for region, offers in part["results"].items():
         assert_shape(feature, f"{path} {region}", offers,
-                     {"link": (str, OPT), "flatrate": (list, OPT), "rent": (list, OPT), "buy": (list, OPT)})
-        for kind in ("flatrate", "rent", "buy"):
+                     {"link": (str, OPT), "flatrate": (list, OPT), "free": (list, OPT), "ads": (list, OPT),
+                      "rent": (list, OPT), "buy": (list, OPT)})
+        for kind in ("flatrate", "free", "ads", "rent", "buy"):
             for i, p in enumerate(offers.get(kind) or []):
                 assert_shape(feature, f"{path} {region}.{kind}[{i}]", p, PROVIDER)
 
@@ -393,6 +394,17 @@ class TestLiveFrontendShapes:
                      {"iso_3166_1": (str, REQ), "english_name": (str, REQ)}, limit=300)
         codes = {r["iso_3166_1"] for r in data["results"]}
         assert "US" in codes, "Region watch/providers/regions: no US entry (the fallback region)"
+
+    def test_provider_lists(self):
+        # MyServicesPicker.tsx / fetchProviderList: the services to pick from, per region
+        schema = {**PROVIDER, "display_priority": (int, REQ), "display_priorities": (dict, REQ)}
+        for media_type in ("movie", "tv"):
+            path = f"watch/providers/{media_type}"
+            for region in ("US", "IN"):
+                data = proxy_get("My services", path, {"watch_region": region})
+                assert_shape("My services", path, data, {"results": (list, REQ)})
+                assert_items("My services", f"{path} {region}", data["results"], schema, limit=400)
+                assert 8 in {p["provider_id"] for p in data["results"]}, f"My services {path} {region}: no Netflix (8)"
 
     def test_calendar_discover(self):
         # CalendarPage.tsx: today to 7 days out, by release / first-air date (shape only)
@@ -739,6 +751,22 @@ class TestLiveQuerySanity:
                 params = {**_sort_params(media_type, "popularity.desc"), param: value, "page": 1}
                 data = proxy_get("Discover page", path, params)
                 assert data["results"], f"Discover page {path} {param}={value}: no results"
+
+    def test_services_filter_returns_titles_on_either_service(self):
+        # my-services: ids joined by "|" mean "on any of them", in watch_region.
+        services = {8, 337}  # Netflix, Disney Plus
+        for media_type in ("movie", "tv"):
+            path = f"discover/{media_type}"
+            params = {**_sort_params(media_type, "popularity.desc"), "page": 1,
+                      "with_watch_providers": "|".join(map(str, sorted(services))), "watch_region": "US"}
+            data = proxy_get("On my services", path, params)
+            assert data["results"], f"On my services {path}: no results"
+            for title in data["results"][:3]:
+                detail = f"{media_type}/{title['id']}"
+                offers = proxy_get("On my services", detail, {"append_to_response": "watch/providers"})[
+                    "watch/providers"]["results"].get("US", {})
+                ids = {p["provider_id"] for kind in ("flatrate", "free", "ads") for p in offers.get(kind) or []}
+                assert ids & services, f"On my services {detail}: on {sorted(ids)}, not on {sorted(services)}"
 
     def test_rating_sort_respects_its_floor(self):
         floor = SORT_FLOORS["RATING_SORT_MIN_VOTES"]
