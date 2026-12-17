@@ -1,6 +1,6 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Card, Tag, Button, Tooltip } from "antd";
+import { Card, Tag, Button, Tooltip, Typography } from "antd";
 import { UserOutlined, UserAddOutlined, UserDeleteOutlined } from "@ant-design/icons";
 import MarqueeTitle from "./MarqueeTitle";
 import { useFollowedPeople } from "../hooks/useFollowedPeople";
@@ -12,6 +12,7 @@ import { PosterPlaceholder } from "./PosterPlaceholder";
 import CardLink from "./CardLink";
 import { personLabel } from "../utils/personLabel";
 import { FollowScopeSelect } from "./FollowScopeSelect";
+import type { FollowScope } from "../constants/followScopes";
 
 interface PersonCardPerson {
   id: number;
@@ -25,9 +26,16 @@ interface Props {
   onClick: () => void;
   /** Show the follow's scope picker under the card (the Following page). */
   showScope?: boolean;
+  /** The scope a Follow from this card creates (follow-suggestions: acting);
+   *  the server's default ("all") otherwise. */
+  followScope?: FollowScope;
+  /** A line under the name (follow-suggestions: "In 14 titles you've watched"). */
+  subtitle?: string;
+  /** Another icon button beside Follow, naming the person (follow-suggestions: Not interested). */
+  extraAction?: ReactNode;
 }
 
-const PersonCard = ({ person, onClick, showScope = false }: Props) => {
+const PersonCard = ({ person, onClick, showScope = false, followScope, subtitle, extraAction }: Props) => {
   const { isFollowing, follow, unfollow, error: followStatusError, loading: followStatusLoading } = useFollowedPeople();
   const { showSuccess, showError } = useToast();
   const following = isFollowing(person.id);
@@ -68,7 +76,13 @@ const PersonCard = ({ person, onClick, showScope = false }: Props) => {
             <MarqueeTitle style={{ fontSize: FONT_SIZE.emphasis, lineHeight: "1.3" }}>{label}</MarqueeTitle>
           }
           description={
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+            <>
+            {subtitle && (
+              <Typography.Text type="secondary" style={{ display: "block", fontSize: FONT_SIZE.caption, marginTop: 2 }}>
+                {subtitle}
+              </Typography.Text>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4, gap: 4, flexWrap: "wrap" }}>
               {person.known_for_department ? (
                 <Tag icon={<UserOutlined />} color="default" style={{ margin: 0 }}>
                   {person.known_for_department}
@@ -96,7 +110,7 @@ const PersonCard = ({ person, onClick, showScope = false }: Props) => {
                       await unfollow(person.id);
                       showSuccess(`Unfollowed ${label}`);
                     } else {
-                      await follow(person.id, person.name, person.profile_path ?? null);
+                      await follow(person.id, person.name, person.profile_path ?? null, followScope);
                       showSuccess(`Following ${label}`);
                     }
                   } catch (err) {
@@ -110,7 +124,9 @@ const PersonCard = ({ person, onClick, showScope = false }: Props) => {
                 {followStatusLoading ? "" : following ? "Unfollow" : "Follow"}
               </Button>
               </Tooltip>
+              {extraAction}
             </div>
+            </>
           }
         />
         {showScope && (

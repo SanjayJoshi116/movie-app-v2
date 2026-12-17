@@ -30,6 +30,9 @@ describe("collectionsForWrite", () => {
     ["post", "/notifications/mark-seen/", ["notifications"]],
     ["delete", "/notifications/muted/movie/5/", ["muted", "notifications"]],
     ["post", "/recommendations/dismissed/", ["dismissed"]],
+    ["post", "/follow-suggestions/hidden/", ["hiddenPeople"]],
+    ["delete", "/follow-suggestions/hidden/9/", ["hiddenPeople"]],
+    ["post", "/follow-suggestions/hidden/bulk/", ["hiddenPeople"]],
     ["post", "/auth/clear-library/", [...SYNC_COLLECTIONS]],
   ])("%s %s", (method, url, expected) => {
     expect(collectionsForWrite(method, url)).toEqual(expected);

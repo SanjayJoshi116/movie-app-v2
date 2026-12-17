@@ -45,6 +45,16 @@ describe("saveTitlesAsList", () => {
     expect(entries.map((e: { addedAt: string }) => e.addedAt)).toEqual(titles.map((t) => t.addedAt));
   });
 
+  it("copies notes only when asked (item-notes: Duplicate and Merge)", async () => {
+    const noted = titles.map((t, i) => ({ ...t, note: i === 0 ? "first" : "" }));
+    await saveTitlesAsList({ target: { id: 4, name: "Old" }, titles: noted, keepNotes: true, guard: guardFor() });
+    const kept = mockBulk.mock.calls[0][1] as { mediaId: number; note?: string }[];
+    expect(kept.find((e) => e.mediaId === 1)?.note).toBe("first");
+    expect(kept.find((e) => e.mediaId === 2)).not.toHaveProperty("note");
+    await saveTitlesAsList({ target: { id: 4, name: "Old" }, titles: noted, guard: guardFor() });
+    expect(mockBulk.mock.calls[1][1].every((e: object) => !("note" in e))).toBe(true);
+  });
+
   it("adds to an existing target without creating one", async () => {
     await saveTitlesAsList({ target: { id: 4, name: "Old" }, titles, guard: guardFor() });
     expect(mockBulk.mock.calls[0][0]).toBe(4);

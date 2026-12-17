@@ -3,7 +3,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect, mockAppApi, seedAuth, paginated, movieDetail, tvDetail } from "./fixtures";
 import { AXE_BASELINE } from "./axe-baseline";
 import type { PersonalizedRecSection, StatsData, UpNextData, UpNextItem } from "../src/api/userApi";
-import type { StreamingServiceDTO, UserListDTO, WatchedEntryDTO, WatchlistEntryDTO, WatchlistFactsDTO } from "../src/types/domain";
+import type {
+  FollowSuggestionDTO, HiddenSuggestionDTO, StreamingServiceDTO, UserListDTO, WatchedEntryDTO, WatchlistEntryDTO, WatchlistFactsDTO,
+} from "../src/types/domain";
 import type { TMDBMovieSummary } from "../src/types/tmdb";
 
 // axe-checks: every routed page over mocked data, scanned for WCAG 2.1 A/AA
@@ -122,12 +124,27 @@ const PAGES: PageCase[] = [
   },
   { name: "watchlist", path: "/watchlist", title: "Watchlist" },
   {
+    // item-notes: a noted title, so the card's note line and its Edit note button are scanned.
+    name: "watchlist-noted", path: "/watchlist", title: "Watchlist",
+    setup: async (page) => {
+      await page.route("**/api/watchlist/**", (r) => r.fulfill({ json: paginated([{
+        id: 1, mediaId: 550, mediaType: "movie", title: "Fight Club", posterPath: null, voteAverage: 8.4, pinnedAt: null,
+        note: "Recommended by Sam", addedAt: "2026-12-01T10:00:00Z",
+      } satisfies WatchlistEntryDTO]) }));
+      await page.route("**/api/watchlist/facts/**", (r) => r.fulfill({ json: {
+        items: [{ id: 1, type: "movie", minutes: 139, genres: [18], services: [], gone: false }],
+        unchecked: 0,
+        next: null,
+      } satisfies WatchlistFactsDTO }));
+    },
+  },
+  {
     // tonight-filters: the filters on, with a title that passes and one that can't be judged.
     name: "watchlist-filtered", path: "/watchlist", title: "Watchlist",
     setup: async (page) => {
       await page.addInitScript(() => sessionStorage.setItem("watchlist_length", "100"));
       const entry = (id: number, title: string) => ({
-        id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, pinnedAt: null, addedAt: "2026-12-01T10:00:00Z",
+        id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, pinnedAt: null, note: "", addedAt: "2026-12-01T10:00:00Z",
       }) satisfies WatchlistEntryDTO;
       await page.route("**/api/watchlist/**", (r) => r.fulfill({ json: paginated([entry(1, "Short Film"), entry(2, "Unknown Length")]) }));
       await page.route("**/api/watchlist/facts/**", (r) => r.fulfill({ json: {
@@ -150,6 +167,18 @@ const PAGES: PageCase[] = [
     setup: (page) => page.route("**/api/lists/**", (r) => r.fulfill({ json: paginated([LIST]) })),
   },
   { name: "following", path: "/following", title: "Following" },
+  {
+    // follow-suggestions: a suggestion and a hidden person, with nobody followed.
+    name: "following-suggestions", path: "/following", title: "Following",
+    setup: async (page) => {
+      await page.route("**/api/follow-suggestions/**", (r) => r.fulfill({ json: [
+        { personId: 287, name: "Brad Pitt", profilePath: null, count: 14 },
+      ] satisfies FollowSuggestionDTO[] }));
+      await page.route("**/api/follow-suggestions/hidden/**", (r) => r.fulfill({ json: paginated([
+        { id: 1, personId: 500, name: "Tom Cruise", hiddenAt: "2026-12-01T10:00:00Z" },
+      ] satisfies HiddenSuggestionDTO[]) }));
+    },
+  },
   {
     name: "stats", path: "/stats", title: "Stats",
     setup: (page) => page.route("**/api/stats/**", (r) => r.fulfill({ json: STATS })),

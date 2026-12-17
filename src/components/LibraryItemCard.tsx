@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Card, Checkbox } from "antd";
+import { Card, Checkbox, Typography } from "antd";
 import MarqueeTitle from "./MarqueeTitle";
 import { POSTER_URL } from "../constants/ui";
 import { FONT_SIZE } from "../constants/typography";
@@ -16,6 +16,8 @@ interface Props {
   /** Plain-click/Enter navigation, so callers can pass click-time router state. */
   onOpen: () => void;
   tags?: ReactNode;
+  /** item-notes: the user's own line, under the title; nothing shown when blank. */
+  note?: string;
   actionButtons?: ReactNode;
   footer?: ReactNode;
   /** Select mode (library-bulk-actions): a checkbox replaces the action buttons. */
@@ -26,7 +28,7 @@ interface Props {
 }
 
 const LibraryItemCard = ({
-  posterPath, title, to, onOpen, tags, actionButtons, footer, selectable, selected, onSelect,
+  posterPath, title, to, onOpen, tags, note, actionButtons, footer, selectable, selected, onSelect,
 }: Props) => {
   // In select mode the card's own actions are hidden; the poster still opens the title.
   const actions = selectable ? (
@@ -65,11 +67,29 @@ const LibraryItemCard = ({
             <MarqueeTitle style={{ fontSize: FONT_SIZE.emphasis, lineHeight: "1.3" }}>{title}</MarqueeTitle>
           }
           description={
-            (tags || actions) && (
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4, gap: 8 }}>
-                <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{tags}</div>
-                <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>{actions}</div>
-              </div>
+            (note || tags || actions) && (
+              <>
+                {note && (
+                  // One line in the user's voice (italic, apart from the metadata
+                  // tags); the whole note stays in the DOM for screen readers
+                  // and shows on hover.
+                  <Typography.Text
+                    type="secondary"
+                    italic
+                    ellipsis={{ tooltip: note }}
+                    style={{ display: "block", fontSize: FONT_SIZE.caption, marginTop: 2 }}
+                  >
+                    {note}
+                  </Typography.Text>
+                )}
+                {(tags || actions) && (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4, gap: 8 }}>
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{tags}</div>
+                    {/* Wraps on a narrow card rather than pushing past its edge. */}
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>{actions}</div>
+                  </div>
+                )}
+              </>
             )
           }
         />

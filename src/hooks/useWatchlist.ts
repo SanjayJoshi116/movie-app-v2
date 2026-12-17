@@ -3,6 +3,7 @@ import userApi, { currentSessionGeneration, isCurrentSession } from "../api/user
 import { useLibraryCollection, type CollectionLoad } from "./useLibraryCollection";
 import type { WatchlistEntry, WatchlistEntryDTO, WatchlistInput } from "../types";
 import { titleKey } from "../utils/titleKey";
+import { EntryGoneError } from "../utils/entryGone";
 import { mediaLabel } from "../utils/mediaLabel";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
 import { removeManyAction, removeManyTitles } from "../utils/removeMany";
@@ -24,6 +25,7 @@ function toWatchlist(rows: WatchlistEntryDTO[]): CollectionLoad<WatchlistEntry[]
       voteAverage: item.voteAverage,
       addedAt: item.addedAt,
       pinnedAt: item.pinnedAt ?? null,
+      note: item.note ?? "",
     };
   });
   return { state, ids };
@@ -87,6 +89,7 @@ export function useWatchlist() {
       voteAverage: entry.voteAverage,
       addedAt: entry.addedAt,
       ...(entry.pinnedAt ? { pinnedAt: entry.pinnedAt } : {}),
+      ...(entry.note ? { note: entry.note } : {}),
     });
     if (!isCurrentSession(gen)) return false;
     // Already back (another tab or device): only a reload knows its row.
@@ -130,22 +133,36 @@ export function useWatchlist() {
     inflight.current.run(titleKey(entry.id, entry.type), () => restoreRaw(entry), "restore"),
   [restoreRaw, inflight]);
 
-  // watchlist-pins: shown only after the server accepted it (a full pin set
-  // is a 400 naming the limit). Shares the title's slot, so a pin queues
-  // behind a pending remove and reports its own outcome.
-  const setPinned = useCallback((id: number, type: string, pinned: boolean) =>
+  // A pin or a note (watchlist-pins, item-notes): shown only after the server
+  // accepted it (a full pin set or a too-long note is a 400). Shares the
+  // title's slot, so it queues behind a pending remove and reports its own
+  // outcome. A note for an entry removed meanwhile rejects with
+  // `EntryGoneError`, so its dialog doesn't report a save; a pin just skips.
+  const patchEntry = useCallback((
+    id: number, type: string, body: { pinned: boolean } | { note: string },
+    apply: (entry: WatchlistEntry, data: WatchlistEntryDTO) => WatchlistEntry, action: string,
+  ) =>
     inflight.current.run(titleKey(id, type), async () => {
       if (!isAuthenticated) return;
       const dbId = dbIdMap.current[titleKey(id, type)];
-      if (dbId == null) return;
+      if (dbId == null) {
+        if ("note" in body) throw new EntryGoneError("watchlist");
+        return;
+      }
       const gen = currentSessionGeneration();
-      const { data } = await userApi.patch<WatchlistEntryDTO>(`/watchlist/${dbId}/`, { pinned });
+      const { data } = await userApi.patch<WatchlistEntryDTO>(`/watchlist/${dbId}/`, body);
       if (!isCurrentSession(gen)) return;
-      setWatchlist((prev) => prev.map((i) => (
-        i.id === id && i.type === type ? { ...i, pinnedAt: data.pinnedAt ?? null } : i
-      )));
-    }, pinned ? "pin" : "unpin"),
+      setWatchlist((prev) => prev.map((i) => (i.id === id && i.type === type ? apply(i, data) : i)));
+    }, action),
   [isAuthenticated, setWatchlist, dbIdMap, inflight]);
+
+  const setPinned = useCallback((id: number, type: string, pinned: boolean) =>
+    patchEntry(id, type, { pinned }, (i, data) => ({ ...i, pinnedAt: data.pinnedAt ?? null }), pinned ? "pin" : "unpin"),
+  [patchEntry]);
+
+  const setNote = useCallback((id: number, type: string, note: string) =>
+    patchEntry(id, type, { note }, (i, data) => ({ ...i, note: data.note }), "note"),
+  [patchEntry]);
 
   // Several titles in one request per 500 (library-bulk-actions). Ordered like
   // a clear: waits for pending item writes, and writes started meanwhile wait.
@@ -166,5 +183,6 @@ export function useWatchlist() {
   // No toggle: every button runs the add or remove it showed (write-feedback).
   return {
     watchlist, isLoading, hasLoaded, error, add, remove, restore, clearAll, isIn, reload, applySnapshot, removeMany, setPinned,
+    setNote,
   };
 }

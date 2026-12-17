@@ -296,6 +296,11 @@ def parse_title_metadata(data, media_type):
     }
 
 
+def _profile_path(value):
+    """A TMDB image path ("/abc.jpg") or None: anything else is dropped."""
+    return value if isinstance(value, str) and value.startswith("/") and len(value) <= 500 else None
+
+
 def get_details_with_cast(media_id, media_type):
     """Return {genre_ids, original_language, release_year, runtime_minutes,
     top_cast} for a movie or TV show: one request serves both the metadata backfill and the
@@ -308,7 +313,9 @@ def get_details_with_cast(media_id, media_type):
         credits = data.get("aggregate_credits")
     # Read defensively: a malformed cast must never fail the title's metadata.
     cast = [
-        {"id": c["id"], "name": c["name"]}
+        # follow-suggestions: the photo path lets a suggestion show a face
+        # without fetching the person; null when TMDB has none.
+        {"id": c["id"], "name": c["name"], "profile_path": _profile_path(c.get("profile_path"))}
         for c in result_list(credits, "cast") if isinstance(c.get("name"), str) and c["name"]
     ][:3]
     return {**parse_title_metadata(data, media_type), "top_cast": cast}

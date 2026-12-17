@@ -3,6 +3,48 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.55.1] - 2026-12-17
+
+Review fixes for 0.55.0 before its commit: two faults from `/code-review` and the cleanups from `/simplify`. No migration.
+
+### Fixed
+- **Suggestions stay put after the first follow**: following someone from an empty Following page (or unfollowing the last person) rebuilt the suggestions, so they were fetched again behind a spinner and keyboard focus was lost. The section is now one element in one place, below the empty state and above the follows, as before.
+- **No false "Note saved"**: a note saved for a watchlist or list title removed meanwhile (here, or in another tab) closed the dialog with "Note saved" and wrote nothing. It now says "Dune is no longer on your watchlist." (or "…in this list.") and keeps the dialog open with the typed note (`EntryGoneError`, `src/utils/entryGone.ts`). Pins still skip silently: they show no success message.
+
+### Changed
+- Suggestions are asked for only once the follows and the hidden people have loaded: one request per visit, not up to three.
+- Hidden people load through `useLibraryCollection`, so a change in another tab reloads them quietly like every other collection.
+- Shared pieces instead of copies: one `NoteButton` for the Watchlist and list pages, one watchlist write for pins and notes (`patchEntry`), one list row lookup, one backup-comparison row for people. The watchlist and list item serializers use the model's `note` field instead of restating it.
+
+### Tests
+- `NoteDialog`: a title removed meanwhile. Run 2026-12-17 after the review and passing, for 0.55.0 and 0.55.1 together: the changed and direct Jest files (`FollowSuggestions`, `NoteDialog`, `FollowingPage`, `ProfileModalDangerZone`, `dialogsAxe`, `importSession`, `useLibraryFilters`, `backupDiff`, `crossTabSync`, `CrossTabSync`, `csvProperties`, `csvParse`, `backup` and the backup section files, `listTools`, `useWatchlist`, `useLists`, `PersonCardFollow`, `WatchlistPins`, `WatchlistPagination`, `WatchlistTonight`), the changed and direct pytest files one at a time (`test_follow_suggestions` 13, `test_item_notes` 11, `test_clear_library`, `test_e2e_mock_shapes`, `test_shared_title_metadata`, `test_watchlist`, `test_watchlist_pins`, `test_lists`, `test_library_limits`, `test_bulk_import`, `test_list_indexes`), the live TMDB check for the cast photo path, typecheck, lint, ruff and the migration check. e2e left to CI.
+
+### Docs
+- `docs/BUG_BACKLOG.md`: the review, and item 94 for what `/simplify` left (a cached suggestion count, keyed tables in `ProfileModal`, `NoteDialog` mounted only while open, one owner for the unhide messages). `CLAUDE.md`: a note write rejects when its title is gone. `README.md`, `features.txt`, `ideas.md`.
+- `/security-review` of the changes found nothing: every new endpoint is scoped to the signed-in user, the suggestion count reads only that user's watched titles, notes render as text and export through the formula guard.
+
+## [0.55.0] - 2026-12-17
+
+Follow suggestions from the people you keep watching, and notes on watchlist and list titles. Migrations `0049_hidden_suggestions` and `0050_item_notes`.
+
+### Added
+- **Follow suggestions** (`follow-suggestions`): the Following page suggests people who appear in the cast of at least 3 titles you've watched ("In 14 titles you've watched"), up to 20, most titles first, leaving out people you follow or hid. Follow uses the acting scope; "Not interested" hides a person for good, with Undo, and a Hidden people list beside the hidden titles restores them. Built from the cast the app already saved for watched titles, so it makes no TMDB calls; actors only, as crew isn't stored. The section shows only when there are suggestions, and a failed load shows an error with Retry.
+- **Notes on watchlist and list titles** (`item-notes`): a note of up to 200 characters on any watchlist or list entry, shown as one line on the card (the whole note for screen readers) and edited from the card's "Edit note" button. The page's search matches notes too.
+- `GET /api/follow-suggestions/` (own `follow_suggestions` throttle scope, 30/min), `GET/POST /api/follow-suggestions/hidden/`, `POST /api/follow-suggestions/hidden/bulk/`, `DELETE /api/follow-suggestions/hidden/<person_id>/`, and `PATCH /api/lists/<list>/items/<item>/` for a list item's note; the watchlist's `PATCH` takes `note` too.
+- `HiddenSuggestion` model (limit 1,000 people) and a `note` column on `WatchlistEntry` and `UserListItem`.
+
+### Changed
+- Saved cast entries keep the person's photo path (`profile_path`), so a suggestion shows a face without a fetch; entries saved before have none, and the card falls back to the placeholder.
+- `PersonCard` takes an optional line under the name, a follow scope and an extra action button.
+- Duplicate and Merge carry notes (a title the target already holds keeps its own); Save as list carries none. Undo of a watchlist removal restores its note.
+- The backup gains `hidden_people.csv` and a trailing `note` column in `watchlist.csv` and `lists/*.csv`; the Watchlist and list CSV exports carry `note` too. Older backups and files import unchanged, and a restore never changes an existing entry's note. Clear my library, the Danger Zone text, the restore comparison and cross-tab sync include hidden people.
+
+### Tests
+- New: `test_follow_suggestions.py`, `test_item_notes.py`, `FollowSuggestions`, `NoteDialog`, `hiddenPeopleBackup`; changed: `test_clear_library`, `test_e2e_mock_shapes`, `test_shared_title_metadata`, the live TMDB check for the cast photo path, `ProfileModalDangerZone`, `dialogsAxe`, `importSession`, `useLibraryFilters`, `FollowingPage`, `backupDiff`, `crossTabSync`, `csvProperties`, `listTools`, `followedStudiosBackup`, `servicesBackup`. e2e mocks carry `note` and the new endpoints; the axe scan covers the Following page with suggestions and the Watchlist with a noted title. Run and passing 2026-12-17 (see 0.55.1); e2e left to CI.
+
+### Docs
+- `README.md`, `features.txt`, `CLAUDE.md` (item notes and follow suggestions rules) and `CLAUDE_HISTORY.md`, `ideas.md` (22 and 6 built), `docs/BUG_BACKLOG.md`. OpenSpec `follow-suggestions` and `item-notes` are archived (2026-12-17) with specs synced: new `follow-suggestions` and `item-notes` specs, two requirements added to `data-backup`.
+
 ## [0.54.1] - 2026-12-17
 
 Review fixes for 0.54.0 before its commit: five faults from `/code-review` and the cleanups from `/simplify`. No migration.

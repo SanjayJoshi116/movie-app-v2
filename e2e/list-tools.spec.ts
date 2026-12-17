@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const item = (id: number, title: string, addedAt: string): UserListItemDTO => ({
-  id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, addedAt,
+  id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, addedAt, note: "",
 });
 
 /** A server for lists: GET answers what exists, POST creates, bulk adds. Returns each bulk body. */

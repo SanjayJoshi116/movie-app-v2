@@ -233,6 +233,7 @@ REST_FRAMEWORK = {
         # A first use of the Watchlist's filters asks until every title is looked up (500 / 20 requests).
         "watchlist_facts": "60/min",
         "followed_recs": "30/min",
+        "follow_suggestions": "30/min",
         "tmdb_library": "60/min",
         "tmdb_push": "60/min",
         "verify_email_send": "5/hour",

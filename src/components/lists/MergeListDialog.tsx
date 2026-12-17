@@ -45,6 +45,7 @@ export function MergeListDialog({ open, onClose, source, onSourceDeleting, onSou
       const { result } = await saveTitlesAsList({
         target: { id: target.id, name: target.name },
         titles: source.items,
+        keepNotes: true,
         guard,
       });
       const summary = listToolSummary(target.name, result);

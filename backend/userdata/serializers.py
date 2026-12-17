@@ -12,8 +12,8 @@ from rest_framework import serializers
 
 from . import library_limits
 from .models import (
-    MEDIA_TYPES, AbandonedEntry, DismissedRecommendation, FollowedPerson, MutedTitle, WatchlistEntry, WatchedEntry,
-    RatingEntry, StreamingService, UserList,
+    MEDIA_TYPES, NOTE_MAX_LENGTH, AbandonedEntry, DismissedRecommendation, FollowedPerson, MutedTitle, WatchlistEntry,
+    WatchedEntry, RatingEntry, StreamingService, UserList,
     UserListItem,
 )
 
@@ -202,7 +202,9 @@ class WatchlistEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
 
     class Meta:
         model = WatchlistEntry
-        fields = ("id", "mediaId", "mediaType", "title", "posterPath", "voteAverage", "addedAt", "pinned", "pinnedAt")
+        fields = (
+            "id", "mediaId", "mediaType", "title", "posterPath", "voteAverage", "addedAt", "pinned", "pinnedAt", "note",
+        )
         read_only_fields = ("id", "addedAt", "pinnedAt")
 
     def create(self, validated_data):
@@ -367,7 +369,7 @@ class UserListItemSerializer(MediaIdentityMixin, serializers.ModelSerializer):
 
     class Meta:
         model = UserListItem
-        fields = ("id", "mediaId", "mediaType", "title", "posterPath", "voteAverage", "addedAt")
+        fields = ("id", "mediaId", "mediaType", "title", "posterPath", "voteAverage", "addedAt", "note")
         read_only_fields = ("id", "addedAt")
 
 
@@ -398,6 +400,14 @@ class BulkWatchedEntrySerializer(BulkMediaEntrySerializer):
 
 class BulkWatchlistEntrySerializer(BulkMediaEntrySerializer):
     addedAt = _past_timestamp()
+    # item-notes: set only on the entries the import creates (bulk is create-only).
+    note = serializers.CharField(max_length=NOTE_MAX_LENGTH, allow_blank=True, default="")
+
+
+class ItemNoteSerializer(serializers.Serializer):
+    """item-notes: a list item's note, its only PATCHable field."""
+
+    note = serializers.CharField(max_length=NOTE_MAX_LENGTH, allow_blank=True)
 
 
 class BulkAbandonedEntrySerializer(BulkMediaEntrySerializer):
@@ -508,6 +518,17 @@ class FollowPersonInputSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=500, allow_blank=True, default="")
     profilePath = serializers.CharField(max_length=500, allow_null=True, allow_blank=True, required=False)
     scope = serializers.ChoiceField(choices=FollowedPerson.SCOPE_CHOICES, default=FollowedPerson.SCOPE_ALL)
+
+
+class HiddenSuggestionInputSerializer(serializers.Serializer):
+    """follow-suggestions: one person hidden from the suggestions."""
+
+    personId = serializers.IntegerField(min_value=1, max_value=INT32_MAX)
+    name = serializers.CharField(max_length=500, allow_blank=True, default="")
+
+
+class BulkHiddenSuggestionSerializer(HiddenSuggestionInputSerializer):
+    hiddenAt = _past_timestamp()
 
 
 class FollowScopeInputSerializer(serializers.Serializer):

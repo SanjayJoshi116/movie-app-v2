@@ -99,6 +99,7 @@ const CSVListImportModal = ({ open, onClose, lockedListId }: Props) => {
             title: row.title,
             posterPath: found[i]!.posterPath,
             voteAverage: found[i]!.voteAverage ?? 0,
+            ...(row.note ? { note: row.note } : {}),
           })),
           () => undefined,
         ),

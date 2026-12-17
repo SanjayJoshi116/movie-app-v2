@@ -3,7 +3,7 @@ import ProfileModal from "../ProfileModal";
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
 import {
   clearLibrary, getAllEpisodeProgress, getDismissedRecommendations, getFollowedCompanies, getFollowedPeople, getMutedTitles,
-  getMyServices,
+  getHiddenSuggestions, getMyServices,
 } from "../../api/userApi";
 import { downloadAllAsZip } from "../../utils/export";
 
@@ -62,6 +62,7 @@ jest.mock("../../api/userApi", () => ({
   getAllEpisodeProgress: jest.fn(() => Promise.resolve([])),
   getMutedTitles: jest.fn(() => Promise.resolve([])),
   getDismissedRecommendations: jest.fn(() => Promise.resolve([])),
+  getHiddenSuggestions: jest.fn(() => Promise.resolve([])),
   getFollowedCompanies: jest.fn(() => Promise.resolve([])),
   getMyServices: jest.fn(),
   clearLibrary: jest.fn(), deleteAccount: jest.fn(),
@@ -85,6 +86,7 @@ beforeEach(() => {
   (getAllEpisodeProgress as jest.Mock).mockResolvedValue([]);
   (getMutedTitles as jest.Mock).mockResolvedValue([]);
   (getDismissedRecommendations as jest.Mock).mockResolvedValue([]);
+  (getHiddenSuggestions as jest.Mock).mockResolvedValue([]);
   (getFollowedCompanies as jest.Mock).mockResolvedValue([]);
   (getMyServices as jest.Mock).mockResolvedValue({ data: [] });
   (downloadAllAsZip as jest.Mock).mockResolvedValue(undefined);

@@ -16,7 +16,7 @@ const WATCHED = {
 } satisfies WatchedEntryDTO;
 const LISTED = {
   id: 2, mediaId: 550, mediaType: "movie", title: "Fight Club", posterPath: null, voteAverage: 8.4,
-  pinnedAt: "2026-01-02T00:00:00Z", addedAt: "2026-01-01T00:00:00Z",
+  pinnedAt: "2026-01-02T00:00:00Z", note: "", addedAt: "2026-01-01T00:00:00Z",
 } satisfies WatchlistEntryDTO;
 
 const UP_NEXT = {

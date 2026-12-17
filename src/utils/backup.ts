@@ -54,6 +54,13 @@ export interface BackupDismissed {
   dismissedAt?: string;
 }
 
+/** A person hidden from follow suggestions (follow-suggestions): hidden_people.csv. */
+export interface BackupHiddenPerson {
+  personId: number;
+  name: string;
+  hiddenAt?: string;
+}
+
 /** One show's episode progress as stored in a backup. */
 export interface BackupProgress {
   showId: number;
@@ -71,6 +78,8 @@ export interface BackupSocial {
   muted?: BackupMuted[];
   /** Titles hidden from For You: dismissed.csv. */
   dismissed?: BackupDismissed[];
+  /** People hidden from follow suggestions: hidden_people.csv. */
+  hiddenPeople?: BackupHiddenPerson[];
   /** Followed studios: followed_studios.csv. */
   followedStudios?: BackupStudio[];
   /** The user's streaming services: services.csv. */
@@ -102,15 +111,18 @@ export interface BackupContents {
   muted: BackupMuted[];
   /** Empty for backups without dismissed.csv. */
   dismissed: BackupDismissed[];
+  /** Empty for backups without hidden_people.csv (follow-suggestions). */
+  hiddenPeople: BackupHiddenPerson[];
   /** Empty for backups without followed_studios.csv (follow-studios). */
   followedStudios: BackupStudio[];
   /** Empty for backups without services.csv (my-services). */
   services: BackupService[];
 }
 
-const LIST_COLUMNS = ["tmdb_id", "title", "type", "vote_average", "added_at", "poster_path"];
-// watchlist-pins: appended, so older readers still read the rest.
-const WATCHLIST_COLUMNS = [...LIST_COLUMNS, "pinned_at"];
+const ITEM_COLUMNS = ["tmdb_id", "title", "type", "vote_average", "added_at", "poster_path"];
+// watchlist-pins, then item-notes: appended, so older readers still read the rest.
+const LIST_COLUMNS = [...ITEM_COLUMNS, "note"];
+const WATCHLIST_COLUMNS = [...ITEM_COLUMNS, "pinned_at", "note"];
 
 /** A file name for each list, unique case-insensitively (Windows/macOS unzip). */
 function listFileNames(lists: UserList[]): string[] {
@@ -143,7 +155,7 @@ export function buildBackupZip(
     csvOrHeader(
       watchlist.map((i) => ({
         tmdb_id: i.id, title: i.title, type: i.type, vote_average: i.voteAverage, added_at: i.addedAt,
-        poster_path: i.posterPath ?? "", pinned_at: i.pinnedAt ?? "",
+        poster_path: i.posterPath ?? "", pinned_at: i.pinnedAt ?? "", note: i.note ?? "",
       })),
       WATCHLIST_COLUMNS,
     ),
@@ -237,6 +249,14 @@ export function buildBackupZip(
   );
 
   zip.file(
+    "hidden_people.csv",
+    csvOrHeader(
+      (social.hiddenPeople ?? []).map((h) => ({ person_id: h.personId, name: h.name, hidden_at: h.hiddenAt ?? "" })),
+      ["person_id", "name", "hidden_at"],
+    ),
+  );
+
+  zip.file(
     "episode_progress.csv",
     csvOrHeader(
       social.episodeProgress.map((p) => ({ show_id: p.showId, season: p.season, episode: p.episode })),
@@ -249,7 +269,10 @@ export function buildBackupZip(
     zip.file(
       files[idx]!,
       csvOrHeader(
-        list.items.map((i) => ({ tmdb_id: i.id, title: i.title, type: i.type, vote_average: i.voteAverage, added_at: i.addedAt, poster_path: i.posterPath ?? "" })),
+        list.items.map((i) => ({
+          tmdb_id: i.id, title: i.title, type: i.type, vote_average: i.voteAverage, added_at: i.addedAt,
+          poster_path: i.posterPath ?? "", note: i.note ?? "",
+        })),
         LIST_COLUMNS,
       ),
     );
@@ -390,6 +413,17 @@ async function readDismissed(zip: JSZip): Promise<BackupDismissed[]> {
   return out;
 }
 
+async function readHiddenPeople(zip: JSZip): Promise<BackupHiddenPerson[]> {
+  const out: BackupHiddenPerson[] = [];
+  for (const r of await readRecords(zip, "hidden_people.csv")) {
+    const personId = parseId(r.person_id);
+    if (personId === null) continue; // that row only
+    const hiddenAt = normalizeWatchedAt(r.hidden_at ?? "");
+    out.push({ personId, name: parseTitle(r.name), ...(hiddenAt ? { hiddenAt } : {}) });
+  }
+  return out;
+}
+
 async function readEpisodeProgress(zip: JSZip): Promise<BackupProgress[]> {
   const out: BackupProgress[] = [];
   for (const r of await readRecords(zip, "episode_progress.csv")) {
@@ -421,7 +455,7 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
 
   const csvFiles = listCSVFiles(zip);
   const hasData =
-    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "followed_studios.csv", "services.csv", "episode_progress.csv", "muted.csv", "dismissed.csv"].some((f) => zip.file(f)) ||
+    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "followed_studios.csv", "services.csv", "episode_progress.csv", "muted.csv", "dismissed.csv", "hidden_people.csv"].some((f) => zip.file(f)) ||
     csvFiles.length > 0;
   if (!hasData && !manifest) {
     throw new Error("No recognizable CSV files found. Expected watchlist.csv, watched.csv, or lists/*.csv.");
@@ -458,6 +492,7 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
     episodeProgress: await readEpisodeProgress(zip),
     muted: await readMuted(zip),
     dismissed: await readDismissed(zip),
+    hiddenPeople: await readHiddenPeople(zip),
     followedStudios: await readFollowedStudios(zip),
     services: await readServices(zip),
   };

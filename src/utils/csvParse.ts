@@ -1,5 +1,5 @@
 import type { MediaType } from "../types";
-import { INT32_MAX } from "../constants/limits";
+import { INT32_MAX, NOTE_MAX_LENGTH } from "../constants/limits";
 import { FOLLOW_SCOPES, type FollowScope } from "../constants/followScopes";
 
 export interface ParsedEntry {
@@ -17,6 +17,8 @@ export interface ParsedEntry {
   runtimeMinutes?: number;
   /** From a `platform` column (Watched export), trimmed. */
   platform?: string;
+  /** From a `note` column (Watchlist and list exports, item-notes). */
+  note?: string;
 }
 
 /** One row of a CINE DB backup CSV (watchlist, watched, ratings or a list). */
@@ -38,6 +40,8 @@ export interface BackupRow {
   userRating?: number;
   review?: string;
   ratedAt?: string;
+  /** Watchlist and list rows (item-notes). */
+  note?: string;
 }
 
 const DELIMITERS = [",", ";", "\t"] as const;
@@ -193,6 +197,12 @@ function parseBoundedText(raw: string | undefined, max: number): string | undefi
   return s && charLength(s) <= max ? s : undefined;
 }
 
+/** An item note (item-notes): trimmed, undefined when blank or over the
+ *  server's limit (that row's note only; never cut mid-sentence). */
+export function parseNote(raw: string | undefined): string | undefined {
+  return parseBoundedText(raw, NOTE_MAX_LENGTH);
+}
+
 /** A personal rating: 0.5–10 on a half step, else undefined. */
 function parseUserRating(raw: string | undefined): number | undefined {
   const s = (raw ?? "").trim();
@@ -287,6 +297,7 @@ export function parseCSVForImport(text: string): { rows: ParsedEntry[]; error: s
   const platformCol = headers.indexOf("platform");
   const posterCol = headers.indexOf("poster_path");
   const voteCol = headers.indexOf("vote_average");
+  const noteCol = headers.indexOf("note");
 
   if (idCol === -1) {
     return {
@@ -326,6 +337,8 @@ export function parseCSVForImport(text: string): { rows: ParsedEntry[]; error: s
     // The export's score: with a poster too, the row needs no TMDB lookup.
     const vote = voteCol === -1 ? undefined : parseScore(cols[voteCol]);
     if (vote !== undefined) row.voteAverage = vote;
+    const note = noteCol === -1 ? undefined : parseNote(cols[noteCol]);
+    if (note) row.note = note;
     rows.push(row);
   }
 
@@ -396,6 +409,8 @@ export function parseBackupCSV(text: string): BackupRow[] {
     if (review !== undefined && charLength(review) <= MAX_REVIEW_LENGTH) row.review = review;
     const ratedAt = normalizeWatchedAt(optional(cols, "rated_at") ?? "");
     if (ratedAt) row.ratedAt = ratedAt;
+    const note = parseNote(optional(cols, "note"));
+    if (note) row.note = note;
     rows.push(row);
   }
   return rows;

@@ -66,7 +66,7 @@ test("w on a focused card adds it to the watchlist", async ({ page }) => {
         status: 201,
         json: {
           id: 1, mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: null,
-          voteAverage: 7, addedAt: "2026-12-12T10:00:00Z", pinnedAt: null,
+          voteAverage: 7, note: "", addedAt: "2026-12-12T10:00:00Z", pinnedAt: null,
         } satisfies WatchlistEntryDTO,
       });
     }

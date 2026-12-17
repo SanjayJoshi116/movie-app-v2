@@ -11,6 +11,9 @@ import { useLibraryFilters } from "../hooks/useLibraryFilters";
 import { SectionRow } from "./RecommendationsPage";
 import { MutedTitlesSection } from "../components/MutedTitlesSection";
 import { FollowedStudiosSection } from "../components/FollowedStudiosSection";
+import { FollowSuggestions } from "../components/FollowSuggestions";
+import { HiddenPeopleSection } from "../components/HiddenPeopleSection";
+import { useHiddenSuggestions } from "../hooks/useHiddenSuggestions";
 import { pageVariants, RATING_GOLD } from "../constants/ui";
 import { LoadError } from "../components/LoadError";
 import { personLabel } from "../utils/personLabel";
@@ -29,6 +32,8 @@ function FollowingPage() {
   usePageTitle("Following");
   const navigate = useNavigate();
   const { followed, loading, error, retry } = useFollowedPeople();
+  // follow-suggestions: one list for the suggestions and the hidden list.
+  const hiddenPeople = useHiddenSuggestions();
   const [recSections, setRecSections] = useState<PersonalizedRecSection[]>([]);
   const [recError, setRecError] = useState(false);
   const [recRetry, setRecRetry] = useState(0);
@@ -85,7 +90,7 @@ function FollowingPage() {
         </Title>
       </div>
 
-      {followed.length === 0 ? (
+      {followed.length === 0 && (
         <Empty
           image={<UserAddOutlined style={{ fontSize: 48, color: RATING_GOLD }} />}
           description="You're not following anyone yet. Visit an actor or director's page and click Follow."
@@ -93,7 +98,12 @@ function FollowingPage() {
         >
           <Button type="primary" onClick={() => navigate("/people")}>Browse People</Button>
         </Empty>
-      ) : (
+      )}
+      {/* follow-suggestions: below the empty state, above the follows and their
+          filters. One element in one place, so the first follow (or the last
+          unfollow) doesn't remount it: no refetch, no spinner, focus kept. */}
+      <FollowSuggestions hiddenPeople={hiddenPeople} />
+      {followed.length > 0 && (
         <>
           <FilterBar
             search={{ value: search, onChange: setSearch, id: "following-search", placeholder: "Search people…" }}
@@ -150,6 +160,7 @@ function FollowingPage() {
       <FollowedStudiosSection />
       {/* Shown with no follows too: mutes outlive the follows they came from. */}
       <MutedTitlesSection />
+      <HiddenPeopleSection hiddenPeople={hiddenPeople} />
     </motion.div>
   );
 }

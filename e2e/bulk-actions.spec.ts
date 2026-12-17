@@ -7,7 +7,7 @@ import type { BulkImportResponseDTO, WatchlistEntryDTO } from "../src/types/doma
 
 const entry = (n: number): WatchlistEntryDTO => ({
   id: n, mediaId: 500 + n, mediaType: "movie", title: `Title ${n}`, posterPath: null, voteAverage: 7,
-  pinnedAt: null, addedAt: new Date(Date.UTC(2026, 0, 10) - n * 60_000).toISOString(),
+  pinnedAt: null, note: "", addedAt: new Date(Date.UTC(2026, 0, 10) - n * 60_000).toISOString(),
 });
 const ENTRIES = [1, 2, 3, 4, 5, 6].map(entry);
 

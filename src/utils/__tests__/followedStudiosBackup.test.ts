@@ -32,7 +32,7 @@ it("compares with the account and restores only the missing ones", async () => {
   const contents = await roundTrip(buildBackupZip([], [], [], [], undefined, { followed: [], episodeProgress: [], followedStudios: studios }));
   const account: AccountSnapshot = {
     watchlist: [], watched: [], ratings: [], didntFinish: [], lists: [], followed: [], episodeProgress: [],
-    muted: [], dismissed: [], followedStudios: [{ companyId: 41077 }], services: [],
+    muted: [], dismissed: [], hiddenPeople: [], followedStudios: [{ companyId: 41077 }], services: [],
   };
   const diff = diffBackup(contents, account);
   const section = diff.sections.find((s) => s.key === "followedStudios");

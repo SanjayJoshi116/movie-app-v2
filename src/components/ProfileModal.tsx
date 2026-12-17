@@ -37,11 +37,12 @@ import { DevicesTab } from "./DevicesTab";
 import { LibraryRepair } from "./LibraryRepair";
 import { notifyEpisodeProgressChanged } from "../hooks/useEpisodeProgress";
 import { notifyDismissedChanged } from "../hooks/useDismissedRecommendations";
+import { notifyHiddenPeopleChanged } from "../hooks/useHiddenSuggestions";
 import { MutedTitlesContext } from "../context/MutedTitlesContext";
 import { downloadAllAsZip } from "../utils/export";
 import {
   getTMDBAuthStatus, type TMDBAuthStatus, getTMDBRequestToken, disconnectTMDB, uploadAvatar, removeAvatar,
-  getFollowedPeople, getFollowedCompanies, getAllEpisodeProgress, getMutedTitles, getDismissedRecommendations, getMyServices, clearLibrary, deleteAccount, currentSessionGeneration, isCurrentSession,
+  getFollowedPeople, getFollowedCompanies, getAllEpisodeProgress, getMutedTitles, getDismissedRecommendations, getHiddenSuggestions, getMyServices, clearLibrary, deleteAccount, currentSessionGeneration, isCurrentSession,
   sendVerificationEmail,
   type ClearLibraryResult,
 } from "../api/userApi";
@@ -70,6 +71,7 @@ const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const SOCIAL_PARTS = {
   followed: "followed people", progress: "episode progress", muted: "titles hidden from notifications",
   dismissed: "titles hidden from For You", studios: "followed studios", services: "streaming services",
+  hiddenPeople: "people hidden from suggestions",
 };
 
 /** "Removed 120 watched, 3 lists (14 items)…" from a clear's counts. */
@@ -86,6 +88,7 @@ function clearSummary(r: ClearLibraryResult): string {
     r.didntFinish && `${r.didntFinish} from Didn't finish`,
     r.muted && `${r.muted} hidden from notifications`,
     r.dismissed && `${r.dismissed} hidden from For You`,
+    r.hiddenPeople && `${r.hiddenPeople} hidden from suggestions`,
   ].filter(Boolean);
   return parts.length ? `Library cleared: removed ${parts.join(", ")}.` : "Your library was already empty.";
 }
@@ -172,9 +175,9 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
       // Follows and episode progress have no always-loaded context (the
       // followed-people provider is lazy on purpose): read them now, and
       // refuse to write a backup without them, like the parts above.
-      const [followed, progress, muted, dismissed, studios, services] = await Promise.allSettled([
+      const [followed, progress, muted, dismissed, studios, services, hiddenPeople] = await Promise.allSettled([
         getFollowedPeople(), getAllEpisodeProgress(), getMutedTitles(), getDismissedRecommendations(),
-        getFollowedCompanies(), getMyServices(),
+        getFollowedCompanies(), getMyServices(), getHiddenSuggestions(),
       ]);
       const socialFailed = [
         ...(followed.status === "rejected" ? [SOCIAL_PARTS.followed] : []),
@@ -183,11 +186,13 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         ...(dismissed.status === "rejected" ? [SOCIAL_PARTS.dismissed] : []),
         ...(studios.status === "rejected" ? [SOCIAL_PARTS.studios] : []),
         ...(services.status === "rejected" ? [SOCIAL_PARTS.services] : []),
+        ...(hiddenPeople.status === "rejected" ? [SOCIAL_PARTS.hiddenPeople] : []),
       ];
       // Spelled out per part (not socialFailed.length) so TS narrows each to fulfilled.
       if (
         followed.status === "rejected" || progress.status === "rejected" || muted.status === "rejected"
         || dismissed.status === "rejected" || studios.status === "rejected" || services.status === "rejected"
+        || hiddenPeople.status === "rejected"
       ) {
         setExportBlocked(socialFailed);
         return;
@@ -213,6 +218,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
             companyId: c.companyId, name: c.name, logoPath: c.logoPath, followedAt: c.followedAt,
           })),
           services: services.value.data,
+          hiddenPeople: hiddenPeople.value.map((h) => ({ personId: h.personId, name: h.name, hiddenAt: h.hiddenAt })),
         },
       );
     } catch {
@@ -296,6 +302,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
       reloadFollowedStudios?.();
       reloadServices?.();
       notifyDismissedChanged("cleared");
+      notifyHiddenPeopleChanged();
       notifyEpisodeProgressChanged();
     } catch (err) {
       if (!isCurrentSession(generation)) return;
@@ -671,8 +678,8 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
       {sectionHeader(<ClearOutlined />, "Clear my library")}
       <Typography.Text type="secondary" style={dangerText}>
         Removes your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people and
-        studios, streaming services, episode progress and titles hidden from notifications or For You. Your account,
-        profile, photo and TMDB connection stay.
+        studios, streaming services, episode progress, titles hidden from notifications or For You and people hidden
+        from suggestions. Your account, profile, photo and TMDB connection stay.
       </Typography.Text>
       <Input.Password
         id="clear-library-password"
@@ -689,8 +696,8 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         description={
           <div style={{ maxWidth: 280 }}>
             Your watched history, watchlist, ratings, lists, Didn't finish shelf, followed people and studios, streaming
-            services, episode progress and titles hidden from notifications or For You are removed; your
-            account stays. This cannot be undone. Ratings already sent to TMDB stay on TMDB.
+            services, episode progress, titles hidden from notifications or For You and people hidden from suggestions
+            are removed; your account stays. This cannot be undone. Ratings already sent to TMDB stay on TMDB.
           </div>
         }
         onConfirm={handleClearLibrary}

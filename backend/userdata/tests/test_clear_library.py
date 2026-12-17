@@ -14,6 +14,7 @@ from userdata.models import (
     EpisodeProgress,
     FollowedCompany,
     FollowedPerson,
+    HiddenSuggestion,
     LoginFailure,
     MutedTitle,
     RatingEntry,
@@ -29,7 +30,7 @@ PASSWORD = "Xk9#mQ2vTz8p"
 URL = "/api/auth/clear-library/"
 CLEARED = (
     WatchedEntry, WatchlistEntry, RatingEntry, UserListItem, UserList, FollowedPerson, EpisodeProgress, AbandonedEntry,
-    MutedTitle, DismissedRecommendation, FollowedCompany, StreamingService,
+    MutedTitle, DismissedRecommendation, FollowedCompany, StreamingService, HiddenSuggestion,
 )
 
 
@@ -67,6 +68,7 @@ def _fill(user, n=2):
     DismissedRecommendation.objects.bulk_create(
         [DismissedRecommendation(user=user, media_id=300 + i, media_type="movie", title="d") for i in range(1, n + 1)]
     )
+    HiddenSuggestion.objects.bulk_create([HiddenSuggestion(user=user, person_id=i, name="h") for i in range(1, n + 1)])
 
 
 def _owned(user):
@@ -83,12 +85,13 @@ def _owned(user):
         "didntFinish": AbandonedEntry.objects.filter(user=user).count(),
         "muted": MutedTitle.objects.filter(user=user).count(),
         "dismissed": DismissedRecommendation.objects.filter(user=user).count(),
+        "hiddenPeople": HiddenSuggestion.objects.filter(user=user).count(),
     }
 
 
 ZERO = dict.fromkeys(
     ("watched", "watchlist", "ratings", "lists", "listItems", "followed", "followedStudios", "services",
-     "episodeProgress", "didntFinish", "muted", "dismissed"), 0,
+     "episodeProgress", "didntFinish", "muted", "dismissed", "hiddenPeople"), 0,
 )
 
 
@@ -114,7 +117,7 @@ class ClearLibraryTests(APITestCase):
         self.assertEqual(res.data, {
             "watched": 2, "watchlist": 2, "ratings": 2, "lists": 2,
             "listItems": 6, "followed": 2, "followedStudios": 2, "services": 2, "episodeProgress": 2,
-            "didntFinish": 2, "muted": 2, "dismissed": 2,
+            "didntFinish": 2, "muted": 2, "dismissed": 2, "hiddenPeople": 2,
         })
         self.assertEqual(_owned(self.user), ZERO)
         refresh.assert_called_once_with(self.user.id)

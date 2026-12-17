@@ -38,7 +38,7 @@ const LIST_PAGE = { results: MOVIES, total_pages: 1, total_results: MOVIES.lengt
 
 const WATCHLIST: WatchlistEntryDTO[] = MOVIES.slice(0, 6).map((m, i) => ({
   id: i + 1, mediaId: m.id, mediaType: "movie", title: m.title, posterPath: m.poster_path,
-  voteAverage: m.vote_average, addedAt: `2026-06-0${i + 1}T12:00:00Z`, pinnedAt: null,
+  voteAverage: m.vote_average, note: "", addedAt: `2026-06-0${i + 1}T12:00:00Z`, pinnedAt: null,
 }));
 
 const STATS: StatsData = {

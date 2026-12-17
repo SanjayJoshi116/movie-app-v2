@@ -10,7 +10,7 @@ from .bulk_import import bulk_import, timestamp_or_now
 from .bulk_remove import requested_rows
 from .models import UserList, UserListItem
 from .pagination import DefaultPagination
-from .serializers import BulkWatchlistEntrySerializer, UserListSerializer, UserListItemSerializer
+from .serializers import BulkWatchlistEntrySerializer, ItemNoteSerializer, UserListSerializer, UserListItemSerializer
 
 
 @api_view(["GET", "POST"])
@@ -73,6 +73,7 @@ def list_items_create(request, list_pk):
                 "title": serializer.validated_data["title"],
                 "poster_path": serializer.validated_data.get("poster_path"),
                 "vote_average": serializer.validated_data.get("vote_average", 0),
+                "note": serializer.validated_data.get("note", ""),
             },
         )
     except IntegrityError as error:
@@ -101,10 +102,11 @@ def list_items_bulk(request, list_pk):
             poster_path=item.get("posterPath"),
             vote_average=0 if vote_average is None else vote_average,
             added_at=timestamp_or_now(item.get("addedAt")),
+            note=item.get("note", ""),
         )
 
     # A list item's entry is a watchlist entry's: media identity, title,
-    # poster, vote and an optional addedAt.
+    # poster, vote, an optional addedAt and note.
     try:
         return bulk_import(
             request,
@@ -135,10 +137,17 @@ def list_items_bulk_remove(request, list_pk):
     return Response({"removed": removed})
 
 
-@api_view(["DELETE"])
+@api_view(["DELETE", "PATCH"])
 @permission_classes([IsAuthenticated])
 def list_items_detail(request, list_pk, item_pk):
     user_list = get_object_or_404(UserList, pk=list_pk, user=request.user)
     item = get_object_or_404(UserListItem, pk=item_pk, user_list=user_list)
+    if request.method == "PATCH":
+        # item-notes: the note is the one field a list item's owner edits.
+        body = ItemNoteSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        item.note = body.validated_data["note"]
+        item.save(update_fields=["note"])
+        return Response(UserListItemSerializer(item).data)
     item.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)

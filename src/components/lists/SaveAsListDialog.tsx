@@ -18,6 +18,8 @@ interface Props {
   titles: ListToolTitle[];
   /** Duplicate: keep each title's added date. */
   keepDates?: boolean;
+  /** Duplicate: keep each item's note (item-notes). */
+  keepNotes?: boolean;
   /** Duplicate: an empty list can be copied too. */
   allowEmpty?: boolean;
   /** Called with the new list once it is saved (Duplicate opens it). */
@@ -31,7 +33,7 @@ interface Props {
  * without a write or a message.
  */
 export function SaveAsListDialog({
-  open, onClose, heading, defaultName, defaultDescription = "", titles, keepDates, allowEmpty, onSaved,
+  open, onClose, heading, defaultName, defaultDescription = "", titles, keepDates, keepNotes, allowEmpty, onSaved,
 }: Props) {
   const { createList, reloadLists } = useListsContext();
   const { showSuccess, showError } = useToast();
@@ -59,6 +61,7 @@ export function SaveAsListDialog({
         target: { create: () => createList(values.name.trim(), (values.description ?? "").trim()) },
         titles,
         keepDates,
+        keepNotes,
         guard,
       });
       created = list;

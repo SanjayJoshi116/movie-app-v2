@@ -14,6 +14,7 @@ const FULL = {
   abandoned: "Didn't finish shelf is full",
   muted: "hidden-titles limit reached",
   dismissed: "For You hidden-titles limit reached",
+  hidden_people: "hidden-suggestions limit reached",
 } as const;
 
 /** A collection with a library limit (`library_limits.LIMITS` on the server). */

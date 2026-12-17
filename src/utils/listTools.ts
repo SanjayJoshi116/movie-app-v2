@@ -15,6 +15,8 @@ export const LIST_ITEM_LIMIT = 2_000;
 export type ListToolTitle = LibraryTitle & {
   /** Only Duplicate sends these, so the copy keeps the source's order and dates. */
   addedAt?: string;
+  /** item-notes: a list item's note, sent by Duplicate and Merge only. */
+  note?: string;
 };
 
 export interface SaveTitlesOptions {
@@ -23,6 +25,9 @@ export interface SaveTitlesOptions {
   titles: ListToolTitle[];
   /** Duplicate: keep each title's `addedAt`. Otherwise the titles are added now. */
   keepDates?: boolean;
+  /** Duplicate and Merge (item-notes): copy each list item's note. Never a
+   *  watchlist entry's: its note describes the watchlist entry, not a list. */
+  keepNotes?: boolean;
   guard: SessionGuard;
 }
 
@@ -42,7 +47,9 @@ export interface SaveTitlesResult {
  * `result.failed`, and the created list is kept. A session that ends mid-run
  * throws `SessionEndedError` before the next write.
  */
-export async function saveTitlesAsList({ target, titles, keepDates = false, guard }: SaveTitlesOptions): Promise<SaveTitlesResult> {
+export async function saveTitlesAsList({
+  target, titles, keepDates = false, keepNotes = false, guard,
+}: SaveTitlesOptions): Promise<SaveTitlesResult> {
   guard.check();
   let list: { id: number; name: string };
   if ("create" in target) {
@@ -62,6 +69,8 @@ export async function saveTitlesAsList({ target, titles, keepDates = false, guar
     posterPath: t.posterPath,
     voteAverage: t.voteAverage,
     ...(keepDates && t.addedAt ? { addedAt: t.addedAt } : {}),
+    // Merge: a title the target already has keeps its own note (bulk is create-only).
+    ...(keepNotes && t.note ? { note: t.note } : {}),
   }));
   const result = await bulkAddListItems(list.id, orderForImport(entries, (e) => e.addedAt), { guard });
   guard.check();

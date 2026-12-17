@@ -21,13 +21,14 @@ import TmdbImportModal from "../components/TmdbImportModal";
 import CSVImportAllModal from "../components/lists/CSVImportAllModal";
 import { useTmdbConnected } from "../hooks/useTmdbConnected";
 import { MarkWatchedModal } from "../components/MarkWatchedModal";
+import { NoteButton, NoteDialog } from "../components/NoteDialog";
 import LibraryItemCard from "../components/LibraryItemCard";
 import SkeletonCard from "../components/SkeletonCard";
 import { LoadError } from "../components/LoadError";
 import MediaGrid from "../components/MediaGrid";
 import { ConfirmIconButton } from "../components/ConfirmIconButton";
 import FilterBar from "../components/FilterBar";
-import { mediaTypeOf, useLibraryFilters } from "../hooks/useLibraryFilters";
+import { mediaTypeOf, titleAndNote, useLibraryFilters } from "../hooks/useLibraryFilters";
 import { SaveAsListDialog } from "../components/lists/SaveAsListDialog";
 import { LibrarySelectTools, SelectButton } from "../components/LibrarySelectTools";
 import { useSelectMode } from "../hooks/useSelection";
@@ -83,7 +84,7 @@ function WatchlistPage() {
     watchlist, removeFromWatchlist, clearAllWatchlist, getRating, isWatched,
   } = useAppContext();
   const idleIconColor = useActionIconColor();
-  const { isLoading, hasLoaded, error: loadError, reload, removeMany, setPinned } = useWatchlistContext();
+  const { isLoading, hasLoaded, error: loadError, reload, removeMany, setPinned, setNote } = useWatchlistContext();
   const {
     hasLoaded: watchedLoaded, isLoading: watchedLoading, error: watchedError, reload: reloadWatched,
     // Explicit add/remove, never toggle: a stale render can't run the opposite.
@@ -94,6 +95,8 @@ function WatchlistPage() {
   const rateTitle = useRateTitle();
   const [ratingTarget, setRatingTarget] = useState<RatingTarget | null>(null);
   const [pendingWatch, setPendingWatch] = useState<PendingWatch | null>(null);
+  // item-notes: the title whose note dialog is open; its note is read live.
+  const [noteTarget, setNoteTarget] = useState<{ id: number; type: MediaType; label: string } | null>(null);
   const [saveListOpen, setSaveListOpen] = useState(false);
   const [importOpen, setImportOpen] = useState<"imdb" | "tmdb" | "backup" | null>(null);
   // Asked only while the watchlist is loaded and empty (teaching-empty-states).
@@ -149,6 +152,7 @@ function WatchlistPage() {
       sortFns: SORT_FNS,
       defaultSort: "added-desc",
       getType: mediaTypeOf,
+      getSearchText: titleAndNote,
       extraFilter,
     });
 
@@ -205,6 +209,7 @@ function WatchlistPage() {
       added_at: i.addedAt,
       pinned_at: i.pinnedAt ?? "",
       watched: isWatched(i.id, i.type),
+      note: i.note ?? "",
     }));
     downloadCSV(rows, "watchlist.csv");
   };
@@ -225,6 +230,7 @@ function WatchlistPage() {
         selected={selectable && select.isSelected(item)}
         onSelect={(shift) => select.selection.toggle(titleKey(item.id, item.type), { shift })}
         onOpen={() => openTitle(item)}
+        note={item.note}
         tags={
           <>
             <Tag color={item.type === "movie" ? "blue" : "purple"} style={{ margin: 0 }}>
@@ -288,6 +294,7 @@ function WatchlistPage() {
                 aria-label={`${rating ? "Edit rating" : "Rate"}: ${label}`}
               />
             </Tooltip>
+            <NoteButton note={item.note} label={label} onClick={() => setNoteTarget({ id: item.id, type: item.type, label })} />
             <ConfirmIconButton
               title="Remove from watchlist?"
               onConfirm={async () => {
@@ -515,6 +522,13 @@ function WatchlistPage() {
       {importOpen === "imdb" && <ImdbImportModal open onClose={() => setImportOpen(null)} />}
       {importOpen === "tmdb" && <TmdbImportModal open onClose={() => setImportOpen(null)} />}
       {importOpen === "backup" && <CSVImportAllModal open onClose={() => setImportOpen(null)} />}
+      <NoteDialog
+        open={noteTarget !== null}
+        label={noteTarget?.label ?? ""}
+        note={(noteTarget && watchlist.find((i) => i.id === noteTarget.id && i.type === noteTarget.type)?.note) || ""}
+        onSave={async (note) => { if (noteTarget) await setNote(noteTarget.id, noteTarget.type, note); }}
+        onClose={() => setNoteTarget(null)}
+      />
       {ratingTarget && (
         <RatingModal
           title={ratingTarget.title}

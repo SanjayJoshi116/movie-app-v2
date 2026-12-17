@@ -9,7 +9,7 @@ import type { WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
 
 const WATCHLIST_ROW: WatchlistEntryDTO = {
   id: 1, mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: null, voteAverage: 7.5,
-  addedAt: "2026-12-01T10:00:00Z", pinnedAt: null,
+  note: "", addedAt: "2026-12-01T10:00:00Z", pinnedAt: null,
 };
 
 test("marking watched in one tab updates the Watchlist in the other", async ({ page, context }) => {

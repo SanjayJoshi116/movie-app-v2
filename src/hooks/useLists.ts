@@ -6,6 +6,7 @@ import { createInflight } from "../utils/inflight";
 import { guardedReload, type ReloadOptions } from "../utils/guardedReload";
 import type { UserList, UserListDTO, UserListItemDTO, WatchlistInput } from "../types";
 import { titleKey } from "../utils/titleKey";
+import { EntryGoneError } from "../utils/entryGone";
 import { mediaLabel } from "../utils/mediaLabel";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
 import { removeManyAction, removeManyTitles } from "../utils/removeMany";
@@ -23,9 +24,16 @@ function mapListData(data: UserListDTO[]): UserList[] {
       posterPath: i.posterPath,
       voteAverage: i.voteAverage,
       addedAt: i.addedAt,
+      note: i.note ?? "",
       _itemId: i.id,
     })),
   }));
+}
+
+/** The server id of a title's row in a list, if it is there. */
+function serverItemId(lists: UserList[], listId: number, itemId: number, type: string): number | undefined {
+  const list = lists.find((l) => l.id === listId);
+  return (list?.items.find((i) => i.id === itemId && i.type === type) as { _itemId?: number } | undefined)?._itemId;
 }
 
 export function useLists() {
@@ -168,11 +176,10 @@ export function useLists() {
   const removeFromList = useCallback((listId: number, itemId: number, type: string) =>
     inflight.current.group(listId).run(titleKey(itemId, type), async () => {
     if (!isAuthenticated) return;
-    const list = listsRef.current.find((l) => l.id === listId);
-    const item = list?.items.find((i) => i.id === itemId && i.type === type) as { _itemId?: number } | undefined;
-    if (!item?._itemId) return;
+    const rowId = serverItemId(listsRef.current, listId, itemId, type);
+    if (!rowId) return;
     const gen = currentSessionGeneration();
-    await userApi.delete(`/lists/${listId}/items/${item._itemId}/`);
+    await userApi.delete(`/lists/${listId}/items/${rowId}/`);
     if (!isCurrentSession(gen)) return;
     setLists((prev) =>
       prev.map((l) =>
@@ -194,6 +201,24 @@ export function useLists() {
       prev.map((l) => (l.id !== listId ? l : { ...l, items: [] }))
     );
   }, "clear"), [isAuthenticated, setLists]);
+
+  // item-notes: shown once the server accepted it (a too-long note is a 400).
+  // Shares the title's slot in the list's group, like its add and remove.
+  const setItemNote = useCallback((listId: number, itemId: number, type: string, note: string) =>
+    inflight.current.group(listId).run(titleKey(itemId, type), async () => {
+    if (!isAuthenticated) return;
+    const rowId = serverItemId(listsRef.current, listId, itemId, type);
+    // Removed meanwhile: the note dialog reports it instead of a save.
+    if (!rowId) throw new EntryGoneError("list");
+    const gen = currentSessionGeneration();
+    const { data } = await userApi.patch<UserListItemDTO>(`/lists/${listId}/items/${rowId}/`, { note });
+    if (!isCurrentSession(gen)) return;
+    setLists((prev) => prev.map((l) => (
+      l.id !== listId
+        ? l
+        : { ...l, items: l.items.map((i) => (i.id === itemId && i.type === type ? { ...i, note: data.note } : i)) }
+    )));
+  }, "note"), [isAuthenticated, setLists]);
 
   const isInList = useCallback((listId: number, id: number, type: string): boolean => {
     const list = lists.find((l) => l.id === listId);
@@ -228,6 +253,6 @@ export function useLists() {
 
   return {
     lists, isLoading, error, createList, deleteList, updateList, addToList, removeFromList, clearList, isInList,
-    reloadLists: fetchLists, applySnapshot, removeManyFromList,
+    reloadLists: fetchLists, applySnapshot, removeManyFromList, setItemNote,
   };
 }

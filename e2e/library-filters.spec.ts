@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const item = (id: number, title: string): UserListItemDTO => ({
-  id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, addedAt: "2024-01-01T10:00:00Z",
+  id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, note: "", addedAt: "2024-01-01T10:00:00Z",
 });
 
 const LISTS = [
@@ -77,7 +77,7 @@ test("a long Watchlist pages, and removing the last item on the last page moves 
   // 50 titles at the default 48 per page: page 2 holds two. Newest first.
   let entries: WatchlistEntryDTO[] = Array.from({ length: 50 }, (_, i) => ({
     id: 200 + i, mediaId: 2000 + i, mediaType: "movie", title: `Pick ${String(50 - i).padStart(2, "0")}`,
-    posterPath: null, voteAverage: 7, pinnedAt: null, addedAt: new Date(Date.UTC(2024, 0, 1) + (50 - i) * 3600_000).toISOString(),
+    posterPath: null, voteAverage: 7, pinnedAt: null, note: "", addedAt: new Date(Date.UTC(2024, 0, 1) + (50 - i) * 3600_000).toISOString(),
   }));
   await page.route("**/api/watchlist/**", (route) => {
     if (route.request().method() === "DELETE") {
@@ -131,9 +131,9 @@ async function pickType(page: import("@playwright/test").Page, label: "Movies" |
 test("the type filter filters the Watchlist", async ({ page }) => {
   const entries: WatchlistEntryDTO[] = [
     ...["Heat", "Alien", "Ronin"].map((title, i) => ({ id: 300 + i, mediaId: 3000 + i, mediaType: "movie" as const,
-      title, posterPath: null, voteAverage: 7, pinnedAt: null, addedAt: "2024-01-01T10:00:00Z" })),
+      title, posterPath: null, voteAverage: 7, pinnedAt: null, note: "", addedAt: "2024-01-01T10:00:00Z" })),
     ...["Severance", "Andor"].map((title, i) => ({ id: 310 + i, mediaId: 3100 + i, mediaType: "tv" as const,
-      title, posterPath: null, voteAverage: 8, pinnedAt: null, addedAt: "2024-01-02T10:00:00Z" })),
+      title, posterPath: null, voteAverage: 8, pinnedAt: null, note: "", addedAt: "2024-01-02T10:00:00Z" })),
   ];
   await page.route("**/api/watchlist/**", (route) => route.fulfill({ json: paginated(entries) }));
   await page.goto("/watchlist");

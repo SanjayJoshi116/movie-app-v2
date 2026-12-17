@@ -294,7 +294,7 @@ test.describe("Responsive layout", () => {
       api: "watchlist",
       entry: {
         id: 1, mediaId: 550, mediaType: "movie", title: "Fight Club", posterPath: null, voteAverage: 8.4,
-        pinnedAt: null, addedAt: "2024-01-15T10:00:00Z",
+        pinnedAt: null, note: "", addedAt: "2024-01-15T10:00:00Z",
       } satisfies WatchlistEntryDTO,
     },
     {

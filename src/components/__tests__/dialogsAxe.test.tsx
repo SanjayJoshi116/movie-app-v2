@@ -10,6 +10,7 @@ import ImdbImportModal from "../ImdbImportModal";
 import KeyboardHelp from "../KeyboardHelp";
 import { LibraryRepair } from "../LibraryRepair";
 import { MyServicesPicker } from "../MyServicesPicker";
+import { NoteDialog } from "../NoteDialog";
 import { fetchMovieDetails, fetchProviderList } from "../../api/tmdb";
 
 // axe-checks: the app's own dialogs, open, scanned for rule violations in
@@ -132,6 +133,12 @@ it("Edit Profile's My services picker, open", async () => {
   await screen.findByText("Hulu (not offered in United States)");
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "My services" }));
   await screen.findByTitle("Netflix");
+  await expectNoAxeViolations();
+});
+
+it("NoteDialog", async () => {
+  render(<NoteDialog open label="Dune" note="IMAX if possible" onSave={jest.fn()} onClose={jest.fn()} />);
+  await screen.findByRole("dialog");
   await expectNoAxeViolations();
 });
 

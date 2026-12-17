@@ -20,6 +20,8 @@ export interface WatchlistEntry {
   /** When it was pinned (watchlist-pins); null or absent = not pinned.
    *  Watchlist rows only: list items share this type and carry no pin. */
   pinnedAt?: string | null;
+  /** item-notes: the user's own line on a watchlist entry or list item; absent or "" = none. */
+  note?: string;
 }
 
 export type WatchlistInput = Omit<WatchlistEntry, "addedAt" | "pinnedAt">;
@@ -135,6 +137,8 @@ export interface WatchlistEntryDTO {
   voteAverage: number;
   addedAt: string;
   pinnedAt: string | null;
+  /** item-notes: the user's own line; "" = no note. */
+  note: string;
 }
 
 export interface AbandonedEntryDTO {
@@ -180,6 +184,8 @@ export interface UserListItemDTO {
   posterPath: string | null;
   voteAverage: number;
   addedAt: string;
+  /** item-notes: as on a watchlist entry. */
+  note: string;
 }
 
 export interface UserListDTO {
@@ -285,6 +291,23 @@ export interface MutedTitleDTO {
   mediaType: MediaType;
   title: string;
   mutedAt: string;
+}
+
+/** follow-suggestions: an actor in many of the user's watched titles. */
+export interface FollowSuggestionDTO {
+  personId: number;
+  name: string;
+  profilePath: string | null;
+  /** How many of the user's watched titles they're in. */
+  count: number;
+}
+
+/** follow-suggestions: a person hidden from the suggestions ("Not interested"). */
+export interface HiddenSuggestionDTO {
+  id: number;
+  personId: number;
+  name: string;
+  hiddenAt: string;
 }
 
 /** dismiss-recommendations: a title kept out of For You. */

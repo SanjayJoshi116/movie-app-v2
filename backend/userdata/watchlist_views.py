@@ -34,6 +34,7 @@ def watchlist_list(request):
             "title": serializer.validated_data["title"],
             "poster_path": serializer.validated_data.get("poster_path"),
             "vote_average": serializer.validated_data.get("vote_average", 0),
+            "note": serializer.validated_data.get("note", ""),
         },
     )
     return Response(
@@ -88,6 +89,7 @@ def bulk_watchlist(request):
             vote_average=0 if vote_average is None else vote_average,
             added_at=timestamp_or_now(item.get("addedAt")),
             pinned_at=item.get("pinnedAt"),
+            note=item.get("note", ""),
         )
 
     def unpin_beyond_room(user, ids):

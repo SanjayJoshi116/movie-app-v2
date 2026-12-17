@@ -2,7 +2,7 @@ import axios from "axios";
 import { fetchAllPages } from "../utils/fetchAllPages";
 import type { MediaType } from "../types";
 import type {
-  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedCompanyDTO, FollowedUpcomingDTO, MutedTitleDTO, SessionDTO, StreamingServiceDTO, WatchlistFactsDTO, WatchlistUpcomingDTO,
+  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedCompanyDTO, FollowedUpcomingDTO, FollowSuggestionDTO, HiddenSuggestionDTO, MutedTitleDTO, SessionDTO, StreamingServiceDTO, WatchlistFactsDTO, WatchlistUpcomingDTO,
 } from "../types/domain";
 import { deviceTimeZone } from "../utils/formatDate";
 import type { SnapshotFields } from "../utils/librarySnapshot";
@@ -410,6 +410,8 @@ export interface ClearLibraryResult {
   muted: number;
   /** Titles hidden from For You (dismiss-recommendations). */
   dismissed: number;
+  /** People hidden from follow suggestions (follow-suggestions). */
+  hiddenPeople: number;
 }
 
 /** Empty the whole library in one password-gated step (the account stays). */
@@ -564,6 +566,8 @@ export interface BulkImportEntry {
   addedAt?: string;
   /** Watchlist only (watchlist-pins). */
   pinnedAt?: string;
+  /** Watchlist and list items only (item-notes); set only on entries the import creates. */
+  note?: string;
   /** Didn't finish shelf only (did-not-finish). */
   abandonedAt?: string;
   watchedAt?: string;
@@ -1036,6 +1040,34 @@ export interface BulkDismissedEntry {
 /** Restore dismissed titles, create-only, keeping each dismissal's time. */
 export function bulkImportDismissed(entries: BulkDismissedEntry[], options?: BulkOptions): Promise<BulkImportResult> {
   return postBulkChunks("/recommendations/dismissed/bulk/", entries, options);
+}
+
+// ── Follow suggestions (follow-suggestions) ─────────────────────────────────
+
+/** Actors in many of the user's watched titles, not followed or hidden. */
+export const getFollowSuggestions = () => userApi.get<FollowSuggestionDTO[]>("/follow-suggestions/");
+
+export const getHiddenSuggestions = () =>
+  fetchAllPages<HiddenSuggestionDTO>(userApi, "/follow-suggestions/hidden/");
+
+export const hideSuggestion = (personId: number, name: string) =>
+  userApi.post<HiddenSuggestionDTO>("/follow-suggestions/hidden/", { personId, name });
+
+export const unhideSuggestion = (personId: number) =>
+  userApi.delete(`/follow-suggestions/hidden/${personId}/`);
+
+/** A hidden person in a backup restore. */
+export interface BulkHiddenSuggestionEntry {
+  personId: number;
+  name: string;
+  hiddenAt?: string;
+}
+
+/** Restore hidden people, create-only, keeping each one's hidden time. */
+export function bulkImportHiddenSuggestions(
+  entries: BulkHiddenSuggestionEntry[], options?: BulkOptions,
+): Promise<BulkImportResult> {
+  return postBulkChunks("/follow-suggestions/hidden/bulk/", entries, options);
 }
 
 export default userApi;

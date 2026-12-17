@@ -14,7 +14,7 @@
 
 export const SYNC_COLLECTIONS = [
   "watched", "watchlist", "ratings", "abandoned", "lists",
-  "followed", "followedStudios", "services", "muted", "dismissed", "episodeProgress", "notifications",
+  "followed", "followedStudios", "services", "muted", "dismissed", "hiddenPeople", "episodeProgress", "notifications",
 ] as const;
 
 export type SyncCollection = (typeof SYNC_COLLECTIONS)[number];
@@ -53,6 +53,7 @@ export function collectionsForWrite(method: string | undefined, url: string | un
   // The poster repair (library-repair): no ratings, they store no poster.
   if (path === "/library/snapshot/bulk/") return ["watchlist", "watched", "lists", "abandoned"];
   if (has("/followed-people/")) return ["followed", "notifications"];
+  if (has("/follow-suggestions/hidden/")) return ["hiddenPeople"];
   if (has("/followed-companies/")) return ["followedStudios", "notifications"];
   if (has("/my-services/")) return ["services"];
   if (has("/episode-progress/")) return ["episodeProgress", "notifications"];

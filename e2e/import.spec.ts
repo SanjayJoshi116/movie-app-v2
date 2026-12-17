@@ -105,7 +105,7 @@ function mockImportServer(page: Page, opts: { failWatchlistBulk?: boolean; failW
 const LOADED_WATCHLIST_ITEM = {
   id: 1, mediaId: 603, mediaType: "movie", title: "The Matrix", posterPath: null, voteAverage: 8.2,
   pinnedAt: null,
-  addedAt: "2023-01-01T10:00:00Z",
+  note: "", addedAt: "2023-01-01T10:00:00Z",
 } satisfies WatchlistEntryDTO;
 
 async function openProfile(page: Page, isMobile: boolean) {

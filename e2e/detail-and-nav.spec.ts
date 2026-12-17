@@ -19,7 +19,7 @@ test.describe("Library snapshots", () => {
     const bodies = await mockLibrarySnapshot(page);
     const entry = {
       id: 1, mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: null,
-      voteAverage: 0, pinnedAt: null, addedAt: "2026-01-01T00:00:00Z",
+      voteAverage: 0, pinnedAt: null, note: "", addedAt: "2026-01-01T00:00:00Z",
     } satisfies WatchlistEntryDTO;
     await page.route("**/api/watchlist/**", (route) => route.fulfill({ json: paginated([entry]) }));
     await page.route("**/api/tmdb/movie/100**", (route) =>
@@ -358,7 +358,7 @@ test.describe("Recent searches", () => {
 test.describe("Watchlist scroll restore", () => {
   const ENTRIES = Array.from({ length: 48 }, (_, i) => ({
     id: i + 1, mediaId: 1000 + i, mediaType: "movie", title: `Saved ${i + 1}`, posterPath: null,
-    voteAverage: 7, pinnedAt: null, addedAt: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
+    voteAverage: 7, pinnedAt: null, note: "", addedAt: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
   }) satisfies WatchlistEntryDTO);
   const LAST = ENTRIES[ENTRIES.length - 1]!;
 
@@ -483,7 +483,7 @@ test.describe("Add to List dialog", () => {
       if (route.request().method() === "POST") {
         added.push(new URL(route.request().url()).pathname);
         return route.fulfill({ status: 201, json: {
-          id: 9, mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: null, voteAverage: 7, addedAt: "2026-01-03T00:00:00Z",
+          id: 9, mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: null, voteAverage: 7, note: "", addedAt: "2026-01-03T00:00:00Z",
         } satisfies UserListItemDTO });
       }
       return route.fulfill({ json: paginated(LISTS) });

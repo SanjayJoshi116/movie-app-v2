@@ -5,7 +5,7 @@ import type { WatchlistEntryDTO } from "../src/types/domain";
 // whatever the sort.
 
 const entry = (id: number, title: string, addedAt: string): WatchlistEntryDTO => ({
-  id, mediaId: 500 + id, mediaType: "movie", title, posterPath: null, voteAverage: 7, pinnedAt: null, addedAt,
+  id, mediaId: 500 + id, mediaType: "movie", title, posterPath: null, voteAverage: 7, pinnedAt: null, addedAt, note: "",
 });
 
 test("pins a title into the band, which keeps it across sorts", async ({ page }) => {

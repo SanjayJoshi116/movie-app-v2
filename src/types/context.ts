@@ -89,4 +89,6 @@ export interface ListsContextType {
   applySnapshot(id: number, type: string, fields: SnapshotFields): void;
   /** Removes several titles from one list, 500 per request, ordered like a clear (library-bulk-actions). */
   removeManyFromList(listId: number, titles: { id: number; type: MediaType }[]): Promise<RemoveManyResult>;
+  /** item-notes: sets one item's note ("" removes it), shown once the server accepted it. */
+  setItemNote(listId: number, itemId: number, type: string, note: string): Promise<void>;
 }

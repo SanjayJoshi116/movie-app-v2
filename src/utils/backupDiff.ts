@@ -6,7 +6,8 @@
  * rows in both whose values differ ("changed") are shown for information.
  */
 import userApi, {
-  getAllEpisodeProgress, getDismissedRecommendations, getFollowedCompanies, getFollowedPeople, getMutedTitles, getMyServices,
+  getAllEpisodeProgress, getDismissedRecommendations, getFollowedCompanies, getFollowedPeople, getHiddenSuggestions, getMutedTitles,
+  getMyServices,
   type EpisodeProgressData,
 } from "../api/userApi";
 import type { MediaType, RatingEntryDTO, UserListDTO, WatchlistEntryDTO } from "../types";
@@ -35,6 +36,7 @@ export interface AccountSnapshot {
   episodeProgress: EpisodeProgressData[];
   muted: TitleRef[];
   dismissed: TitleRef[];
+  hiddenPeople: { personId: number }[];
   followedStudios: { companyId: number }[];
   services: { providerId: number }[];
 }
@@ -43,7 +45,10 @@ export interface AccountSnapshot {
  *  because a partial one would show titles the account has as missing. */
 export async function readAccountSnapshot(): Promise<AccountSnapshot> {
   const page = { pageSize: LIBRARY_PAGE_SIZE };
-  const [watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, followedStudios, services] =
+  const [
+    watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, hiddenPeople, followedStudios,
+    services,
+  ] =
     await Promise.all([
       fetchAllPages<TitleRef>(userApi, "/watchlist/", page),
       fetchAllPages<TitleRef>(userApi, "/watched/", page),
@@ -54,12 +59,13 @@ export async function readAccountSnapshot(): Promise<AccountSnapshot> {
       getAllEpisodeProgress(),
       getMutedTitles(),
       getDismissedRecommendations(),
+      getHiddenSuggestions(),
       getFollowedCompanies(),
       getMyServices(),
     ]);
   return {
-    watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, followedStudios,
-    services: services.data,
+    watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, hiddenPeople,
+    followedStudios, services: services.data,
   };
 }
 
@@ -102,7 +108,7 @@ export const restorableRatings = (rows: BackupRow[]) => rows.filter((r) => r.use
 
 export type SectionKey =
   | "watchlist" | "watched" | "ratings" | "didntFinish" | "followed" | "episodeProgress" | "muted" | "dismissed"
-  | "followedStudios" | "services" | `list:${number}`;
+  | "hiddenPeople" | "followedStudios" | "services" | `list:${number}`;
 
 /** A row the backup has and the account lacks: restorable, with a checkbox. */
 export interface MissingRow {
@@ -144,6 +150,7 @@ export const EMPTY_LIST_ROW = "@list";
 type MediaRef = { mediaId: number; mediaType?: MediaType; type?: MediaType };
 const mediaKey = (r: MediaRef) => titleKey(r.mediaId, (r.mediaType ?? r.type)!);
 const personKey = (r: { personId: number }) => `person:${r.personId}`;
+const personRow = (r: { personId: number; name?: string | null }, id: string): MissingRow => ({ id, label: personLabel(r.name, r.personId) });
 const showKey = (r: { showId: number }) => `show:${r.showId}`;
 const studioKey = (r: { companyId: number }) => `studio:${r.companyId}`;
 const serviceKey = (r: { providerId: number }) => `service:${r.providerId}`;
@@ -255,7 +262,7 @@ export function diffBackup(contents: BackupContents, snapshot: AccountSnapshot):
   add(contents.followed, () =>
     compareSection(
       "followed", "Following", contents.followed, snapshot.followed, personKey,
-      (p, id) => ({ id, label: personLabel(p.name, p.personId) }),
+      personRow,
     ));
   add(contents.followedStudios, () =>
     compareSection(
@@ -280,6 +287,11 @@ export function diffBackup(contents: BackupContents, snapshot: AccountSnapshot):
     compareSection("muted", "Hidden from notifications", contents.muted, snapshot.muted, mediaKey, mediaRow));
   add(contents.dismissed, () =>
     compareSection("dismissed", "Hidden from For You", contents.dismissed, snapshot.dismissed, mediaKey, mediaRow));
+  add(contents.hiddenPeople, () =>
+    compareSection(
+      "hiddenPeople", "Hidden from suggestions", contents.hiddenPeople, snapshot.hiddenPeople, personKey,
+      personRow,
+    ));
   return { sections, listPairing: paired };
 }
 
@@ -329,6 +341,7 @@ export function pickedContents(contents: BackupContents, picks: BackupPicks): Ba
     episodeProgress: keep("episodeProgress", contents.episodeProgress, showKey),
     muted: keep("muted", contents.muted, mediaKey),
     dismissed: keep("dismissed", contents.dismissed, mediaKey),
+    hiddenPeople: keep("hiddenPeople", contents.hiddenPeople, personKey),
   };
 }
 

@@ -14,7 +14,7 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from rest_framework.test import APITestCase
 
-from userdata.models import RatingEntry, UserList, UserListItem, WatchedEntry, WatchlistEntry
+from userdata.models import RatingEntry, TMDBMediaCache, UserList, UserListItem, WatchedEntry, WatchlistEntry
 from userdata.serializers import (
     AbandonedEntrySerializer,
     DismissedRecommendationSerializer,
@@ -118,6 +118,19 @@ class TSApiTypeTests(APITestCase):
         facts = self.client.get("/api/watchlist/facts/").json()
         self.assertEqual(interfaces["WatchlistFactsDTO"], set(facts))
         self.assertEqual(interfaces["WatchlistFactDTO"], set(facts["items"][0]))
+
+    def test_follow_suggestion_types_match_real_answers(self):
+        # Built by their views, not serializers (follow-suggestions).
+        user = User.objects.create_user(username="shapes", password="Xk9#mQ2vTz8p")
+        self.client.force_authenticate(user=user)
+        for media_id in (1, 2, 3):
+            TMDBMediaCache.objects.create(media_id=media_id, media_type="movie", top_cast=[{"id": 9, "name": "N"}])
+            WatchedEntry.objects.create(user=user, media_id=media_id, media_type="movie", title="T")
+        interfaces = _ts_interfaces()
+        suggestion = self.client.get("/api/follow-suggestions/").json()[0]
+        self.assertEqual(interfaces["FollowSuggestionDTO"], set(suggestion))
+        hidden = self.client.post("/api/follow-suggestions/hidden/", {"personId": 9}, format="json").json()
+        self.assertEqual(interfaces["HiddenSuggestionDTO"], set(hidden))
 
 
 class E2EMockShapeTests(APITestCase):

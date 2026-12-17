@@ -641,7 +641,9 @@ class TestLiveBackendShapes:
             )
             assert 1800 <= details["release_year"] <= 3000, f"{feature}: no release year"
             for c in details["top_cast"]:
-                assert_shape(feature, "top_cast", c, {"id": (int, REQ), "name": (str, REQ)})
+                assert_shape(
+                    feature, "top_cast", c, {"id": (int, REQ), "name": (str, REQ), "profile_path": (str, NULLABLE)},
+                )
 
     def test_recommendation_discover_by_family(self):
         # recommendations discover_mixed / _compute_personalized

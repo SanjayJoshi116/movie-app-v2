@@ -1,5 +1,5 @@
 import { renderHook, act } from "@testing-library/react";
-import { useLibraryFilters } from "../useLibraryFilters";
+import { useLibraryFilters, titleAndNote } from "../useLibraryFilters";
 import type { WatchlistEntry } from "../../types";
 
 const makeItem = (overrides: Partial<WatchlistEntry> = {}): WatchlistEntry => ({
@@ -192,5 +192,12 @@ describe("useLibraryFilters", () => {
       useLibraryFilters({ keyPrefix: "mykey", items: ITEMS, sortFns: SORT_FNS, defaultSort: "added-desc" })
     );
     expect(byTitle.current.filtered).toHaveLength(0);
+  });
+
+  // item-notes: Watchlist and list pages match the note too.
+  it("matches a title's note through titleAndNote", () => {
+    expect(titleAndNote({ title: "Heat", note: "watch with dad" })).toEqual(["Heat", "watch with dad"]);
+    expect(titleAndNote({ title: "Heat", note: "" })).toEqual(["Heat"]);
+    expect(titleAndNote({ title: "Heat" })).toEqual(["Heat"]);
   });
 });

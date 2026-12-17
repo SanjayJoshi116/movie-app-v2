@@ -22,6 +22,11 @@ MEDIA_TYPES = [("movie", "Movie"), ("tv", "TV Show")]
 MEDIA_TYPE_VALUES = [value for value, _ in MEDIA_TYPES]
 
 
+# item-notes: a watchlist entry's or list item's note, in characters. The
+# varchar bound is the check; serializers restate it (NOTE_MAX_LENGTH in TS).
+NOTE_MAX_LENGTH = 200
+
+
 def _title_checks(prefix):
     """media_type is movie/tv and media_id above 0."""
     return (
@@ -61,6 +66,8 @@ class WatchlistEntry(models.Model):
     # watchlist-pins: when the user pinned it (null = not pinned). The Pinned
     # band is ordered by it; no index, since only a pin write counts pins.
     pinned_at = models.DateTimeField(null=True, blank=True)
+    # item-notes: the user's own line ("watch with dad"); blank = no note.
+    note = models.CharField(max_length=NOTE_MAX_LENGTH, blank=True, default="")
 
     class Meta:
         unique_together = ("user", "media_id", "media_type")
@@ -231,6 +238,8 @@ class UserListItem(models.Model):
     vote_average = models.FloatField(default=0)
     # A default, not auto_now_add: bulk imports supply the original time.
     added_at = models.DateTimeField(default=timezone.now)
+    # item-notes: as on a watchlist entry.
+    note = models.CharField(max_length=NOTE_MAX_LENGTH, blank=True, default="")
 
     class Meta:
         unique_together = ("user_list", "media_id", "media_type")
@@ -256,7 +265,7 @@ class TMDBMediaCache(models.Model):
     media_id = models.IntegerField()
     media_type = models.CharField(max_length=10, choices=MEDIA_TYPES)
     genre_ids = models.JSONField(default=list)
-    top_cast = models.JSONField(default=list)  # [{id, name}, ...]
+    top_cast = models.JSONField(default=list)  # [{id, name, profile_path}, ...]; older rows lack the path
     # shared-title-metadata: the same details call fills WatchedEntry's
     # metadata, so the backfill copies these instead of asking TMDB again.
     # Null language marks a row stored before they were kept: never copied.
@@ -380,6 +389,26 @@ class FollowedPerson(models.Model):
 
     def __str__(self):
         return f"{self.user.username} follows {self.name}"
+
+
+class HiddenSuggestion(models.Model):
+    """follow-suggestions: a person the user doesn't want suggested to follow
+    ("Not interested"). The name is kept so the Following page can list them
+    without a TMDB call."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="hidden_suggestions")
+    person_id = models.IntegerField()
+    name = models.CharField(max_length=500, blank=True, default="")
+    # default, not auto_now_add: a backup restore supplies the original time.
+    hidden_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        unique_together = ("user", "person_id")
+        constraints = (models.CheckConstraint(condition=Q(person_id__gt=0), name="hidden_person_id_pos"),)
+        indexes = (models.Index(fields=["user", "-hidden_at", "-id"], name="hidden_user_date_idx"),)
+
+    def __str__(self):
+        return f"{self.user.username} hid {self.name}"
 
 
 class FollowedCompany(models.Model):

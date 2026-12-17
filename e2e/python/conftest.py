@@ -117,6 +117,7 @@ MOCK_WATCHLIST_ITEM = {
     "voteAverage": 8.4,
     "addedAt": "2024-01-15T10:00:00Z",
     "pinnedAt": None,
+    "note": "",
 }
 
 MOCK_WATCHED_ITEM = {
@@ -344,6 +345,10 @@ def mock_base_django_routes(page: Page) -> None:
     page.route("**/api/notifications/muted/**", lambda r: fulfill_json(r, paginated([])))
     # Titles hidden from For You: read by Export All and For You's Hidden list.
     page.route("**/api/recommendations/dismissed/**", lambda r: fulfill_json(r, paginated([])))
+    # follow-suggestions: none by default; the hidden people (Following page, Export All) registered
+    # after, so their narrower pattern wins.
+    page.route("**/api/follow-suggestions/**", lambda r: fulfill_json(r, []))
+    page.route("**/api/follow-suggestions/hidden/**", lambda r: fulfill_json(r, paginated([])))
     # Every show's progress (backup export); a TV page's own overrides it.
     page.route("**/api/episode-progress/**", lambda r: fulfill_json(r, paginated([])))
     # Home (personal-home): Continue watching (up-next) and the For You strip. Empty by default.

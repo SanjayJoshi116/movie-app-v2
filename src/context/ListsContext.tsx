@@ -7,17 +7,17 @@ export const ListsContext = createContext<ListsContextType | null>(null);
 export function ListsProvider({ children }: { children: ReactNode }) {
   const {
     lists, isLoading, error, createList, deleteList, updateList, addToList, removeFromList, clearList, isInList,
-    reloadLists, applySnapshot, removeManyFromList,
+    reloadLists, applySnapshot, removeManyFromList, setItemNote,
   } = useLists();
 
   const value = useMemo<ListsContextType>(
     () => ({
       lists, isLoading, error, createList, deleteList, updateList, addToList, removeFromList, clearList, isInList,
-      reloadLists, applySnapshot, removeManyFromList,
+      reloadLists, applySnapshot, removeManyFromList, setItemNote,
     }),
     [
       lists, isLoading, error, createList, deleteList, updateList, addToList, removeFromList, clearList, isInList,
-      reloadLists, applySnapshot, removeManyFromList,
+      reloadLists, applySnapshot, removeManyFromList, setItemNote,
     ]
   );
 

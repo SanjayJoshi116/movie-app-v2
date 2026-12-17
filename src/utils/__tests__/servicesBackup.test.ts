@@ -33,7 +33,7 @@ it("compares with the account and restores only the missing ones", async () => {
   const contents = await backupWith(services);
   const account: AccountSnapshot = {
     watchlist: [], watched: [], ratings: [], didntFinish: [], lists: [], followed: [], episodeProgress: [],
-    muted: [], dismissed: [], followedStudios: [], services: [{ providerId: 8 }],
+    muted: [], dismissed: [], hiddenPeople: [], followedStudios: [], services: [{ providerId: 8 }],
   };
   const diff = diffBackup(contents, account);
   expect(diff.sections.find((s) => s.key === "services")?.missing.map((r) => r.label)).toEqual(["Amazon Prime Video"]);

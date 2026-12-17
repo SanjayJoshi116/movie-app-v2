@@ -8,40 +8,25 @@ Priority weighs value against effort and fit with the current architecture, and 
 
 Every idea not yet built, as a summary; the priorities below hold the details (Watch together is under Parked). Remove a row when its idea is built or dropped.
 
-Each was checked against the code on 2026-12-15, and against what the app is: a private, self-hosted instance for a household. Ideas that need a public site, a scheduler, a paid service or a reader nobody is were dropped (see "Open ideas round" under Dropped after review). P2 was checked again on 2026-12-16: 198 was dropped, 19 moved to P3, and 9, 10, 11, 14, 17 and 31 were rescoped.
+Each was checked against the code on 2026-12-15, and against what the app is: a private, self-hosted instance for a household. Ideas that need a public site, a scheduler, a paid service or a reader nobody is were dropped (see "Open ideas round" under Dropped after review). P2 was checked again on 2026-12-16: 198 was dropped, 19 moved to P3, and 9, 10, 11, 14, 17 and 31 were rescoped. P3 was checked again on 2026-12-17: 26 and 25 were dropped, 19 was parked, and 22 moved to the front.
 
 | # | Idea | Effort | Section | Notes |
 |---|---|---|---|---|
-| 26 | Plex/Jellyfin scrobble | M | P3 | Merges 24 (URL tokens) as its first step |
-| 25 | Subscribable calendar feed | S–M | P3 | Needs 26's tokens |
-| 6 | Notes on watchlist and list items | S–M | P3 | Automatic source dropped |
-| 16 | Ranked lists | M | P3 | Tier layout dropped |
-| 22 | People you keep seeing, as follow suggestions | S–M | P3 | Uses the cast already cached |
-| 20 | Rewatches | M–L | P3 | Full diary dropped |
-| 19 | Stats for one year, compared with the year before | M | P3 | Waits for a library with two years of real watch dates |
+| 16 | Ranked lists | M | P3 | Proposed: `ranked-lists` |
+| 20 | Rewatches | M–L | P3 | Proposed: `rewatches` |
+| 19 | Stats for one year, compared with the year before | M | Parked | Waits for two years of real watch dates (2028 at the earliest) |
 | — | Watch together | M | Parked | Needs the identity decision |
-
-```
- 26 URL tokens + scrobble ──▶ 25 calendar feed
-```
 
 ### P2: worth building next
 
-In the order to build them. Proposed on 2026-12-16 as seven changes, each checked against the code and live TMDB first; `undo-removals` (17) and `my-services` (9) were released in 0.53.0, `watchlist-releases` (10), `tonight-filters` (11) and `imdb-import` (14) in 0.54.0, and `letterboxd-import` was cancelled. `installable-app` (31) is released too, and archived 2026-12-17 without its phone check.
+None left: every P2 idea is built (see "P2 ideas" under Done), so the next one comes from P3, in its order. Proposed on 2026-12-16 as seven changes, each checked against the code and live TMDB first; `undo-removals` (17) and `my-services` (9) were released in 0.53.0, `watchlist-releases` (10), `tonight-filters` (11) and `imdb-import` (14) in 0.54.0, and `letterboxd-import` was cancelled. `installable-app` (31) is released too, and archived 2026-12-17 without its phone check.
 
 ### P3: useful, larger or narrower
 
-26. **Plex/Jellyfin scrobble** (M, merges 24). The one idea where self-hosting helps: the media server is usually on the same network. Two steps:
-    - per-user secret URL tokens (was 24): create, rotate, revoke, hashed at rest, redacted in nginx's log and `$referrer_policy` maps, with their own throttle scope;
-    - a webhook: a finished movie is marked watched with its runtime and platform, a finished episode moves `EpisodeProgress` forward, never back. Watched writes take `shelf_lock`.
-    
-    Capture real payloads from both servers first: which ids an episode event carries (its own or its show's) decides the design. Plex webhooks need Plex Pass. Build it only if someone on the instance runs one of them.
-25. **Subscribable calendar feed** (S–M, needs 26's tokens). A `webcal://` feed of watchlist and followed releases in place of the one-shot `.ics`. `buildIcs` is TypeScript, so the server needs its own writer. A phone or desktop calendar on the same network can read it; Google Calendar fetches from the internet and can't reach a private instance, so the page must say so.
-6. **Notes on watchlist and list items** (S–M). One optional line ("watch with dad", "the director's cut"). Two models and serializers, a backup column with its import side, and `AccountSnapshot`. Recording the source by itself is dropped: every add button in the app would have to pass it.
-16. **Ranked lists** (M). A `position` on `UserListItem`, a "Ranked" switch per list, and "Move to position…" beside move up and down, which work from a keyboard and on a phone; drag can come later. The order joins the backup and both list exports. The S/A/B/C tier layout is dropped.
-22. **People you keep seeing** (S–M, was M–L). "In 14 films you've watched. Follow?" as suggestions on the Following page. `TMDBMediaCache.top_cast` already holds the three top-billed names of watched titles (2,306 of 2,322 cached titles in the local dev library), so it needs no credits backfill. Crew isn't stored, so it's actors only. `FollowNudge` covers the moment after a high rating; this covers the library.
-20. **Rewatches** (M–L, was L). "Watched 3×" with the dates. Keep `WatchedEntry` as it is, one row per title and the first watch, and add a collection of later viewings (time, zone, runtime, platform). `WatchedContext`, recommendations and every "is it watched" check stay untouched; only Stats, the Watched page, backup, clear and cross-tab sync learn about it. The full diary (company, place, mood, rating history) is dropped.
-19. **Stats for one year** (M, merges 21). A year picker on Stats, each figure beside the year before, plus the longest daily streak and the busiest weekday from `entry_day`. The same queries with a date range, and it gives the substance of a Year in Review at any time of year. Dropped from it: the taste timeline and challenges (more cards on a page of 21) and the busiest hour (an imported watch has a date but no real time). **Waits** for a library with two years of real watch dates: an import without dates puts everything on one day (1,954 of 2,150 watches in the local dev library, all of them in 2026), so today the comparison would be empty.
+In the order to build them. Checked against the code and the local dev library on 2026-12-17, and proposed the same day as four OpenSpec changes, one per idea, in this order (their migrations are numbered 0049 to 0052 for it): `follow-suggestions`, `item-notes`, `ranked-lists`, `rewatches`. The first two are built in 0.55.0 (see "P3 ideas" under Done).
+
+16. **Ranked lists** (M; proposed: `ranked-lists`). Kept on 2026-12-17 for lists still to come. A `position` on `UserListItem`, a "Ranked" switch per list, and "Move to position…" beside new move up and down buttons (the app has no reordering anywhere yet), which work from a keyboard and on a phone; drag can come later. The order joins the backup and both list exports. The S/A/B/C tier layout is dropped.
+20. **Rewatches** (M–L, was L; proposed: `rewatches`). Unmarking a title with rewatches asks first instead of offering Undo. "Watched 3×" with the dates. Only new viewings fill it: no import carries rewatch dates (IMDb has none). Keep `WatchedEntry` as it is, one row per title and the first watch, and add a collection of later viewings (time, zone, runtime, platform). `WatchedContext`, recommendations and every "is it watched" check stay untouched; only Stats, the Watched page, backup, clear and cross-tab sync learn about it. The full diary (company, place, mood, rating history) is dropped.
 
 ---
 
@@ -50,14 +35,17 @@ In the order to build them. Proposed on 2026-12-16 as seven changes, each checke
 How the app works today, where an idea depends on it. Each fact names the ideas it affects; drop a fact once no open idea depends on it.
 
 - `WatchedEntry`, `RatingEntry` and `WatchlistEntry` are one row per title (`unique_together(user, media_id, media_type)`), so no rewatches. → 20
-- `UserListItem` has no position: lists are unordered. → 16
-- `TMDBMediaCache` keeps genres, language, year, runtime and three cast names, for watched and rated titles only: no director or providers. → 22, and why 11 needs 10
-- Watch providers are read only with a title's detail request and never stored. → 10, 11
+- `UserListItem` has no position: lists are unordered, and nothing in the app reorders. → 16
+- `WatchlistEntry` and `UserListItem` have no free-text field. → 6
+- Imported watches carry their import day, not when they were watched. → 19 (parked)
+- `TMDBMediaCache` keeps genres, language, year, runtime and three cast names, for watched and rated titles only: no director or crew. → 22
 - No relationships between users; "follow" means TMDB people and studios only. → Watch together (parked)
-- `WatchlistEntry` stores no release date, runtime or genre. A movie's page appends `release_dates`, but only when someone opens it. → 10, 11
-- The manifest has no `id`, `scope` or maskable icon. → 31
 
 ---
+
+## Parked: waits for data
+
+- **19. Stats for one year** (M, merges 21; parked 2026-12-17). A year picker on Stats, each figure beside the year before, plus the longest daily streak and the busiest weekday from `entry_day`. The same queries with a date range, and it gives the substance of a Year in Review at any time of year. Dropped from it: the taste timeline and challenges and the busiest hour (an imported watch has a date but no real time). **Unparks** once a library holds two years of real watch dates: today all 2,150 watches in the local dev library are dated 2026, nearly all by the import, so the first fair comparison is 2027 against 2028.
 
 ## Parked: needs an identity decision
 
@@ -71,8 +59,9 @@ Reviewed 2026-12-11. The decision left is narrower than "single-player or social
 
 | Foundation | Unlocks |
 |---|---|
-| 10. Watchlist facts (dates, runtime, genres, providers per title) | 11 Tonight |
-| 26. Secret URL tokens (was 24) | 25 calendar feed |
+| 10. Watchlist facts (dates, runtime, genres, providers per title), built in 0.54.0 | 11 Tonight, built in 0.54.0 |
+
+No open idea waits on a foundation any more: 26's secret URL tokens went with 26 and 25 (dropped 2026-12-17).
 
 ## Modules
 
@@ -137,6 +126,14 @@ Four more of the P2 list. Their new and changed tests and the live TMDB checks p
 - **Review fixes (0.54.1, 2026-12-17)**: a `/code-review` before the commit found five faults in 10, 11 and 14, all fixed: only the 500 newest titles were looked at (now pages), a continued IMDb import didn't refresh the library, a title TMDB no longer has stayed unchecked, a festival premiere hid a real digital release, and a title added in another tab waited for Try again. What `/simplify` left is backlog 93.
 - **31. Installable app with a share target** (`installable-app`). Manifest `id` and `scope`, maskable icons, shortcuts to Search, Watchlist and Rate, and a share target on `/search`, so a title shared from the IMDb app opens its page. Only installed over HTTPS on Android; Safari on iOS has no share target. Archived 2026-12-17 with its spec synced (`app-identity`), without the planned try on a real Android phone (task 4.3), which is still worth doing. The offline library stays dropped.
 - **14. Import from IMDb** (`imdb-import`). Matches by IMDb id at the shared pace and writes in batches as it goes, so Stop or a closed tab keeps what was added; marking rated titles watched is a choice, off by default. The columns still want checking against a real export. Letterboxd was cancelled on 2026-12-16 before any code: there is no account to get a real export from. Netflix stays dropped.
+
+### P3 ideas (0.55.0, 2026-12-17)
+
+The first two of the P3 list, built in order. Implemented 2026-12-17 and reviewed before the commit (0.55.1); their new and changed tests, the live TMDB check, typecheck, lint, ruff and the migration check pass (2026-12-17, e2e left to CI); their OpenSpec changes are archived with specs synced.
+
+- **22. People you keep seeing** (`follow-suggestions`, archived 2026-12-17). Suggestions on the Following page from the cast of watched titles already saved (3 or more titles, top 20), no TMDB call; Follow with the acting scope, "Not interested" with Undo, and a Hidden people list (1,000, backup, clear, cross-tab). Saved cast entries keep the photo path from now on.
+- **6. Notes on watchlist and list items** (`item-notes`, archived 2026-12-17). One 200-character note per watchlist or list entry, on the card and in the page's search, carried by Duplicate, Merge, Undo, the CSVs and the backup; a restore never changes an existing note. Recording the source was dropped.
+- **Review fixes (0.55.1, 2026-12-17)**: `/simplify` (hidden people on the shared collection core, one note button, suggestions asked for once per visit; leftovers in BUG_BACKLOG 94), then a `/code-review` with two faults, both fixed: the first follow from an empty Following page remounted the suggestions, and a note saved for a title removed meanwhile said "Note saved". `/security-review` found nothing.
 
 ### Module review sweep (2026-10-30 to 2026-11-03)
 
@@ -363,6 +360,11 @@ One brainstorm per module (ideas 40–76), each built on something that module a
 ### Dropped after review
 
 Ideas checked against the code and found not worth building. Numbers stay retired.
+
+P3 round (reviewed 2026-12-17):
+
+- **26. Plex/Jellyfin scrobble** (and 24, the URL tokens merged into it). Nobody on the instance runs Plex or Jellyfin, and it was only ever worth building for someone who does. If one arrives, the design notes still hold: per-user secret URL tokens (hashed, rotatable, redacted in nginx's log and `$referrer_policy` maps, own throttle), then a webhook that marks a finished movie watched and moves `EpisodeProgress` forward only, after capturing real payloads (Plex webhooks need Plex Pass).
+- **25. Subscribable calendar feed.** The Calendar's one-shot iCal export is enough for the owner, and the feed would need its own URL tokens and a server-side iCal writer now that 26 is gone. Google Calendar can't reach a private instance anyway.
 
 Open ideas round (reviewed 2026-12-15):
 

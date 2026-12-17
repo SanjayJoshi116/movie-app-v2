@@ -253,11 +253,19 @@ class ParseAndStoreGuardTests(_Base):
     def test_malformed_cast_never_fails_the_metadata(self):
         body = {
             "genres": [{"id": 18}], "original_language": "en", "first_air_date": "2008-01-20",
-            "aggregate_credits": {"cast": [{"id": 1}, {"id": 2, "name": "B"}, "x", {"name": "C"}]},
+            "aggregate_credits": {"cast": [
+                {"id": 1}, {"id": 2, "name": "B"}, "x", {"name": "C"},
+                {"id": 3, "name": "D", "profile_path": "/d.jpg"}, {"id": 4, "name": "E", "profile_path": 7},
+            ]},
         }
         with patch("userdata.tmdb_client._get", return_value=body):
             details = tmdb_client.get_details_with_cast(1396, "tv")
-        self.assertEqual(details["top_cast"], [{"id": 2, "name": "B"}])
+        # follow-suggestions: the photo path is kept, a missing or malformed one is None.
+        self.assertEqual(details["top_cast"], [
+            {"id": 2, "name": "B", "profile_path": None},
+            {"id": 3, "name": "D", "profile_path": "/d.jpg"},
+            {"id": 4, "name": "E", "profile_path": None},
+        ])
         self.assertEqual(details["genre_ids"], [18])
         with patch("userdata.tmdb_client._get", return_value={**body, "aggregate_credits": "nope"}):
             self.assertEqual(tmdb_client.get_details_with_cast(1396, "tv")["top_cast"], [])

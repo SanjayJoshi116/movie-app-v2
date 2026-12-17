@@ -10,13 +10,14 @@ import {
 } from "@ant-design/icons";
 import { useListsContext } from "../context/useListsContext";
 import { useToast } from "../hooks/useToast";
-import { mediaTypeOf, useLibraryFilters } from "../hooks/useLibraryFilters";
+import { mediaTypeOf, titleAndNote, useLibraryFilters } from "../hooks/useLibraryFilters";
 import { downloadCSV } from "../utils/export";
 import { getApiError } from "../utils/apiError";
 import { mediaLabel } from "../utils/mediaLabel";
 import LibraryItemCard from "../components/LibraryItemCard";
 import { LoadError } from "../components/LoadError";
 import { ConfirmIconButton } from "../components/ConfirmIconButton";
+import { NoteButton, NoteDialog } from "../components/NoteDialog";
 import FilterBar from "../components/FilterBar";
 import MediaGrid from "../components/MediaGrid";
 import CSVListImportModal from "../components/lists/CSVListImportModal";
@@ -47,7 +48,10 @@ function ListDetailPage() {
   const { showSuccess, showError } = useToast();
   const {
     lists, isLoading, error: loadError, reloadLists, deleteList, updateList, removeFromList, clearList, removeManyFromList,
+    setItemNote,
   } = useListsContext();
+  // item-notes: the item whose note dialog is open; its note is read live.
+  const [noteTarget, setNoteTarget] = useState<{ id: number; type: WatchlistEntry["type"]; label: string } | null>(null);
   const list = lists.find((l) => l.id === listId) ?? null;
   // A merge deleting this list: hold a spinner, not "not found", until the
   // dialog navigates away.
@@ -74,6 +78,7 @@ function ListDetailPage() {
     sortFns: SORT_FNS,
     defaultSort: "added-desc",
     getType: mediaTypeOf,
+    getSearchText: titleAndNote,
   });
   // Select mode (library-bulk-actions): a list page shows every item at once.
   const select = useSelectMode(filteredItems, [listId, search, sortKey, typeFilter].join("|"));
@@ -87,6 +92,7 @@ function ListDetailPage() {
       tmdb_id: i.id,
       vote_average: i.voteAverage,
       added_at: i.addedAt,
+      note: i.note ?? "",
     }));
     downloadCSV(rows, `${list.name.replace(/\s+/g, "_")}.csv`);
   };
@@ -277,6 +283,7 @@ function ListDetailPage() {
                   selected={select.active && select.isSelected(item)}
                   onSelect={(shift) => select.selection.toggle(titleKey(item.id, item.type), { shift })}
                   onOpen={() => navigate(item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`, { state: { from: `/lists/${list.id}` } })}
+                  note={item.note}
                   tags={
                     <>
                       <Tag color={item.type === "movie" ? "blue" : "purple"} style={{ margin: 0 }}>
@@ -290,6 +297,8 @@ function ListDetailPage() {
                     </>
                   }
                   actionButtons={
+                    <>
+                    <NoteButton note={item.note} label={label} onClick={() => setNoteTarget({ id: item.id, type: item.type, label })} />
                     <ConfirmIconButton
                       title="Remove from list?"
                       onConfirm={async () => {
@@ -305,6 +314,7 @@ function ListDetailPage() {
                       danger
                       ariaLabel={`Remove from list: ${label}`}
                     />
+                    </>
                   }
                 />
               );
@@ -313,6 +323,16 @@ function ListDetailPage() {
           </>
         )}
       </div>
+
+      {list && (
+        <NoteDialog
+          open={noteTarget !== null}
+          label={noteTarget?.label ?? ""}
+          note={(noteTarget && list.items.find((i) => i.id === noteTarget.id && i.type === noteTarget.type)?.note) || ""}
+          onSave={async (note) => { if (noteTarget) await setItemNote(list.id, noteTarget.id, noteTarget.type, note); }}
+          onClose={() => setNoteTarget(null)}
+        />
+      )}
 
       <Modal
         title="Edit List"
@@ -350,6 +370,7 @@ function ListDetailPage() {
         defaultDescription={list.description}
         titles={list.items}
         keepDates
+        keepNotes
         allowEmpty
         onSaved={(copy) => navigate(`/lists/${copy.id}`)}
       />}

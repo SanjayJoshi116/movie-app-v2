@@ -15,6 +15,9 @@ jest.mock("../../components/PersonCard", () => () => null);
 jest.mock("../RecommendationsPage", () => ({ SectionRow: () => null }));
 jest.mock("../../components/MutedTitlesSection", () => ({ MutedTitlesSection: () => null }));
 jest.mock("../../components/FollowedStudiosSection", () => ({ FollowedStudiosSection: () => null }));
+jest.mock("../../components/FollowSuggestions", () => ({ FollowSuggestions: () => null }));
+jest.mock("../../components/HiddenPeopleSection", () => ({ HiddenPeopleSection: () => null }));
+jest.mock("../../hooks/useHiddenSuggestions", () => ({ useHiddenSuggestions: () => ({ hidden: [] }) }));
 
 const mockRecs = fetchFollowedPeopleRecommendations as jest.Mock;
 const mockFollowed = useFollowedPeople as jest.Mock;

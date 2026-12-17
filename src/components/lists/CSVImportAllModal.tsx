@@ -7,7 +7,7 @@ import { useAppContext } from "../../context/useAppContext";
 import { useListsContext } from "../../context/useListsContext";
 import userApi, {
   addBulkResult, bulkAddListItems, bulkImport, bulkImportDismissed, bulkImportEpisodeProgress, bulkImportFollowed,
-  bulkImportFollowedCompanies, bulkImportMuted, bulkImportServices,
+  bulkImportFollowedCompanies, bulkImportHiddenSuggestions, bulkImportMuted, bulkImportServices,
   currentSessionGeneration, emptyBulkResult, isCurrentSession,
   sessionGuard, SessionEndedError,
   type BulkImportResult, type SessionGuard,
@@ -18,6 +18,7 @@ import { MyServicesContext } from "../../context/MyServicesContext";
 import { AbandonedContext } from "../../context/AbandonedContext";
 import { MutedTitlesContext } from "../../context/MutedTitlesContext";
 import { notifyDismissedChanged } from "../../hooks/useDismissedRecommendations";
+import { notifyHiddenPeopleChanged } from "../../hooks/useHiddenSuggestions";
 import { lookupImportPosters } from "../../utils/importPosters";
 import { notAddedParts, type LimitedCollection } from "../../utils/importSummary";
 import { ImportProgress } from "../ImportProgress";
@@ -242,7 +243,9 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       const r = await bulkAddListItems(
         listId,
         orderForImport(
-          list.entries.map((e) => ({ ...mediaFields(e), ...(e.addedAt ? { addedAt: e.addedAt } : {}) })),
+          list.entries.map((e) => ({
+            ...mediaFields(e), ...(e.addedAt ? { addedAt: e.addedAt } : {}), ...(e.note ? { note: e.note } : {}),
+          })),
           (e) => e.addedAt,
         ),
         { guard },
@@ -297,7 +300,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
           "Watchlist",
           () => bulkImport(
             "watchlist",
-            source.watchlist.map((r) => ({ ...mediaFields(r), addedAt: r.addedAt, pinnedAt: r.pinnedAt })),
+            source.watchlist.map((r) => ({ ...mediaFields(r), addedAt: r.addedAt, pinnedAt: r.pinnedAt, note: r.note })),
             { guard },
           ),
           { collection: "watchlist" },
@@ -402,6 +405,11 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
           collection: "dismissed",
         });
       }
+      if (source.hiddenPeople.length > 0) {
+        await run("Hidden from suggestions", () => bulkImportHiddenSuggestions(source.hiddenPeople, { guard }), {
+          collection: "hidden_people",
+        });
+      }
 
       guard.check();
       const reloads = await Promise.allSettled([
@@ -415,6 +423,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       if (source.followedStudios.length > 0) reloadFollowedStudios?.();
       if (source.services.length > 0) reloadServices?.();
       if (source.dismissed.length > 0) notifyDismissedChanged("restored");
+      if (source.hiddenPeople.length > 0) notifyHiddenPeopleChanged();
 
       setResults(sections);
       const anyFailed = sections.some(sectionFailed);
@@ -566,6 +575,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
                 )}
                 {contents.muted.length > 0 && <Tag>{contents.muted.length} hidden from notifications</Tag>}
                 {contents.dismissed.length > 0 && <Tag>{contents.dismissed.length} hidden from For You</Tag>}
+                {contents.hiddenPeople.length > 0 && <Tag>{contents.hiddenPeople.length} hidden from suggestions</Tag>}
                 {contents.lists.map((l, i) => (
                   // Index key: two lists in one backup can share a name.
                   <Tag key={i} color="purple">

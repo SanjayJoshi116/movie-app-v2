@@ -12,6 +12,7 @@ import { MyServicesContext } from "../context/MyServicesContext";
 import { NotificationsContext } from "../hooks/useNotifications";
 import { notifyEpisodeProgressChanged } from "../hooks/useEpisodeProgress";
 import { notifyDismissedChanged } from "../hooks/useDismissedRecommendations";
+import { notifyHiddenPeopleChanged } from "../hooks/useHiddenSuggestions";
 import { subscribe, type SyncCollection } from "../utils/crossTabSync";
 import { isPageVisible } from "../utils/pageVisibility";
 
@@ -54,6 +55,7 @@ export function CrossTabSync() {
     services: () => services?.quietReload(),
     muted: () => muted?.quietReload(),
     dismissed: () => notifyDismissedChanged("restored"),
+    hiddenPeople: () => notifyHiddenPeopleChanged(),
     episodeProgress: () => notifyEpisodeProgressChanged(),
     notifications: () => notifications?.refresh(),
   };

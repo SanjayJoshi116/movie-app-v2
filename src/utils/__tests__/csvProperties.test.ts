@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { buildCSVString } from "../export";
-import { cutChars, normalizeWatchedAt, parseCSV, parseId } from "../csvParse";
-import { INT32_MAX } from "../../constants/limits";
+import { cutChars, normalizeWatchedAt, parseCSV, parseId, parseNote } from "../csvParse";
+import { INT32_MAX, NOTE_MAX_LENGTH } from "../../constants/limits";
 import { imdbTitles, readImdbCsv } from "../imdbCsv";
 
 // convention-guards (ci-pipeline spec, "Import parsers are checked with
@@ -122,6 +122,25 @@ describe("parseId", () => {
       ),
       (raw) => { expect(parseId(raw)).toBeNull(); },
     ));
+  });
+});
+
+describe("parseNote", () => {
+  // item-notes: a note the server would refuse is dropped, never cut or sent.
+  it("returns nothing, or a trimmed non-blank note within the limit", () => {
+    fc.assert(fc.property(fc.oneof(cell, fc.string({ unit: "grapheme", maxLength: NOTE_MAX_LENGTH + 20 })), (raw) => {
+      const note = parseNote(raw);
+      if (note === undefined) return true;
+      return note !== "" && note === note.trim() && [...note].length <= NOTE_MAX_LENGTH;
+    }));
+  });
+
+  it("keeps any trimmed note within the limit unchanged", () => {
+    fc.assert(fc.property(fc.string({ unit: "grapheme", minLength: 1, maxLength: 60 }), (s) => {
+      const note = s.trim();
+      fc.pre(note !== "" && [...note].length <= NOTE_MAX_LENGTH);
+      expect(parseNote(`  ${note}  `)).toBe(note);
+    }));
   });
 });
 

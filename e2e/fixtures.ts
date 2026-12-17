@@ -91,6 +91,10 @@ export async function mockAppApi(page: Page) {
   await page.route("**/api/notifications/muted/**", (route) => route.fulfill({ json: paginated([]) }));
   // Titles hidden from For You: read by Export All and For You's Hidden list.
   await page.route("**/api/recommendations/dismissed/**", (route) => route.fulfill({ json: paginated([]) }));
+  // follow-suggestions: none by default; the hidden people (Following page, Export All) registered
+  // after, so their narrower pattern wins.
+  await page.route("**/api/follow-suggestions/**", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/follow-suggestions/hidden/**", (route) => route.fulfill({ json: paginated([]) }));
   // Every show's progress (backup export); a TV page's own overrides it.
   await page.route("**/api/episode-progress/**", (route) => route.fulfill({ json: paginated([]) }));
   // Home (personal-home): Continue watching (up-next) and the For You strip. Empty by default.

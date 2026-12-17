@@ -30,6 +30,10 @@ interface Options<T> {
 /** Stable `getType` for library items that carry their media type as `.type`. */
 export const mediaTypeOf = (item: { type: MediaType }): MediaType => item.type;
 
+/** Stable `getSearchText` for watchlist entries and list items (item-notes): title and note match separately. */
+export const titleAndNote = (item: { title: string; note?: string }): readonly string[] =>
+  item.note ? [item.title, item.note] : [item.title];
+
 /**
  * Shared search/sort/type-filter state + sessionStorage persistence + the
  * filter-then-sort pipeline duplicated across WatchlistPage/WatchedPage.
