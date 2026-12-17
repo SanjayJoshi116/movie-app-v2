@@ -1,5 +1,5 @@
 import { test, expect, mockAuthedBase, paginated } from "./fixtures";
-import type { WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
+import type { WatchedEntryDTO, WatchlistEntryDTO, WatchlistFactsDTO } from "../src/types/domain";
 import type { TMDBMovieSummary } from "../src/types/tmdb";
 
 const MOCK_MOVIE = {
@@ -115,4 +115,34 @@ test.describe("Watched page", () => {
     }
     expect(requested.map((p) => [p.get("page"), p.get("page_size")])).toEqual([["1", "500"], ["2", "500"]]);
   });
+});
+
+test("a length filter narrows the list, and Back from Surprise me keeps it", async ({ page }) => {
+  const second = { ...FIGHT_CLUB_ENTRY, id: 2, mediaId: 551, title: "Short Film" } satisfies WatchlistEntryDTO;
+  await page.route("**/api/watchlist/**", (route) => route.fulfill({ json: paginated([FIGHT_CLUB_ENTRY, second]) }));
+  const facts: WatchlistFactsDTO = {
+    items: [
+      { id: 550, type: "movie", minutes: 139, genres: [18], services: [], gone: false },
+      { id: 551, type: "movie", minutes: 88, genres: [18], services: [], gone: false },
+    ],
+    unchecked: 0,
+    next: null,
+  };
+  let asked = 0;
+  await page.route("**/api/watchlist/facts/**", (route) => { asked += 1; return route.fulfill({ json: facts }); });
+  await page.route("**/api/tmdb/movie/551**", (route) => route.fulfill({ json: { ...MOCK_MOVIE, id: 551, title: "Short Film" } }));
+
+  await page.goto("/watchlist");
+  await expect(page.getByText("Fight Club")).toBeVisible();
+  expect(asked).toBe(0);
+  await page.getByRole("combobox", { name: "Length" }).click();
+  await page.getByTitle("Up to 100 min").click();
+  await expect(page.getByText("88 min")).toBeVisible();
+  await expect(page.getByText("Fight Club")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Surprise me" }).click();
+  await expect(page).toHaveURL(/\/movie\/551$/);
+  await page.goBack();
+  await expect(page.getByText("88 min")).toBeVisible();
+  await expect(page.getByText("Fight Club")).toHaveCount(0);
 });

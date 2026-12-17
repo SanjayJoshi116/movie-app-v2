@@ -7,6 +7,11 @@ describe("postLoginPath", () => {
     );
   });
 
+  it("keeps a shared link's whole address (installable-app share target)", () => {
+    const search = "?q=Fight+Club+https%3A%2F%2Fwww.imdb.com%2Ftitle%2Ftt0137523%2F&url=";
+    expect(postLoginPath({ from: { pathname: "/search", search } })).toBe(`/search${search}`);
+  });
+
   it("returns the bare path when there is no query or hash", () => {
     expect(postLoginPath({ from: { pathname: "/stats" } })).toBe("/stats");
   });

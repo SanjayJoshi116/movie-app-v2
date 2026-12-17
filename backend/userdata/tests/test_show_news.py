@@ -50,7 +50,8 @@ class CleaningTests(SimpleTestCase):
         mock_get.return_value = _tv(last=[3, 4, "2026-12-08"], next_=[3, 5, "2026-12-15"])
         facts = _fetch_show(1)
         self.assertEqual(facts, {"name": "Show", "poster_path": "/p.jpg", "status": "Returning Series",
-                                 "last": [3, 4, "2026-12-08"], "next": [3, 5, "2026-12-15"], "seasons": []})
+                                 "last": [3, 4, "2026-12-08"], "next": [3, 5, "2026-12-15"], "seasons": [],
+                                 "genres": [], "minutes": None, "services": None})
         self.assertNotIn("SPOILER", repr(facts))
 
     @patch("userdata.tmdb_client._get")
@@ -64,6 +65,23 @@ class CleaningTests(SimpleTestCase):
         for bad in (None, {}, "nope"):
             mock_get.return_value = _tv(seasons=bad)
             self.assertEqual(_fetch_show(1)["seasons"], [])
+
+    @patch("userdata.tmdb_client._get")
+    def test_genres_episode_length_and_services_come_with_the_same_call(self, mock_get):
+        answer = _tv(
+            last=[1, 2, "2026-12-08"], genres=[{"id": 18}, {"name": "x"}], episode_run_time=[30],
+            **{"watch/providers": {"results": {"US": {"flatrate": [{"provider_id": 8}]}}}},
+        )
+        answer["last_episode_to_air"]["runtime"] = 52
+        mock_get.return_value = answer
+        facts = _fetch_show(1)
+        self.assertEqual((facts["genres"], facts["minutes"], facts["services"]), ([18], 52, {"US": [8]}))
+        mock_get.assert_called_once_with("/tv/1", {"append_to_response": "watch/providers"})
+        # No latest length: the usual one, else unknown, never zero.
+        answer["last_episode_to_air"]["runtime"] = None
+        self.assertEqual(_fetch_show(1)["minutes"], 30)
+        answer["episode_run_time"] = []
+        self.assertIsNone(_fetch_show(1)["minutes"])
 
     @patch("userdata.tmdb_client._get")
     def test_malformed_episodes_read_as_none(self, mock_get):

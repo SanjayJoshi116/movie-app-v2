@@ -251,6 +251,22 @@ test.describe("Login page", () => {
     await expect(page.getByText('No people found for "nolan"')).toBeVisible();
   });
 
+  test("signed out, a title shared to the installed app opens after sign-in (installable-app)", async ({ page }) => {
+    await page.route("**/api/auth/login/", (route) =>
+      route.fulfill({ json: { access: "fake-access-token", refresh: "fake-refresh-token", user: MOCK_USER } })
+    );
+    await mockAppApi(page);
+
+    // The share target's address when the sharing app passes only a link.
+    await page.goto(`/search?q=&url=${encodeURIComponent("https://www.themoviedb.org/movie/550-fight-club")}`);
+    await expect(page).toHaveURL(/\/login/);
+    await page.getByLabel("Username").fill("testuser");
+    await page.getByLabel("Password").fill("testpass");
+    await page.getByRole("button", { name: "Sign In" }).click();
+
+    await expect(page).toHaveURL("/movie/550");
+  });
+
   test("signed out, an unknown path lands on not-found after sign-in, address kept", async ({ page }) => {
     await page.route("**/api/auth/login/", (route) =>
       route.fulfill({ json: { access: "fake-access-token", refresh: "fake-refresh-token", user: MOCK_USER } })

@@ -12,10 +12,6 @@ Each was checked against the code on 2026-12-15, and against what the app is: a 
 
 | # | Idea | Effort | Section | Notes |
 |---|---|---|---|---|
-| 10 | Watchlist releases in the calendar and bell | M | P2 | Proposed: `watchlist-releases`. Builds the watchlist facts 11 needs |
-| 11 | Tonight: filters on the Watchlist | S–M | P2 | Proposed: `tonight-filters`. Needs 10 first (9 is built) |
-| 14 | Imports from IMDb and Letterboxd | M each | P2 | Proposed: `imdb-import`, then `letterboxd-import`. Both start from a real export file |
-| 31 | Installable app with a share target | S | P2 | Proposed: `installable-app`. Needs HTTPS and one try on a real Android phone |
 | 26 | Plex/Jellyfin scrobble | M | P3 | Merges 24 (URL tokens) as its first step |
 | 25 | Subscribable calendar feed | S–M | P3 | Needs 26's tokens |
 | 6 | Notes on watchlist and list items | S–M | P3 | Automatic source dropped |
@@ -26,37 +22,12 @@ Each was checked against the code on 2026-12-15, and against what the app is: a 
 | — | Watch together | M | Parked | Needs the identity decision |
 
 ```
- 10 watchlist facts ──┐
-                      ├──▶ 11 Tonight filters
-  9 My services (built) ┘
  26 URL tokens + scrobble ──▶ 25 calendar feed
 ```
 
 ### P2: worth building next
 
-In the order to build them. Proposed on 2026-12-16 as seven changes, each checked against the code and live TMDB first; `undo-removals` (17) and `my-services` (9) are built, five are left.
-
-10. **Watchlist releases** (M, proposed: `watchlist-releases`). The calendar and the bell know your followed people and tracked shows, but not your watchlist. Add a "From your watchlist" switch on the Release Calendar and a bell item when a watchlist movie comes out digitally in your region (`release_dates` type 4) or a watchlist show starts a season.
-    - The work is the data: `WatchlistEntry` stores no dates. A `DeadlineFetcher` for movies, as show news has, asks TMDB once per title for `release_dates` and `watch/providers`; that answer also carries runtime and genres, so keep all four ("watchlist facts") and 11 costs no further requests. Shows can use the show facts the bell already caches, with genres and providers added (a new key version).
-    - Cache by title with every region's dates trimmed to what is shown, and let the request name the region: the cache is shared by all users.
-    - Digital dates are thin outside the US (of 30 recent popular movies: US 29, Germany 18, UK 9, India 6), so the US date is the labelled fallback. Take the earliest one, and ignore it more than two years after the first release: TMDB dates a re-release of Fight Club in 2026.
-    - The calendar shows only the next 7 days, so the switch alone would usually add nothing; the bell item is the useful half.
-    - "Now on one of your services" alerts are dropped: TMDB has no "added on" date, so it would take a stored copy of every title's providers to compare with. 11 answers the same question as a filter.
-11. **Tonight** (S–M, after 9 and 10, proposed: `tonight-filters`). Filters on the Watchlist page instead of a page of its own: "Under 100 minutes", genre, "On my services" (with 9) and a "Surprise me" button that opens one of the titles shown. It reads 10's watchlist facts and says how many titles it couldn't judge.
-    - `TMDBMediaCache` can't feed it: it holds only titles someone watched or rated. In the local dev library 2 of 22 unwatched watchlist titles are in it, none with a runtime.
-    - A show's stored runtime is the whole series, so for shows the time filter compares one episode, or leaves them out when TMDB gives no episode length.
-    - Saved rules ("smart lists") stay dropped. For You already has sections that fit an evening (145); this is the same for titles you chose yourself.
-14. **Imports from IMDb and Letterboxd** (M each, proposed: `imdb-import` and `letterboxd-import`). The best way in for a new user; the TMDB import only helps people who use TMDB.
-    - **IMDb** first: each row has its `tt…` id, so `findByImdbId` (0.52.0) gives an exact match, with poster and score in the same answer. One lookup per title at the paced 90 a minute: about 22 minutes for 2,000 titles, so it must show progress and survive a stop, as the poster repair does. Episodes and games are left out and counted. One id can give a movie and an unrelated show, so the file's title type decides.
-    - A rating isn't a watch: "Date Rated" is the day it was rated. Ask once whether rated titles should also be marked watched, with that date.
-    - **Letterboxd** second: name and year only, no id, so search, accept an exact name and year, and show the rest for review before the write. Its ratings go to 5, so double them; a diary's rewatches become one watch.
-    - The column names aren't documented and a web search didn't settle them: each change starts by checking a real export file.
-    
-    Both through the `csvParse.ts` helpers and `bulkImport()`. Netflix stays dropped: its export has no year, type or id, and titles in the profile's language.
-31. **Installable app with a share target** (S, proposed: `installable-app`). Manifest only: `id`, `scope`, a maskable icon, shortcuts (Search, Watchlist, Rate), and a `GET` `share_target` on `/search`: share from the IMDb app, land on the title.
-    - Android puts the shared link in `text`, not `url`, so map `text` to `q`. `parseTitleLink` already finds a link inside a sentence, and signing in keeps the address.
-    - Only for an installed app over HTTPS, which `docker-compose.tls.yml` provides for a public host name; an instance on plain HTTP in a home network gets nothing from it. Safari on iOS has no share target. Try it on a real phone before archiving.
-    - The offline library stays dropped: it is the browser-side data store this app rules out, plus queued writes that must never land in another account.
+In the order to build them. Proposed on 2026-12-16 as seven changes, each checked against the code and live TMDB first; `undo-removals` (17) and `my-services` (9) were released in 0.53.0, `watchlist-releases` (10), `tonight-filters` (11) and `imdb-import` (14) in 0.54.0, and `letterboxd-import` was cancelled. `installable-app` (31) is released too, and archived 2026-12-17 without its phone check.
 
 ### P3: useful, larger or narrower
 
@@ -156,6 +127,16 @@ The first two of the P2 list. Both are archived with specs synced.
 
 - **17. Undo for the removals that never ask** (`undo-removals`). Unmarking a watched title and the watchlist button offer Undo, which puts the entry back with its date, zone, runtime and platform, or its added date and pin. The confirms stay, and ratings stay out: removing one also deletes it at TMDB.
 - **9. "My services" setting** (`my-services`). Per account, in Edit Profile: yours first in Where to Watch and Mark as Watched, and "On my services" in the browse filters. Where to Watch gained a Free heading. Stores are left out of the picker, since TMDB's discover counts their rentals. 11 uses it next.
+
+### P2 ideas (0.54.0, 2026-12-17)
+
+Four more of the P2 list. Their new and changed tests and the live TMDB checks pass (2026-12-17, e2e left to CI), and their OpenSpec changes are archived with specs synced.
+
+- **10. Watchlist releases** (`watchlist-releases`). The bell says when a watchlist movie is out to watch at home in your region, or a watchlist show starts a season, and the Release Calendar has a "From your watchlist" switch. One TMDB request per title gives its "watchlist facts" (release days, length, genres, services in every region), saved for all users. The digital day is the earliest one, ignored more than two years after the first release (re-releases), with the US date as the marked fallback. "Now on one of your services" alerts stay dropped: TMDB has no "added on" date.
+- **11. Tonight** (`tonight-filters`). Length, genre and "On my services" filters on the Watchlist, from 10's facts, with a count of titles they couldn't judge, and "Surprise me". A show counts by one episode. Saved rules ("smart lists") stay dropped.
+- **Review fixes (0.54.1, 2026-12-17)**: a `/code-review` before the commit found five faults in 10, 11 and 14, all fixed: only the 500 newest titles were looked at (now pages), a continued IMDb import didn't refresh the library, a title TMDB no longer has stayed unchecked, a festival premiere hid a real digital release, and a title added in another tab waited for Try again. What `/simplify` left is backlog 93.
+- **31. Installable app with a share target** (`installable-app`). Manifest `id` and `scope`, maskable icons, shortcuts to Search, Watchlist and Rate, and a share target on `/search`, so a title shared from the IMDb app opens its page. Only installed over HTTPS on Android; Safari on iOS has no share target. Archived 2026-12-17 with its spec synced (`app-identity`), without the planned try on a real Android phone (task 4.3), which is still worth doing. The offline library stays dropped.
+- **14. Import from IMDb** (`imdb-import`). Matches by IMDb id at the shared pace and writes in batches as it goes, so Stop or a closed tab keeps what was added; marking rated titles watched is a choice, off by default. The columns still want checking against a real export. Letterboxd was cancelled on 2026-12-16 before any code: there is no account to get a real export from. Netflix stays dropped.
 
 ### Module review sweep (2026-10-30 to 2026-11-03)
 

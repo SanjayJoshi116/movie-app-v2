@@ -10,6 +10,7 @@ import { useAuth } from "../context/AuthContext";
 import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
 import { FollowedCompaniesContext } from "../context/FollowedCompaniesContext";
 import { isPageVisible } from "../utils/pageVisibility";
+import { useRegion } from "./useRegion";
 
 const POLL_INTERVAL_MS = 3 * 60 * 1000;
 /** Follow changes this close together cause one refresh (People: follow ten in a row). */
@@ -17,6 +18,8 @@ export const FOLLOW_REFRESH_DEBOUNCE_MS = 1500;
 
 function useNotificationsState() {
   const { isAuthenticated } = useAuth();
+  // Digital release days depend on it: a change gives `refresh` a new identity, which polls at once.
+  const region = useRegion();
   const [items, setItems] = useState<NewReleaseNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [hasError, setHasError] = useState(false);
@@ -41,7 +44,7 @@ function useNotificationsState() {
     const seenEpoch = seenEpochRef.current;
     const requestId = ++requestIdRef.current;
     try {
-      const { data } = await fetchNewReleaseNotifications();
+      const { data } = await fetchNewReleaseNotifications(region);
       if (!isCurrentSession(gen) || seenEpoch !== seenEpochRef.current || requestId !== requestIdRef.current) return;
       // Defensive: an unmocked/misconfigured route or unexpected backend
       // response could return something other than {items, unreadCount} —
@@ -56,7 +59,7 @@ function useNotificationsState() {
       // invisible forever.
       setHasError(true);
     }
-  }, []);
+  }, [region]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -135,7 +138,7 @@ function useNotificationsState() {
     setUnreadCount(0);
     setItems((prev) => prev.map((i) => ({ ...i, isUnread: false })));
     try {
-      await markNotificationsSeen();
+      await markNotificationsSeen(region);
     } catch {
       // best-effort — a failed mark-seen just means the badge may reappear next poll
     } finally {
@@ -143,7 +146,7 @@ function useNotificationsState() {
       // flight can still get the pre-mark answer.
       seenEpochRef.current += 1;
     }
-  }, []);
+  }, [region]);
 
   // Polls now (a mute or unmute changed what's news); only the latest answer applies.
   const refreshNow = useCallback(() => {

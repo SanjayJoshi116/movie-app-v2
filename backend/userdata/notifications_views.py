@@ -17,13 +17,15 @@ from .models import (
     MEDIA_TYPES, FollowedCompany, FollowedPerson, MutedTitle, NotificationCheckpoint,
 )
 from .pagination import DefaultPagination
-from .serializers import BulkMutedTitleSerializer, MutedTitleSerializer
+from .serializers import BulkMutedTitleSerializer, MutedTitleSerializer, request_region
 from .show_news import cached_shows, fetch_shows, tracked_shows
 from .social_views import (
     _fetch_followed_people_credits, cached_recent_credits, credit_date, credit_ids, credit_item, credits_in_scope,
     muted_keys, parse_day, person_name, watched_keys_for,
 )
 from .timezones import local_today, request_tz
+from .title_facts import digital_release
+from .watchlist_facts import cached_facts, fetch_facts, watchlist_candidates
 
 NEW_RELEASE_WINDOW_DAYS = 30
 MAX_ITEMS = 30
@@ -31,11 +33,15 @@ MAX_ITEMS = 30
 # list is covered over ceil(n / 40) polls instead of in one request.
 NOTIFICATIONS_MAX_FETCH = 40
 # Wall-clock cap on one poll's TMDB fetches, person credits, then show news,
-# then studio news (follow-studios), sharing one deadline. Must stay well under gunicorn's --timeout
+# then studio news (follow-studios), then watchlist titles, sharing one
+# deadline. Must stay well under gunicorn's --timeout
 # (docker-entrypoint.sh); test_notifications pins the margin.
 NOTIFICATIONS_BUDGET_SECONDS = 15
 # Notifications remembered by mark-seen (a 30-day window holds far fewer).
 MAX_SEEN_ITEMS = 500
+# Watchlist titles one poll considers, and how many without facts it fetches.
+WATCHLIST_MAX_TITLES = 200
+WATCHLIST_MAX_FETCH = 10
 
 
 class NotificationsThrottle(UserRateThrottle):
@@ -80,6 +86,24 @@ def _window_items(results, today, watched, limit=MAX_ITEMS):
     return items if limit is None else items[:limit]
 
 
+def _title_base(media_id, media_type, facts):
+    """The fields every show-news and watchlist item shares."""
+    return {"id": media_id, "type": media_type, "title": facts["name"], "posterPath": facts["poster_path"],
+            "personName": "", "role": ""}
+
+
+def _season_item(show_id, facts, today):
+    """(item, key) when the show's next episode is a season's first, dated
+    today or later, else None."""
+    upcoming = facts.get("next")
+    starts = parse_day(upcoming[2]) if upcoming and upcoming[1] == 1 else None
+    if starts is None or starts < today:
+        return None
+    return ({
+        **_title_base(show_id, "tv", facts), "kind": "season", "releaseDate": upcoming[2], "season": upcoming[0],
+    }, (show_id, f"tv:season:{upcoming[0]}"))
+
+
 def _show_items(rows, facts, today):
     """[(item, key)] of show news: a new-episode item when the latest aired
     episode is past the user's progress and aired in the window, a season item
@@ -92,19 +116,52 @@ def _show_items(rows, facts, today):
         f = facts.get(row.show_id)
         if not f:
             continue
-        base = {"id": row.show_id, "type": "tv", "title": f["name"], "posterPath": f["poster_path"],
-                "personName": "", "role": ""}
-        last, upcoming = f.get("last"), f.get("next")
+        base = _title_base(row.show_id, "tv", f)
+        last = f.get("last")
         if last and (last[0], last[1]) > (row.season_number, row.episode_number):
             aired = parse_day(last[2])
             if aired is not None and cutoff <= aired <= today:
                 item = {**base, "kind": "episode", "releaseDate": last[2], "season": last[0], "episode": last[1]}
                 items.append((item, (row.show_id, f"tv:ep:{last[0]}:{last[1]}")))
-        if upcoming and upcoming[1] == 1:
-            starts = parse_day(upcoming[2])
-            if starts is not None and starts >= today:
-                items.append(({**base, "kind": "season", "releaseDate": upcoming[2], "season": upcoming[0]},
-                              (row.show_id, f"tv:season:{upcoming[0]}")))
+        season = _season_item(row.show_id, f, today)
+        if season is not None:
+            items.append(season)
+    return items
+
+
+def _watchlist_entries(user, show_rows):
+    """The watchlist titles that can be news, in the order their facts are
+    fetched. A tracked show is left to `_show_items`, so it is news once."""
+    tracked = {r.show_id for r in show_rows}
+    return [e for e in watchlist_candidates(user, WATCHLIST_MAX_TITLES, unmuted=True)
+            if e.media_type != "tv" or e.media_id not in tracked]
+
+
+def _watchlist_items(entries, facts, region, today, tz):
+    """[(item, key)] of watchlist news (watchlist-releases): a movie's digital
+    release in the window, unless the movie was added after it, and a show's
+    season start. The digital key names the region the date is for, so the
+    region's own date, when TMDB gets one after the US date was shown, is news."""
+    cutoff = today - timedelta(days=NEW_RELEASE_WINDOW_DAYS)
+    items = []
+    for entry in entries:
+        f = facts.get((entry.media_id, entry.media_type))
+        if not f:
+            continue
+        if entry.media_type == "tv":
+            season = _season_item(entry.media_id, f, today)
+            if season is not None:
+                items.append(season)
+            continue
+        release = digital_release(f, region)
+        if release is None:
+            continue
+        day, source = release
+        if cutoff <= day <= today and day >= entry.added_at.astimezone(tz).date():
+            items.append(({
+                **_title_base(entry.media_id, "movie", f), "kind": "digital", "releaseDate": day.isoformat(),
+                "usDate": source != region,
+            }, (entry.media_id, f"movie:digital:{source}")))
     return items
 
 
@@ -153,14 +210,15 @@ def _studio_items(studios, news, today, hidden, taken, per_studio=STUDIO_ITEMS_M
     return items
 
 
-def _all_items(results, today, hidden, show_rows, facts, studios, news, limit=MAX_ITEMS):
-    """Release items, show news and studio news together, newest first, at
+def _all_items(results, today, hidden, show_rows, facts, studios, news, watchlist, limit=MAX_ITEMS):
+    """Release items, show news, studio news and the `watchlist` items together, newest first, at
     most `limit`. `hidden`: watched and muted keys; a muted show has no show
     news either."""
     show_rows = [r for r in show_rows if (r.show_id, "tv") not in hidden]
     releases = _window_items(results, today, hidden, limit=None)
     taken = {key for _item, key in releases}
     items = releases + _show_items(show_rows, facts, today) + _studio_items(studios, news, today, hidden, taken)
+    items += watchlist
     items.sort(key=lambda pair: pair[0]["releaseDate"], reverse=True)
     return items if limit is None else items[:limit]
 
@@ -169,6 +227,7 @@ def _all_items(results, today, hidden, show_rows, facts, studios, news, limit=MA
 @permission_classes([IsAuthenticated])
 @throttle_classes([NotificationsThrottle])
 def new_release_notifications(request):
+    region = request_region(request)
     # A first poll starts with an empty seen set: everything shown is new.
     checkpoint, _ = NotificationCheckpoint.objects.get_or_create(
         user=request.user, defaults={"last_seen_at": timezone.now(), "seen_items": []}
@@ -188,12 +247,16 @@ def new_release_notifications(request):
     # No TMDB fetches for muted shows' news.
     show_rows = [r for r in show_rows if (r.show_id, "tv") not in hidden]
     facts = fetch_shows([r.show_id for r in show_rows], deadline) if show_rows else {}
-    # Studios last, in what's left of the same deadline (follow-studios).
+    # Studios, then the watchlist, in what's left of the same deadline.
     studios = _studios(request.user)
     news = fetch_companies([fc.company_id for fc in studios], deadline) if studios else {}
     hidden |= _hidden_keys(request.user, _studio_ids(news))
     # "Today" and the last-check day are the requesting device's, not the server's.
     today = local_today(request)
+    entries = _watchlist_entries(request.user, show_rows)
+    watchlist = _watchlist_items(
+        entries, fetch_facts(entries, deadline, WATCHLIST_MAX_FETCH), region, today, request_tz(request),
+    )
 
     if checkpoint.seen_items is None:
         # From before the seen set: unread when released after the last
@@ -209,7 +272,7 @@ def new_release_notifications(request):
             return key not in seen
 
     items = [{**item, "isUnread": is_unread(item, key)}
-             for item, key in _all_items(results, today, hidden, show_rows, facts, studios, news)]
+             for item, key in _all_items(results, today, hidden, show_rows, facts, studios, news, watchlist)]
     unread_count = sum(1 for i in items if i["isUnread"])
 
     return Response({"items": items, "unreadCount": unread_count})
@@ -218,6 +281,7 @@ def new_release_notifications(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def mark_notifications_seen(request):
+    region = request_region(request)
     # The notifications a poll shows now (cached summaries only, no TMDB call:
     # a poll shows only cached people anyway), then everything seen before:
     # a person whose summary isn't cached right now keeps their seen titles.
@@ -238,9 +302,11 @@ def mark_notifications_seen(request):
     # One watched and one muted query over every source's ids.
     ids = credit_ids(results) | {r.show_id for r in show_rows} | _studio_ids(news)
     watched = watched_keys_for(request.user, ids)
+    entries = _watchlist_entries(request.user, show_rows)
+    watchlist = _watchlist_items(entries, cached_facts(entries), region, today, request_tz(request))
     # Muted titles are never shown, so never recorded.
     shown = [key for _item, key in _all_items(
-        results, today, watched | muted_keys(request.user, ids), show_rows, facts, studios, news,
+        results, today, watched | muted_keys(request.user, ids), show_rows, facts, studios, news, watchlist,
     )]
     window = _window_items(results, today, set(), limit=None)
     window += _studio_items(studios, news, today, set(), set(), per_studio=None)

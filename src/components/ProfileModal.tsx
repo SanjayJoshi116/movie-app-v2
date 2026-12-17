@@ -26,6 +26,7 @@ import { MyServicesContext } from "../context/MyServicesContext";
 import { AbandonedContext } from "../context/AbandonedContext";
 import CSVUploadModal from "./CSVUploadModal";
 import CSVImportAllModal from "./lists/CSVImportAllModal";
+import ImdbImportModal from "./ImdbImportModal";
 import TmdbImportModal from "./TmdbImportModal";
 import TmdbPushModal from "./TmdbPushModal";
 import PasswordStrengthMeter from "./PasswordStrengthMeter";
@@ -112,6 +113,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   const abandonedCtx = useContext(AbandonedContext);
   const [csvOpen, setCsvOpen] = useState(false);
   const [importAllOpen, setImportAllOpen] = useState(false);
+  const [imdbOpen, setImdbOpen] = useState(false);
   const [tmdbImportOpen, setTmdbImportOpen] = useState(false);
   const [tmdbPushOpen, setTmdbPushOpen] = useState(false);
   const [verifySending, setVerifySending] = useState(false);
@@ -579,6 +581,9 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         <Button block icon={<UploadOutlined />} onClick={() => setCsvOpen(true)}>
           Import Watched from CSV
         </Button>
+        <Button block icon={<ImportOutlined />} onClick={() => setImdbOpen(true)}>
+          Import from IMDb
+        </Button>
         <Button block icon={<DownloadOutlined />} loading={libraryLoading || exporting} onClick={handleExportAll}>
           {libraryLoading ? "Loading library…" : "Export All Data (ZIP)"}
         </Button>
@@ -743,6 +748,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
       />
 
       <CSVUploadModal open={csvOpen} onClose={() => setCsvOpen(false)} onBusyChange={setImportBusy} />
+      <ImdbImportModal open={imdbOpen} onClose={() => setImdbOpen(false)} onBusyChange={setImportBusy} />
       <CSVImportAllModal open={importAllOpen} onClose={() => setImportAllOpen(false)} onBusyChange={setImportBusy} />
       <TmdbImportModal
         open={tmdbImportOpen}

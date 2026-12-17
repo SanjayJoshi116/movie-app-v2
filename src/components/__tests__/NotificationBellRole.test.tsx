@@ -57,6 +57,17 @@ describe("show news items (show-news-bell)", () => {
     expect(screen.getByRole("link", { name: /Severance/ })).toHaveAttribute("href", "/tv/5?season=4");
   });
 
+  it("a watchlist movie out digitally says so, and when the date is the US one", async () => {
+    mockState.items = [
+      item({ kind: "digital", id: 7, title: "Dune", personName: "", role: "", usDate: false }),
+      item({ kind: "digital", id: 8, title: "Heat", personName: "", role: "", usDate: true }),
+    ];
+    openBell();
+    expect(await screen.findByText("Out to watch at home · 01-10-2026")).toBeInTheDocument();
+    expect(screen.getByText("Out to watch at home (US date) · 01-10-2026")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Dune/ })).toHaveAttribute("href", "/movie/7");
+  });
+
   it("a release and news of the same show both show", async () => {
     mockState.items = [
       item({ kind: "release", id: 5, type: "tv", title: "Severance" }),

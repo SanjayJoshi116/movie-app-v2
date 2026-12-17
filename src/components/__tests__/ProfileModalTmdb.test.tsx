@@ -30,6 +30,7 @@ jest.mock("../TmdbImportModal", () => (props: { open: boolean; onConnectionRefus
     ? jest.requireActual("react").createElement("button", { onClick: props.onConnectionRefused }, "Refuse read")
     : null);
 jest.mock("../CSVUploadModal", () => () => null);
+jest.mock("../ImdbImportModal", () => () => null);
 jest.mock("../lists/CSVImportAllModal", () => () => null);
 jest.mock("../../api/userApi", () => ({
   __esModule: true,

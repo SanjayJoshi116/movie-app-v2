@@ -208,6 +208,18 @@ def _positive(value):
     return math.floor(number + 0.5) if number > 0 else 0
 
 
+def _usual_episode(data):
+    """A show's `episode_run_time` (TMDB rarely lists one), 0 when unusable."""
+    usual = data.get("episode_run_time")
+    return _positive(usual[0]) if isinstance(usual, list) and usual else 0
+
+
+def _latest_episode(data):
+    """The length of a show's latest aired episode, 0 when unusable."""
+    latest = data.get("last_episode_to_air")
+    return _positive(latest.get("runtime")) if isinstance(latest, dict) else 0
+
+
 def watch_runtime(data, media_type):
     """Minutes one watch of the title takes, 0 when TMDB gives nothing usable.
     A show is the whole series: episodes x episode length, the latest aired
@@ -219,14 +231,44 @@ def watch_runtime(data, media_type):
     if media_type == "movie":
         minutes = _positive(data.get("runtime"))
     else:
-        run_times = data.get("episode_run_time")
-        latest = data.get("last_episode_to_air")
-        per_episode = (
-            (_positive(run_times[0]) if isinstance(run_times, list) and run_times else 0)
-            or (_positive(latest.get("runtime")) if isinstance(latest, dict) else 0)
-        )
+        per_episode = _usual_episode(data) or _latest_episode(data)
         minutes = _positive(data.get("number_of_episodes")) * per_episode
     return minutes if minutes <= MAX_RUNTIME_MINUTES else 0
+
+
+def services_by_region(data):
+    """{region: [provider ids]} of the services that stream the title, by
+    subscription or free (with ads included), from an answer with
+    `watch/providers` appended. A region with rentals and sales only has an empty
+    list. None when the part is missing or malformed: unknown, not "nowhere"."""
+    part = data.get("watch/providers")
+    regions = part.get("results") if isinstance(part, dict) else None
+    if not isinstance(regions, dict):
+        return None
+    services = {}
+    for region, offers in regions.items():
+        if not isinstance(offers, dict):
+            continue
+        ids = set()
+        for kind in ("flatrate", "free", "ads"):
+            listed = offers.get(kind)
+            ids.update(
+                p["provider_id"] for p in (listed if isinstance(listed, list) else [])
+                if isinstance(p, dict) and type(p.get("provider_id")) is int
+            )
+        services[region] = sorted(ids)
+    return services
+
+
+def episode_minutes(data):
+    """The length of a show's latest episode, else the one TMDB lists as usual
+    (it rarely lists any). None when neither is usable."""
+    return _latest_episode(data) or _usual_episode(data) or None
+
+
+def genre_ids(data):
+    """The ids of a /movie or /tv answer's genres; [] when the list is missing or malformed."""
+    return [g["id"] for g in result_list(data, "genres")]
 
 
 def parse_title_metadata(data, media_type):
@@ -243,14 +285,9 @@ def parse_title_metadata(data, media_type):
         year = UNKNOWN_YEAR
     if not 0 <= year <= MAX_YEAR:  # "-001-…" or "9999-…": the column refuses it
         year = UNKNOWN_YEAR
-    genres = data.get("genres")
-    genre_ids = [
-        g["id"] for g in (genres if isinstance(genres, list) else [])
-        if isinstance(g, dict) and isinstance(g.get("id"), int)
-    ]
     language = data.get("original_language")
     return {
-        "genre_ids": genre_ids,
+        "genre_ids": genre_ids(data),
         "original_language": (
             language[:MAX_LANGUAGE_LENGTH] if isinstance(language, str) and language else UNKNOWN_LANGUAGE
         ),

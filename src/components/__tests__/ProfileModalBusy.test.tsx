@@ -25,6 +25,7 @@ jest.mock("../../api/tmdb", () => ({
 }));
 // The import dialogs aren't under test and need the library providers.
 jest.mock("../TmdbImportModal", () => () => null);
+jest.mock("../ImdbImportModal", () => () => null);
 jest.mock("../CSVUploadModal", () => () => null);
 // Stands in for a restore that starts and reports itself busy.
 jest.mock("../lists/CSVImportAllModal", () => ({ onBusyChange }: { onBusyChange?: (busy: boolean) => void }) => (

@@ -48,6 +48,7 @@ jest.mock("../../api/tmdb", () => ({
   fetchProviderRegions: () => new Promise(() => {}), fetchProviderList: () => new Promise(() => {}),
 }));
 jest.mock("../TmdbImportModal", () => () => null);
+jest.mock("../ImdbImportModal", () => () => null);
 jest.mock("../CSVUploadModal", () => () => null);
 jest.mock("../lists/CSVImportAllModal", () => () => null);
 jest.mock("../../utils/export", () => ({ downloadAllAsZip: jest.fn(() => Promise.resolve()) }));

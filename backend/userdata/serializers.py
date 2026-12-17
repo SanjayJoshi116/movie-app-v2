@@ -522,8 +522,9 @@ class FollowedUpcomingQuerySerializer(serializers.Serializer):
     """The calendar's window, in the device's days (it sends its own dates)."""
 
     def get_fields(self):
-        # `from` is a Python keyword, so it can't be a class attribute.
-        return {"from": serializers.DateField(), "to": serializers.DateField()}
+        # `from` is a Python keyword, so it can't be a class attribute. Declared
+        # fields (a subclass's) are kept.
+        return {**super().get_fields(), "from": serializers.DateField(), "to": serializers.DateField()}
 
     def validate(self, attrs):
         start, end = attrs["from"], attrs["to"]
@@ -532,6 +533,37 @@ class FollowedUpcomingQuerySerializer(serializers.Serializer):
         if (end - start).days > FOLLOWED_UPCOMING_MAX_DAYS:
             raise serializers.ValidationError(f"The range is at most {FOLLOWED_UPCOMING_MAX_DAYS} days.")
         return attrs
+
+
+class _RegionField(serializers.RegexField):
+    def get_value(self, dictionary):
+        # DRF reads a blank query value as absent (so the default); a blank region is a bad one.
+        if dictionary.get(self.field_name) == "":
+            return ""
+        return super().get_value(dictionary)
+
+
+class RegionQuerySerializer(serializers.Serializer):
+    """The device's where-to-watch region; the US without one, like the app."""
+
+    region = _RegionField(r"^[A-Z]{2}\Z", default="US")
+
+
+def request_region(request):
+    """The request's validated `region` query parameter (a 400 when invalid)."""
+    query = RegionQuerySerializer(data=request.query_params)
+    query.is_valid(raise_exception=True)
+    return query.validated_data["region"]
+
+
+class WatchlistFactsQuerySerializer(RegionQuerySerializer):
+    """A page of the watchlist: the answer's `next` names the following one."""
+
+    offset = serializers.IntegerField(min_value=0, max_value=INT32_MAX, default=0)
+
+
+class WatchlistUpcomingQuerySerializer(WatchlistFactsQuerySerializer, FollowedUpcomingQuerySerializer):
+    pass
 
 
 class EpisodeProgressInputSerializer(serializers.Serializer):

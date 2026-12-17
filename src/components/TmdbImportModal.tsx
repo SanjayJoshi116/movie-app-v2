@@ -7,12 +7,12 @@ import {
   sessionGuard,
   SessionEndedError,
   type BulkImportEntry,
-  type BulkImportResult,
 } from "../api/userApi";
 import { useAppContext } from "../context/useAppContext";
 import { useToast } from "../hooks/useToast";
 import { getApiError, IMPORT_REFRESH_ERROR } from "../utils/apiError";
-import { notAddedParts } from "../utils/importSummary";
+import { resultLine } from "../utils/importSummary";
+import { plural } from "../utils/plural";
 import {
   countRatings,
   countWatchlist,
@@ -37,19 +37,6 @@ interface Props {
 }
 
 type Step = "intro" | "reading" | "readFailed" | "summary" | "writing";
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-/** One collection's line of the result: "Ratings: 40 added, 2 already rated". */
-function resultLine(
-  label: string,
-  result: BulkImportResult,
-  already: string,
-  collection: "ratings" | "watchlist",
-): string {
-  const parts = [`${result.added} added`, `${result.skipped} ${already}`, ...notAddedParts(result, collection)];
-  return `${label}: ${parts.join(", ")}`;
-}
 
 /**
  * Brings the connected TMDB account's ratings and watchlist into the library

@@ -59,3 +59,14 @@ export function importResultToast(
   const lead = kind === "error" ? "Import finished" : "Import complete";
   return { kind, text: `${lead}: ${summary}.${missingPostersNote(missing)}` };
 }
+
+/** One collection's line of the result: "Ratings: 40 added, 2 already rated". */
+export function resultLine(
+  label: string,
+  result: BulkImportResult,
+  already: string,
+  collection: LimitedCollection,
+): string {
+  const parts = [`${result.added} added`, `${result.skipped} ${already}`, ...notAddedParts(result, collection)];
+  return `${label}: ${parts.join(", ")}`;
+}

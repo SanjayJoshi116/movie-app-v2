@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect, mockAppApi, seedAuth, paginated, movieDetail, tvDetail } from "./fixtures";
 import { AXE_BASELINE } from "./axe-baseline";
 import type { PersonalizedRecSection, StatsData, UpNextData, UpNextItem } from "../src/api/userApi";
-import type { StreamingServiceDTO, UserListDTO, WatchedEntryDTO } from "../src/types/domain";
+import type { StreamingServiceDTO, UserListDTO, WatchedEntryDTO, WatchlistEntryDTO, WatchlistFactsDTO } from "../src/types/domain";
 import type { TMDBMovieSummary } from "../src/types/tmdb";
 
 // axe-checks: every routed page over mocked data, scanned for WCAG 2.1 A/AA
@@ -121,6 +121,25 @@ const PAGES: PageCase[] = [
     },
   },
   { name: "watchlist", path: "/watchlist", title: "Watchlist" },
+  {
+    // tonight-filters: the filters on, with a title that passes and one that can't be judged.
+    name: "watchlist-filtered", path: "/watchlist", title: "Watchlist",
+    setup: async (page) => {
+      await page.addInitScript(() => sessionStorage.setItem("watchlist_length", "100"));
+      const entry = (id: number, title: string) => ({
+        id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, pinnedAt: null, addedAt: "2026-12-01T10:00:00Z",
+      }) satisfies WatchlistEntryDTO;
+      await page.route("**/api/watchlist/**", (r) => r.fulfill({ json: paginated([entry(1, "Short Film"), entry(2, "Unknown Length")]) }));
+      await page.route("**/api/watchlist/facts/**", (r) => r.fulfill({ json: {
+        items: [
+          { id: 1, type: "movie", minutes: 88, genres: [18], services: [], gone: false },
+          { id: 2, type: "movie", minutes: null, genres: [], services: null, gone: false },
+        ],
+        unchecked: 0,
+        next: null,
+      } satisfies WatchlistFactsDTO }));
+    },
+  },
   { name: "watched", path: "/watched", title: "Watched" },
   { name: "didnt-finish", path: "/watched/didnt-finish", title: "Didn't finish" },
   { name: "rate-queue", path: "/watched/rate", title: "Rate Watched Titles" },

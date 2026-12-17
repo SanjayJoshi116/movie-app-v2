@@ -3,14 +3,62 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.54.1] - 2026-12-17
+
+Review fixes for 0.54.0 before its commit: five faults from `/code-review` and the cleanups from `/simplify`. No migration.
+
+### Fixed
+- **Long watchlists**: the Watchlist's length, genre and services filters and the Calendar's "From your watchlist" looked only at the 500 newest unwatched titles. Older ones were reported as "couldn't be checked" for good, and Try again couldn't help. `GET /api/watchlist/facts/` and `/api/watchlist/upcoming/` now answer in pages of 500 (`offset`, `next`), and both pages walk every one.
+- **A continued IMDb import refreshes the library**: after Continue or "Try these again", the titles it added didn't show until a reload. The summary taken before a run shared its counts with the run, so nothing looked added.
+- **A title TMDB no longer has** (a removed or merged id) stayed "couldn't be checked" under the Watchlist's filters forever. It is now answered as `gone` and left out without being counted.
+- **Festival premieres**: a movie shown at a festival more than two years before its digital release got no bell item or Calendar entry, as its real digital date looked like a re-release. The first release now skips premieres (movie facts cache `movie:v2:`).
+- **A title added in another tab** while the Watchlist's filters are on is looked up, instead of waiting for Try again.
+- A hand-edited region is checked once where it is stored, so Edit Profile's region picker shows the one the app uses.
+- A poster path from an IMDb match is held to the server's length, so one long path can't make it refuse a whole batch of 200.
+- The TMDB import dialog writes counts with thousands separators, like the IMDb one.
+
+### Changed
+- `DeadlineFetcher` handles failed and not-found fetches itself, for show news, studio news and movie facts alike, and the watchlist facts read each cache once per request instead of twice.
+- Shared helpers instead of copies: an episode's length and genre ids in `tmdb_client`, the region query (`request_region()`), the bell's title fields, "no services saved" (`src/utils/myServices.ts`), and the length filter's options.
+- A resumed import sends titles left unsaved in as few batches as they fill.
+
+### Tests
+- New and changed: pages, gone titles and premieres in `test_watchlist_facts.py`; pages, gone titles and another tab's title in `WatchlistTonight`; pages in `CalendarWatchlist`; `tonightFilters`, `importRunner`. Run 2026-12-17 and passing: the changed Jest files (`WatchlistTonight`, `CalendarWatchlist`, `tonightFilters`, `importRunner`, `ImdbImportModal`, `FilterPanel`, `dialogsAxe`), the changed and direct pytest files (`test_watchlist_facts` 32, `test_e2e_mock_shapes`, `test_show_news`, `test_followed_companies`, `test_shared_title_metadata`, `test_up_next`), typecheck, lint, ruff and the migration check. e2e mocks carry the new fields; the suites are left to CI.
+
+### Docs
+- Specs `watchlist-facts`, `library-filters`, `release-calendar` and `imdb-import` updated. `docs/BUG_BACKLOG.md`: the review, and item 93 for what `/simplify` left (and the Calendar's request limit past about 15,000 titles). `CLAUDE.md`: pages and `gone`, the fetcher's failure rule, the region checked once, helpers that mocked hooks would hide. `README.md`, `features.txt`, `ideas.md`.
+- `/security-review` of the changes found nothing.
+- OpenSpec `installable-app` is archived with its spec synced (`app-identity`), without the planned try on a real Android phone; `ideas.md` 31 moves to Done.
+
+## [0.54.0] - 2026-12-17
+
+Watchlist releases in the bell and the calendar, filters for tonight, import from IMDb, and an installable app with a share target. No migration.
+
+### Added
+- **Watchlist releases** (`watchlist-releases`): the bell tells when a movie on your watchlist is out to watch at home in your region, and when a show on it starts a season. The Release Calendar has a "From your watchlist" switch that adds cinema and digital releases and next episodes. A region without a digital date gets the US one, marked as such; a digital date more than two years after a film's first release is ignored (a re-release).
+- **Filters for tonight** (`tonight-filters`): the Watchlist filters by length (a show counts by one episode), genre and "On my services", says how many titles it couldn't check, and "Surprise me" opens one of the unwatched titles shown.
+- **Import from IMDb** (`imdb-import`): in Edit Profile and on the empty Watched, Watchlist and Stats pages. Reads an IMDb ratings or watchlist export (you say which; the columns suggest it), counts what will come in and what is left out (episodes, games, podcasts, repeats, rows without a score) before anything is looked up, then matches each title by its IMDb id at the shared 90-a-minute pace, the file's title type choosing between a movie and a show. Titles are added in batches of 200 as they are found, so Stop, a closed tab or a lost connection keeps what was added, and Continue goes on from there. Ratings can also be marked watched on the day they were rated, off by default. Titles TMDB doesn't have are listed with their IMDb link; ones that got no answer can be tried again. Only adds, and sends nothing to TMDB or IMDb.
+- **Installable app with a share target** (`installable-app`): the manifest has an id, a scope, icons that fill Android's round and shaped icons (`maskable192.png`, `maskable512.png`), and shortcuts to Search, Watchlist and Rate. Installed on Android over HTTPS, the app appears in the share menu: a title shared from IMDb or TMDB opens here, one from Letterboxd or JustWatch is searched, and plain text shows search results. A signed-out user gets there after signing in. The `id` is `/`, so an app installed before stays the same app.
+- `GET /api/watchlist/upcoming/` and `GET /api/watchlist/facts/`, and a `title_facts` cache (table made by `createcachetable` at start). No migration.
+
+### Changed
+- Show facts (`show:v3:`) also hold genres, an episode's length and services per region. The notifications poll and mark-seen take a `region`; the bell checks again when it changes.
 
 ### Fixed
 - **CI's images get current OS security fixes**: the layer that upgrades Debian and Alpine packages came from CI's build cache, so the backend image kept an old `passwd` (CVE-2026-150246) after the fix was out. CI now builds that stage without the cache.
+- A blank `region` in a query (`?region=`) is refused with a 400, as a malformed one is, instead of quietly meaning the US. It affects the watchlist facts, the watchlist calendar and the notifications poll and mark-seen. The app never sends one.
 
 ### Tests
+- Run 2026-12-17: the new and changed Jest files with their direct tests (watchlist releases, tonight filters, installable app: 117 tests), the changed pytest files and the direct tests of the changed views (watchlist facts, notifications and their cache, show news, Up Next, mock shapes: 121), all 39 live TMDB checks, typecheck, lint, ruff and the migration check. `imdb-import` was run 2026-12-16. The e2e suites are left to CI.
+- That run found the blank-region fault above; nothing else failed.
 - e2e specs that CI failed on 0.53.0, all faults in the specs: two still expected a whole-card link to be named by its title alone (changed in 0.50.6), the services picker was typed into before it was open, the forced-colors switch check clicked the new "On my services" switch, and the Stats charts check could read a shape Recharts had just replaced.
 - The `visual` baselines are refreshed, pending since 0.50.3: 13 of 42 changed (Movies, For You, Stats on tablet), from the `update-visual-baselines` run 49786975723, each compared with the old one. They show the Details icon, the wrapped card row, the score tags' black text, the donut legend, and the avatar and selected menu colors.
+
+### Docs
+- `ideas.md`: 10, 11 and 14 (IMDb) are built, Letterboxd is cancelled; 31 is released and waits for a phone check before archiving. The OpenSpec changes `watchlist-releases`, `tonight-filters` and `imdb-import` are archived with specs synced (new `watchlist-facts` and `imdb-import` specs).
+- `features.txt`: the four features. `README.md`: the endpoint count (66) and two files missing from the tree.
+- `CLAUDE.md`: rules for watchlist facts, the Watchlist's own filters, file imports through `runImport()` and region queries.
+- `docs/BUG_BACKLOG.md`: the 0.54.0 test run.
 
 ## [0.53.0] - 2026-12-16
 

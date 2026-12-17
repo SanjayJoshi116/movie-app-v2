@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { Button, Tag, Typography, Empty, Space, Popconfirm, Pagination, Select, Tooltip, theme } from "antd";
 import {
   StarFilled, DeleteOutlined, EditOutlined, BookOutlined, DownloadOutlined, EyeOutlined, EyeFilled, UnorderedListOutlined,
-  PushpinOutlined, PushpinFilled, UploadOutlined, CloudDownloadOutlined,
+  PushpinOutlined, PushpinFilled, UploadOutlined, ImportOutlined, CloudDownloadOutlined, GiftOutlined,
 } from "@ant-design/icons";
 import { useAppContext } from "../context/useAppContext";
 import { useWatchlistContext } from "../context/WatchlistContext";
@@ -16,6 +16,7 @@ import { useRateTitle } from "../hooks/useRateTitle";
 import { stashReturnState } from "../utils/browseReturnState";
 import { RatingModal } from "../components/watchlist/RatingModal";
 import { StartEmpty } from "../components/StartEmpty";
+import ImdbImportModal from "../components/ImdbImportModal";
 import TmdbImportModal from "../components/TmdbImportModal";
 import CSVImportAllModal from "../components/lists/CSVImportAllModal";
 import { useTmdbConnected } from "../hooks/useTmdbConnected";
@@ -30,6 +31,9 @@ import { mediaTypeOf, useLibraryFilters } from "../hooks/useLibraryFilters";
 import { SaveAsListDialog } from "../components/lists/SaveAsListDialog";
 import { LibrarySelectTools, SelectButton } from "../components/LibrarySelectTools";
 import { useSelectMode } from "../hooks/useSelection";
+import { TonightFilterControls } from "../components/watchlist/TonightFilterControls";
+import { useTonightFilters } from "../hooks/useTonightFilters";
+import { plural } from "../utils/plural";
 import { titleKey } from "../utils/titleKey";
 import { downloadCSV } from "../utils/export";
 import { getApiError } from "../utils/apiError";
@@ -91,10 +95,21 @@ function WatchlistPage() {
   const [ratingTarget, setRatingTarget] = useState<RatingTarget | null>(null);
   const [pendingWatch, setPendingWatch] = useState<PendingWatch | null>(null);
   const [saveListOpen, setSaveListOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState<"tmdb" | "backup" | null>(null);
+  const [importOpen, setImportOpen] = useState<"imdb" | "tmdb" | "backup" | null>(null);
   // Asked only while the watchlist is loaded and empty (teaching-empty-states).
   const tmdbConnected = useTmdbConnected(hasLoaded && watchlist.length === 0);
   const [watchedFilter, setWatchedFilter] = useState<WatchedFilter>(() => pickKey(sessionStorage.getItem(SS_WATCHED_FILTER), WATCHED_FILTERS, "all"));
+  // tonight-filters: length, genre and "On my services". Only unwatched titles
+  // are judged, so while one is on the watched filter reads "Unwatched".
+  // Keyed on watchedList too: isWatched is stable (it reads a ref).
+  const unwatched = useMemo(
+    () => watchlist.filter((i) => !isWatched(i.id, i.type)),
+    [watchlist, isWatched, watchedList], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const unwatchedKeys = useMemo(() => unwatched.map((i) => titleKey(i.id, i.type)), [unwatched]);
+  const tonight = useTonightFilters(unwatchedKeys);
+  const { active: tonightActive, verdict } = tonight;
+  const shownWatchedFilter: WatchedFilter = tonightActive ? "unwatched" : watchedFilter;
   const didRestoreScroll = useRef(false);
 
   // Restore the scroll position only on a return from a title this list
@@ -105,14 +120,15 @@ function WatchlistPage() {
   const location = useLocation();
   useEffect(() => {
     const state = location.state as { isReturn?: boolean; scrollY?: number } | null;
-    if (didRestoreScroll.current || !state?.isReturn || !state.scrollY) return;
+    // Not over a skeleton: there is nothing to scroll to yet.
+    if (tonight.state !== "ready" || didRestoreScroll.current || !state?.isReturn || !state.scrollY) return;
     didRestoreScroll.current = true;
     const y = state.scrollY;
     requestAnimationFrame(() => {
       window.scrollTo({ top: y, behavior: "instant" });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [tonight.state]);
 
   useEffect(() => { sessionStorage.setItem(SS_WATCHED_FILTER, watchedFilter); }, [watchedFilter]);
 
@@ -120,13 +136,13 @@ function WatchlistPage() {
   // Keyed on watchedList too: isWatched is stable (it reads a ref), so without
   // it a title marked watched would stay under "Unwatched".
   const extraFilter = useMemo(
-    () => watchedFilter === "all"
+    () => shownWatchedFilter === "all"
       ? undefined
-      : (i: WatchlistEntry) => isWatched(i.id, i.type) === (watchedFilter === "watched"),
-    [watchedFilter, isWatched, watchedList], // eslint-disable-line react-hooks/exhaustive-deps
+      : (i: WatchlistEntry) => isWatched(i.id, i.type) === (shownWatchedFilter === "watched"),
+    [shownWatchedFilter, isWatched, watchedList], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  const { search, setSearch, sortKey, setSortKey, typeFilter, setTypeFilter, filtered, isDefault, resetFilters } =
+  const { search, setSearch, sortKey, setSortKey, typeFilter, setTypeFilter, filtered: candidates, isDefault, resetFilters } =
     useLibraryFilters<WatchlistEntry>({
       keyPrefix: "watchlist",
       items: watchlist,
@@ -136,22 +152,48 @@ function WatchlistPage() {
       extraFilter,
     });
 
+  // A title the length, genre or service filter can't judge is left out, and counted.
+  const { filtered, unjudged } = useMemo(() => {
+    if (!tonightActive) return { filtered: candidates, unjudged: 0 };
+    const verdicts = candidates.map(verdict);
+    return {
+      filtered: candidates.filter((_, i) => verdicts[i] === "pass"),
+      unjudged: verdicts.filter((v) => v === "unknown").length,
+    };
+  }, [candidates, tonightActive, verdict]);
+  const { genresOf } = tonight;
+  const genres = useMemo(() => genresOf(unwatched), [genresOf, unwatched]);
+
   // watchlist-pins: pinned titles that pass the filters go in the band above,
   // newest pin first whatever the sort; the grid and its pages hold the rest.
   const { pinned, rest } = useMemo(() => splitPinned(filtered), [filtered]);
   // Save as list keeps the order the page shows: the pinned band, then the grid.
   const shownOrder = useMemo(() => [...pinned, ...rest], [pinned, rest]);
-  const filterReady = watchedFilter === "all" || watchedLoaded;
-  const filterSettled = watchedFilter === "all" || (watchedLoaded && !watchedLoading);
+  const filterReady = shownWatchedFilter === "all" || watchedLoaded;
+  const filterSettled = (shownWatchedFilter === "all" || (watchedLoaded && !watchedLoading))
+    && (!tonightActive || (tonight.state === "ready" && !tonight.checking));
   // The page clamp waits, with the watched filter on, for the watched history
-  // it reads to load and settle (an import may be adding the titles it needs).
+  // it reads to load and settle (an import may be adding the titles it needs),
+  // and with a length, genre or service filter for every title to be looked up.
   const { page, pageSize, paginated, resetPage, changePage, fromUrl } = useLibraryPagination(
     rest, { ready: !isLoading && hasLoaded && filterSettled, basePath: "/watchlist" },
   );
   // Select mode (library-bulk-actions): the selection is this page's cards,
   // cleared by any change of search, filters, sort or page.
   const select = useSelectMode(
-    paginated, [search, sortKey, typeFilter, watchedFilter, page, pageSize].join("|"),
+    paginated, [search, sortKey, typeFilter, shownWatchedFilter, tonight.length, tonight.genre, tonight.onServices, page, pageSize].join("|"),
+  );
+
+  const openTitle = (item: WatchlistEntry) => {
+    const scrollY = window.scrollY;
+    stashReturnState({ scrollY, isReturn: true });
+    navigate(item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`, { state: { from: fromUrl, scrollY } });
+  };
+
+  // Surprise me: one of the unwatched titles that pass, on every page of the list.
+  const surprises = useMemo(
+    () => (watchedLoaded && tonight.state === "ready" ? filtered.filter((i) => !isWatched(i.id, i.type)) : []),
+    [filtered, watchedLoaded, tonight.state, isWatched, watchedList], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleExport = () => {
@@ -173,6 +215,7 @@ function WatchlistPage() {
     // Shown and sent: the single-item endpoints refuse the blank
     // title a bulk import can store.
     const label = mediaLabel(item.title, item.id);
+    const length = tonight.lengthOf(item);
     return (
       <LibraryItemCard
         posterPath={item.posterPath}
@@ -181,11 +224,7 @@ function WatchlistPage() {
         selectable={selectable}
         selected={selectable && select.isSelected(item)}
         onSelect={(shift) => select.selection.toggle(titleKey(item.id, item.type), { shift })}
-        onOpen={() => {
-          const scrollY = window.scrollY;
-          stashReturnState({ scrollY, isReturn: true });
-          navigate(item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`, { state: { from: fromUrl, scrollY } });
-        }}
+        onOpen={() => openTitle(item)}
         tags={
           <>
             <Tag color={item.type === "movie" ? "blue" : "purple"} style={{ margin: 0 }}>
@@ -194,6 +233,7 @@ function WatchlistPage() {
             {item.voteAverage != null && (
               <Tag color="gold" style={{ margin: 0 }}><StarFilled /> {item.voteAverage.toFixed(1)}</Tag>
             )}
+            {length && <Tag style={{ margin: 0, whiteSpace: "normal" }}>{length}</Tag>}
             {rating && <Tag color="green" style={{ margin: 0 }}>My: {rating.userRating}/10</Tag>}
           </>
         }
@@ -291,6 +331,17 @@ function WatchlistPage() {
         </Typography.Title>
         {watchlist.length > 0 && (
           <Space wrap>
+            <Button
+              icon={<GiftOutlined />}
+              onClick={() => {
+                const pick = surprises[Math.floor(Math.random() * surprises.length)];
+                if (pick) openTitle(pick);
+              }}
+              size="small"
+              disabled={surprises.length === 0}
+            >
+              Surprise me
+            </Button>
             <Button icon={<DownloadOutlined />} onClick={handleExport} size="small">
               Export CSV
             </Button>
@@ -343,25 +394,41 @@ function WatchlistPage() {
           }}
           typeFilter={{ value: typeFilter, onChange: (v) => { setTypeFilter(v); resetPage(); } }}
           extra={
-            <Select
-              aria-label="Watched status"
-              value={watchedFilter}
-              onChange={(v) => { setWatchedFilter(v); resetPage(); }}
-              style={{ width: "100%", maxWidth: 150 }}
-              options={[
-                { label: "All", value: "all" },
-                { label: "Watched", value: "watched" },
-                { label: "Unwatched", value: "unwatched" },
-              ]}
-            />
+            <>
+              <Select
+                aria-label="Watched status"
+                value={shownWatchedFilter}
+                disabled={tonightActive}
+                onChange={(v) => { setWatchedFilter(v); resetPage(); }}
+                style={{ width: "100%", maxWidth: 150 }}
+                options={[
+                  { label: "All", value: "all" },
+                  { label: "Watched", value: "watched" },
+                  { label: "Unwatched", value: "unwatched" },
+                ]}
+              />
+              <TonightFilterControls filters={tonight} genres={genres} onChange={resetPage} />
+            </>
           }
-          showClear={!isDefault || watchedFilter !== "all"}
+          showClear={!isDefault || watchedFilter !== "all" || tonightActive}
           onClear={() => {
             resetFilters();
+            tonight.reset();
             setWatchedFilter("all");
             resetPage();
           }}
         />
+      )}
+
+      {watchlist.length > 0 && tonightActive && filterReady && tonight.state === "ready" && unjudged > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
+          <Typography.Text type="secondary" role="status">
+            {tonight.checking
+              ? `Still checking ${plural(unjudged, "title", "titles")}…`
+              : `${plural(unjudged, "title", "titles")} couldn't be checked.`}
+          </Typography.Text>
+          {!tonight.checking && <Button size="small" onClick={tonight.check}>Try again</Button>}
+        </div>
       )}
 
       {watchlist.length === 0 && isLoading ? (
@@ -374,6 +441,7 @@ function WatchlistPage() {
           description="Your watchlist is empty. Add titles as you browse, or bring a list with you."
           actions={[
             { key: "browse", label: "Browse popular", href: "/movies" },
+            { key: "imdb", label: "Import from IMDb", icon: <ImportOutlined />, onClick: () => setImportOpen("imdb") },
             ...(tmdbConnected
               ? [{ key: "tmdb", label: "Import from TMDB", icon: <CloudDownloadOutlined />, onClick: () => setImportOpen("tmdb") }]
               : []),
@@ -386,11 +454,16 @@ function WatchlistPage() {
         // loaded, a failed reload keeps that history and the grid. A retry in
         // progress shows the skeleton below, so Retry can't be clicked again.
         <LoadError title="Couldn't load your watched history" onRetry={() => { reloadWatched().catch(() => {}); }} />
-      ) : !filterReady ? (
+      ) : tonight.state === "failed" ? (
+        <LoadError title="Couldn't check your watchlist" onRetry={tonight.retry} />
+      ) : !filterReady || tonight.state === "loading" ? (
         <SkeletonCard count={12} />
       ) : filtered.length === 0 ? (
         <Empty
-          description={search.trim() ? `No results for "${search}"` : "No items match your filters."}
+          description={
+            tonightActive && tonight.checking ? "No title checked so far matches your filters."
+              : search.trim() ? `No results for "${search}"` : "No items match your filters."
+          }
           style={{ padding: "40px 0" }}
         />
       ) : (
@@ -439,6 +512,7 @@ function WatchlistPage() {
       )}
 
       {/* teaching-empty-states: the empty page's imports, mounted only while open. */}
+      {importOpen === "imdb" && <ImdbImportModal open onClose={() => setImportOpen(null)} />}
       {importOpen === "tmdb" && <TmdbImportModal open onClose={() => setImportOpen(null)} />}
       {importOpen === "backup" && <CSVImportAllModal open onClose={() => setImportOpen(null)} />}
       {ratingTarget && (

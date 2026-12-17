@@ -1,24 +1,28 @@
 """Per-id TMDB fetches for the bell under a caller's absolute deadline, cached
-per id for every user: show news (show_news.py) and studio news
-(company_news.py) are each one `DeadlineFetcher`.
+per id for every user: show news (show_news.py), studio news
+(company_news.py) and movie facts (title_facts.py) are each one `DeadlineFetcher`.
 
 Fetches run on social_views.FOLLOWED_POOL (HTTP only, no DB or cache access in
 the worker: the production cache is DB-backed), at most FETCHES_PER_CALL at
 once, until the deadline; ones still running then are kept by their done
 callback and cached by the next call on its request thread. A failed fetch
-(`fetch_one` returning None) is never cached, so the next call retries.
+(`fetch_one` raising) is never cached, so the next call retries; a 404 is
+cached as `not_found`, so a title TMDB doesn't know isn't refetched every poll.
 
 With `keep`, each value also gets a second, longer-lived entry: an id whose
 value has expired and couldn't be fetched again is answered from it, as the
 TMDB proxy answers with its saved copy."""
 import logging
 import threading
+
+import requests
 import time
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, wait
 
 from django.core.cache import caches
 
+from . import tmdb_client
 from .social_views import FETCHES_PER_CALL, FOLLOWED_POOL
 
 logger = logging.getLogger(__name__)
@@ -27,12 +31,15 @@ MAX_LATE_RESULTS = 200
 
 
 class DeadlineFetcher:
-    def __init__(self, *, alias, key, ttl, fetch_one, label, keep=None):
+    ERRORS = (requests.RequestException, ValueError, TypeError, AttributeError)
+
+    def __init__(self, *, alias, key, ttl, fetch_one, label, not_found, keep=None, errors=()):
         """`key(id)` names the cache entry; `fetch_one(id)` returns the value
-        to cache, or None for a failure (HTTP only). `keep`: seconds the
-        fallback copy lives (None: no such copy)."""
+        to cache and raises on a failure (HTTP only). `not_found`: the value
+        cached for an id TMDB answers 404 for. `keep`: seconds the fallback
+        copy lives (None: no such copy). `errors`: failures beyond `ERRORS`."""
         self.alias, self.key, self.ttl, self.fetch_one, self.label = alias, key, ttl, fetch_one, label
-        self.keep = keep
+        self.not_found, self.keep, self.errors = not_found, keep, self.ERRORS + tuple(errors)
         self.late_results = {}
         self.late_pending = set()
         self._lock = threading.Lock()
@@ -78,17 +85,33 @@ class DeadlineFetcher:
                 store.set_many({self.kept_key(i): v for i, v in by_id.items()}, self.keep)
 
     def _run_one(self, item_id):
-        return item_id, self.fetch_one(item_id)
+        """(id, value), the value None for a failure."""
+        try:
+            return item_id, self.fetch_one(item_id)
+        except self.errors as e:
+            if tmdb_client.is_not_found(e):
+                return item_id, self.not_found  # settled: nothing to know
+            logger.warning("%s: failed to fetch %s (%s)", self.label, item_id, type(e).__name__)
+            return item_id, None
+
+    def read_fresh(self, ids):
+        """{id: value} for the ids whose current value is cached, after saving
+        the late results. Cache only, no TMDB call."""
+        self._store(self.cache(), self.take_late_results())
+        return self._read(ids, self.key)
 
     def fetch(self, ids, deadline, max_fetch):
         """{id: value} for `ids`: cached ones, plus at most `max_fetch` uncached
         ones fetched until `deadline` (time.monotonic()), plus the fallback
         copies of the rest."""
-        store = self.cache()
-        self._store(store, self.take_late_results())
-        found = self._read(ids, self.key)
+        found = self.read_fresh(ids)
         to_fetch = [i for i in dict.fromkeys(ids) if i not in found][:max_fetch]
+        return self.fetch_missing(ids, found, to_fetch, deadline)
 
+    def fetch_missing(self, ids, found, to_fetch, deadline):
+        """`fetch` for a caller that already holds `read_fresh(ids)` as `found`
+        and chose `to_fetch` itself. Updates `found`."""
+        store = self.cache()
         queued, running = deque(to_fetch), set()
         try:
             while queued or running:

@@ -31,7 +31,8 @@ from django.conf import settings
 from django.test import Client
 
 from userdata import (
-    genre_families, metadata_backfill, recommendations, show_news, social_views, tmdb_client, tmdb_proxy_views,
+    genre_families, metadata_backfill, recommendations, show_news, social_views, title_facts, tmdb_client,
+    tmdb_proxy_views,
 )
 from userdata.models import WatchedEntry
 
@@ -512,6 +513,25 @@ class TestLiveFrontendShapes:
         })
         assert data["tv_episode_results"][0]["show_id"] == TV_ID, f"{feature} {path}: found another show"
 
+    def test_find_for_imdb_import(self):
+        # imdb-import: src/utils/titleLink.ts pickFindResult stores the match's
+        # title, poster and score; the row's type picks the list when both are filled.
+        feature = "IMDb import"
+        path = "find/tt0137523"
+        data = proxy_get(feature, path, {"external_source": "imdb_id"})
+        assert_items(feature, f"{path} movie_results", data.get("movie_results"), {
+            "id": (int, REQ), "title": (str, REQ), "poster_path": (str, NULLABLE), "vote_average": (NUMBER, REQ),
+        })
+        movie = data["movie_results"][0]
+        assert movie["id"] == MOVIE_ID, f"{feature} {path}: found another id"
+        assert movie["poster_path"], f"{feature} {path}: no poster"
+        assert 0 < movie["vote_average"] <= 10, f"{feature} {path}: score out of range"
+        path = "find/tt0903747"
+        data = proxy_get(feature, path, {"external_source": "imdb_id"})
+        assert_items(feature, f"{path} tv_results", data.get("tv_results"), {
+            "id": (int, REQ), "name": (str, REQ), "poster_path": (str, NULLABLE), "vote_average": (NUMBER, REQ),
+        })
+
     def test_tv_detail(self):
         path = f"tv/{TV_ID}"
         data = proxy_get("TV detail", path, {"append_to_response": TV_APPEND})
@@ -833,6 +853,27 @@ class TestLiveQuerySanity:
         ids = [r["id"] for r in tmdb_client.result_list(on_air, "results")[:8]]
         upcoming = [backend_call(feature, show_news._fetch_show, sid)["next"] for sid in ids]
         assert any(upcoming), f"{feature}: no on-the-air show had a usable next_episode_to_air"
+
+    def test_watchlist_facts(self):
+        # watchlist-releases: title_facts._fetch_movie and the parts _fetch_show
+        # gained, each from one request with its extra parts appended.
+        feature = "Watchlist facts"
+        movie = backend_call(feature, title_facts._fetch_movie, MOVIE_ID)
+        assert movie["name"] and movie["minutes"] and movie["genres"] and movie["first"], f"{feature}: {movie['name']}"
+        assert movie["cinema"], f"{feature}: movie/{MOVIE_ID} has no cinema date in any region"
+        assert any((movie["services"] or {}).values()), f"{feature}: movie/{MOVIE_ID} streams in no region"
+        # Recent popular films: most have a digital date (type 4) somewhere.
+        today = date.today()
+        listed = backend_call(feature, tmdb_client._get, "/discover/movie", {
+            "sort_by": "popularity.desc", "primary_release_date.gte": (today - timedelta(days=240)).isoformat(),
+            "primary_release_date.lte": (today - timedelta(days=120)).isoformat(),
+        })
+        ids = [r["id"] for r in tmdb_client.result_list(listed, "results")[:6]]
+        recent = [backend_call(feature, title_facts._fetch_movie, movie_id) for movie_id in ids]
+        assert any(title_facts.digital_release(f, "US") for f in recent), f"{feature}: no US digital date"
+        show = backend_call(feature, show_news._fetch_show, TV_ID)
+        assert show["genres"] and show["minutes"], f"{feature}: tv/{TV_ID} lost its genres or episode length"
+        assert any((show["services"] or {}).values()), f"{feature}: tv/{TV_ID} streams in no region"
 
     def test_person_credit_roles(self):
         # follow-role-scopes: cast entries carry `character`, crew entries

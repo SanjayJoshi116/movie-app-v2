@@ -232,6 +232,52 @@ export interface FollowedUpcomingDTO {
   uncachedPeople: number;
 }
 
+/** A watchlist title's release in the calendar's window (GET /api/watchlist/upcoming/). */
+export interface WatchlistUpcomingItemDTO {
+  id: number;
+  type: MediaType;
+  title: string;
+  posterPath: string | null;
+  voteAverage: number;
+  releaseDate: string;
+  kind: "cinema" | "digital" | "episode";
+  /** The region has no digital date of its own: this is the US one. */
+  usDate: boolean;
+  /** Set for "episode" only; an episode is never named by title (spoilers). */
+  season: number | null;
+  episode: number | null;
+}
+
+export interface WatchlistUpcomingDTO {
+  items: WatchlistUpcomingItemDTO[];
+  /** This page's titles not looked up yet: asking again checks more. */
+  unchecked: number;
+  /** The next page's offset, null on the last page. */
+  next: number | null;
+}
+
+/** What the Watchlist's filters judge a title by (GET /api/watchlist/facts/). */
+export interface WatchlistFactDTO {
+  id: number;
+  type: MediaType;
+  /** One watch of a movie, one episode of a show; null when unknown. */
+  minutes: number | null;
+  /** TMDB genre ids of its media type; empty when unknown. */
+  genres: number[];
+  /** Services that stream it in the asked region; null when unknown. */
+  services: number[] | null;
+  /** TMDB doesn't know the title (any more): no filter can pass it. */
+  gone: boolean;
+}
+
+export interface WatchlistFactsDTO {
+  items: WatchlistFactDTO[];
+  /** This page's titles not looked up yet, left out of `items`: asking again checks more. */
+  unchecked: number;
+  /** The next page's offset, null on the last page. */
+  next: number | null;
+}
+
 /** A title kept out of the bell and "New from" sections (GET /api/notifications/muted/). */
 export interface MutedTitleDTO {
   id: number;

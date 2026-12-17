@@ -27,6 +27,7 @@ from userdata.serializers import (
     WatchedEntrySerializer,
     WatchlistEntrySerializer,
 )
+from userdata.title_facts import _movie_key, movie_cache
 
 REPO = Path(__file__).resolve().parents[3]
 CONFTEST = REPO / "e2e" / "python" / "conftest.py"
@@ -102,6 +103,21 @@ class TSApiTypeTests(APITestCase):
                     actual, expected,
                     f"{name}: missing {sorted(expected - actual)}, extra {sorted(actual - expected)}",
                 )
+
+
+    def test_watchlist_fact_types_match_real_answers(self):
+        # Built by their views, not serializers (watchlist-releases, tonight-filters).
+        user = User.objects.create_user(username="shapes", password="Xk9#mQ2vTz8p")
+        self.client.force_authenticate(user=user)
+        WatchlistEntry.objects.create(user=user, media_id=1, media_type="movie", title="T")
+        movie_cache().set(_movie_key(1), {"name": "T", "poster_path": None, "cinema": {"US": "2026-12-20"}}, 60)
+        body = self.client.get("/api/watchlist/upcoming/", {"from": "2026-12-16", "to": "2026-12-23"}).json()
+        interfaces = _ts_interfaces()
+        self.assertEqual(interfaces["WatchlistUpcomingDTO"], set(body))
+        self.assertEqual(interfaces["WatchlistUpcomingItemDTO"], set(body["items"][0]))
+        facts = self.client.get("/api/watchlist/facts/").json()
+        self.assertEqual(interfaces["WatchlistFactsDTO"], set(facts))
+        self.assertEqual(interfaces["WatchlistFactDTO"], set(facts["items"][0]))
 
 
 class E2EMockShapeTests(APITestCase):

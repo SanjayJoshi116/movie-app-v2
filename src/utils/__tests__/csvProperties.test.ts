@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { buildCSVString } from "../export";
 import { cutChars, normalizeWatchedAt, parseCSV, parseId } from "../csvParse";
 import { INT32_MAX } from "../../constants/limits";
+import { imdbTitles, readImdbCsv } from "../imdbCsv";
 
 // convention-guards (ci-pipeline spec, "Import parsers are checked with
 // generated inputs"): properties over the import parsers. The seed is fixed,
@@ -121,5 +122,58 @@ describe("parseId", () => {
       ),
       (raw) => { expect(parseId(raw)).toBeNull(); },
     ));
+  });
+});
+
+describe("IMDb export", () => {
+  const NOW = Date.UTC(2026, 11, 16, 9, 30);
+  beforeEach(() => { jest.spyOn(Date, "now").mockReturnValue(NOW); });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  // The id cell is never blank, so parseCSV keeps every generated row.
+  const id = fc.oneof(
+    fc.integer({ min: 0, max: 99_999_999 }).map((n) => `tt${String(n).padStart(7, "0")}`),
+    fc.string({ minLength: 1 }).filter((s) => s.trim() !== ""),
+    fc.constantFrom("nm0000093", "TT0137523", "tt123", "=tt0137523"),
+  );
+  const row = fc.record({
+    id,
+    rating: fc.oneof(cell, fc.integer({ min: -2, max: 12 }).map(String), fc.constantFrom("7.5", "1e1", " 8 ")),
+    rated: fc.oneof(cell, fc.constantFrom("2019-05-04", "2019-02-30", "2999-01-01", "2026-12-16", "2026-12-17", "04/05/2019")),
+    title: cell,
+    type: fc.oneof(cell, fc.constantFrom("Movie", "TV Series", "TV Mini Series", "TV Episode", "Video Game", "Podcast Series", "Short")),
+  });
+
+  /** A YYYY-MM-DD day that exists on the calendar and has begun (UTC). */
+  const isRealPastDay = (day: string): boolean => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+    if (!m) return false;
+    const [y, mo, d] = [Number(m[1]), Number(m[2]) - 1, Number(m[3])];
+    const at = new Date(Date.UTC(y, mo, d));
+    return at.getUTCFullYear() === y && at.getUTCMonth() === mo && at.getUTCDate() === d && at.getTime() <= NOW;
+  };
+
+  it("keeps or leaves out every row, and keeps only values the server accepts", () => {
+    fc.assert(fc.property(fc.array(row, { minLength: 1, maxLength: 8 }), fc.constantFrom("ratings" as const, "watchlist" as const), (rows, kind) => {
+      const csv = buildCSVString(rows.map((r) => ({
+        Const: r.id, "Your Rating": r.rating, "Date Rated": r.rated, Created: r.rated, Title: r.title, "Title Type": r.type,
+      })));
+      const read = readImdbCsv(csv);
+      if ("error" in read) throw new Error(read.error);
+      const { titles, leftOut } = imdbTitles(read.file, kind);
+      const left = Object.values(leftOut).reduce((sum, n) => sum + (n ?? 0), 0);
+      expect(titles.length + left).toBe(read.file.rows.length);
+      expect(read.file.rows.length).toBe(rows.length);
+      for (const t of titles) {
+        expect(t.imdbId).toMatch(/^tt\d{7,10}$/);
+        expect(["movie", "tv"]).toContain(t.type);
+        const ratingOk = kind === "ratings"
+          ? Number.isInteger(t.rating) && t.rating! >= 1 && t.rating! <= 10
+          : t.rating === undefined;
+        expect(ratingOk).toBe(true);
+        expect(t.day === undefined || isRealPastDay(t.day)).toBe(true);
+      }
+      expect(new Set(titles.map((t) => t.imdbId)).size).toBe(titles.length);
+    }));
   });
 });

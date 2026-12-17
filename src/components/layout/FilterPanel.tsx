@@ -16,6 +16,7 @@ import {
 import type { FilterValues, SortOption } from "../../types";
 import { useUIContext } from "../../context/UIContext";
 import { useMyServices } from "../../hooks/useMyServices";
+import { savedNone } from "../../utils/myServices";
 import { movieGenres, tvGenres } from "../../constants/genres";
 import { genresFor, type FilterValueField } from "../../utils/browseFilters";
 import { FONT_SIZE } from "../../constants/typography";
@@ -93,8 +94,9 @@ export function FilterPanel({ open, onClose, isMovie, appliedFilters, appliedSor
 
   // my-services: with none saved there is nothing to filter by. A failed load
   // leaves the switch usable: the grid then says what went wrong.
-  const { services, loading: servicesLoading, error: servicesError } = useMyServices(open);
-  const noServices = !servicesLoading && servicesError == null && services.length === 0;
+  const myServices = useMyServices(open);
+  const { loading: servicesLoading } = myServices;
+  const noServices = savedNone(myServices);
 
   const set = (key: FilterValueField, val: string) =>
     setFilters((prev) => ({ ...prev, [key]: val }));

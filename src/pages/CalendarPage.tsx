@@ -13,9 +13,13 @@ import { LoadError } from "../components/LoadError";
 import { buildIcs } from "../utils/ics";
 import { FONT_SIZE } from "../constants/typography";
 import type { TMDBMovieSummary, TMDBTVSummary } from "../types";
+import type { WatchlistUpcomingItemDTO } from "../types/domain";
 import { POSTER_URL, pageVariants, RATING_GOLD } from "../constants/ui";
 import { ScoreTag } from "../components/ScoreTag";
-import { localISODate } from "../utils/formatDate";
+import { formatDateDMY, localISODate } from "../utils/formatDate";
+import { plural } from "../utils/plural";
+import { RELEASE_WINDOW_DAYS, releaseWindow } from "../utils/releaseWindow";
+import { useWatchlistReleases } from "../hooks/useWatchlistReleases";
 import { downloadBlob } from "../utils/export";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useScrollBehavior } from "../hooks/useScrollBehavior";
@@ -24,7 +28,8 @@ import { matchesQuery } from "../utils/foldText";
 const SS_SEARCH = "calendar_search";
 // "From people you follow" (calendar-followed-people): per tab session, off by default.
 const SS_FOLLOWED = "calendar_followed";
-const RELEASE_WINDOW_DAYS = 7;
+// "From your watchlist" (watchlist-releases): the same.
+const SS_WATCHLIST = "calendar_watchlist";
 /** Followed people named on a card before "+n". */
 const FOLLOWED_NAMES_SHOWN = 2;
 
@@ -39,6 +44,8 @@ interface CalendarItem {
   voteAverage: number;
   /** Followed people it comes from, when the followed switch added or matched it. */
   followedBy?: string[];
+  /** Its release as a watchlist title, when the watchlist switch added or matched it. */
+  watchlist?: WatchlistUpcomingItemDTO;
 }
 
 interface DateGroup {
@@ -74,26 +81,28 @@ function groupByDate(items: CalendarItem[]): DateGroup[] {
     }));
 }
 
-/** The window in the device's days: today and RELEASE_WINDOW_DAYS later. */
-function releaseWindow(): { today: string; future: string } {
-  return {
-    today: localISODate(new Date()),
-    future: localISODate(new Date(Date.now() + RELEASE_WINDOW_DAYS * 24 * 60 * 60 * 1000)),
-  };
-}
-
 const itemKey = (item: CalendarItem) => `${item.type}-${item.id}`;
 
-/** The popular releases plus the followed people's, once per title, marked with who it comes from. */
-function mergeFollowed(popular: CalendarItem[], followed: CalendarItem[]): CalendarItem[] {
+/** The popular releases plus the followed people's and the watchlist's, once per
+ *  title under the day it first came with, marked with where it comes from. */
+function mergeMarked(popular: CalendarItem[], marked: CalendarItem[]): CalendarItem[] {
   const byKey = new Map(popular.map((item) => [itemKey(item), item]));
-  const extra: CalendarItem[] = [];
-  for (const f of followed) {
-    const existing = byKey.get(itemKey(f));
-    if (existing) byKey.set(itemKey(f), { ...existing, followedBy: f.followedBy });
-    else extra.push(f);
+  for (const { followedBy, watchlist, ...item } of marked) {
+    byKey.set(itemKey(item), {
+      ...(byKey.get(itemKey(item)) ?? item),
+      ...(followedBy && { followedBy }),
+      ...(watchlist && { watchlist }),
+    });
   }
-  return [...popular.map((item) => byKey.get(itemKey(item)) ?? item), ...extra];
+  return [...byKey.values()];
+}
+
+function watchlistLabel(release: WatchlistUpcomingItemDTO, shownDay: string): string {
+  const what = release.kind === "episode" ? `S${release.season} E${release.episode}`
+    : release.kind === "cinema" ? "in cinemas" : "digital release";
+  // A title already shown for another release stays under that day.
+  const day = release.releaseDate === shownDay ? "" : ` ${formatDateDMY(release.releaseDate)}`;
+  return `Watchlist: ${what}${day}${release.usDate ? " (US date)" : ""}`;
 }
 
 function followedLabel(people: string[]): string {
@@ -122,6 +131,9 @@ function CalendarPage() {
   );
   const [search, setSearch] = useState(() => sessionStorage.getItem(SS_SEARCH) ?? "");
   const [showFollowed, setShowFollowed] = useState(() => sessionStorage.getItem(SS_FOLLOWED) === "1");
+  const [showWatchlist, setShowWatchlist] = useState(() => sessionStorage.getItem(SS_WATCHLIST) === "1");
+  // Like the followed part, it loads and fails on its own.
+  const fromWatchlist = useWatchlistReleases(showWatchlist);
   const [popular, setPopular] = useState<CalendarItem[]>([]);
   // The followed part loads and fails on its own: the popular releases stay.
   const [followedItems, setFollowedItems] = useState<CalendarItem[]>([]);
@@ -138,6 +150,7 @@ function CalendarPage() {
 
   useEffect(() => { sessionStorage.setItem(SS_SEARCH, search); }, [search]);
   useEffect(() => { sessionStorage.setItem(SS_FOLLOWED, showFollowed ? "1" : "0"); }, [showFollowed]);
+  useEffect(() => { sessionStorage.setItem(SS_WATCHLIST, showWatchlist ? "1" : "0"); }, [showWatchlist]);
 
   useEffect(() => {
     const requestId = ++followedRequestRef.current;
@@ -166,10 +179,14 @@ function CalendarPage() {
   }, [showFollowed, followedRetry]);
 
   const groups = useMemo<DateGroup[]>(() => {
-    const followed = followedItems.filter((i) =>
+    const watchlist = fromWatchlist.items.map((w): CalendarItem => ({
+      id: w.id, type: w.type, title: w.title, posterPath: w.posterPath, releaseDate: w.releaseDate,
+      voteAverage: w.voteAverage, watchlist: w,
+    }));
+    const marked = [...followedItems, ...watchlist].filter((i) =>
       mediaFilter === "both" || (mediaFilter === "movies" ? i.type === "movie" : i.type === "tv"));
-    return groupByDate(mergeFollowed(popular, followed));
-  }, [popular, followedItems, mediaFilter]);
+    return groupByDate(mergeMarked(popular, marked));
+  }, [popular, followedItems, fromWatchlist.items, mediaFilter]);
 
   const filteredGroups = useMemo<DateGroup[]>(() => {
     if (!search.trim()) return groups;
@@ -354,6 +371,10 @@ function CalendarPage() {
           <Switch size="small" checked={showFollowed} onChange={setShowFollowed} />
           <Typography.Text>From people you follow</Typography.Text>
         </label>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <Switch size="small" checked={showWatchlist} onChange={setShowWatchlist} />
+          <Typography.Text>From your watchlist</Typography.Text>
+        </label>
       </Space>
 
       {showFollowed && !loading && !loadFailed && followedFailed && (
@@ -372,6 +393,32 @@ function CalendarPage() {
           style={{ marginBottom: 16 }}
           message="Some followed people's releases aren't loaded yet. They fill in over the next few minutes."
         />
+      )}
+
+      {showWatchlist && !loading && !loadFailed && (
+        fromWatchlist.status === "failed" ? (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message="Couldn't load releases from your watchlist"
+            action={<Button size="small" onClick={fromWatchlist.load}>Retry</Button>}
+          />
+        ) : fromWatchlist.unchecked > 0 ? (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={`${plural(fromWatchlist.unchecked, "watchlist title hasn't", "watchlist titles haven't")} been checked for releases yet.`}
+            action={
+              <Button size="small" loading={fromWatchlist.status === "loading"} onClick={fromWatchlist.load}>
+                Check more
+              </Button>
+            }
+          />
+        ) : fromWatchlist.status === "ready" && fromWatchlist.items.length === 0 ? (
+          <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Nothing from your watchlist is released in these days." />
+        ) : null
       )}
 
       {loading ? (
@@ -406,7 +453,7 @@ function CalendarPage() {
                     whileHover={{ scale: 1.04, y: -4 }}
                     transition={{ type: "spring", stiffness: 300, damping: 20 }}
                   >
-                    {/* Named by its text (title, type, score, followed by), like MediaCardGrid. */}
+                    {/* Named by its text (title, type, score, where it's from), like MediaCardGrid. */}
                     <CardLink
                       to={`/${item.type}/${item.id}`}
                       onNavigate={() => navigate(`/${item.type}/${item.id}`, { state: { from: "/calendar", scrollY: window.scrollY, mediaFilter, isReturn: false } })}
@@ -449,6 +496,11 @@ function CalendarPage() {
                         {item.followedBy && item.followedBy.length > 0 && (
                           <Tag color="gold" style={{ margin: 0, fontSize: FONT_SIZE.caption, padding: "0 6px", maxWidth: "100%", whiteSpace: "normal" }}>
                             {followedLabel(item.followedBy)}
+                          </Tag>
+                        )}
+                        {item.watchlist && (
+                          <Tag color="gold" style={{ margin: 0, fontSize: FONT_SIZE.caption, padding: "0 6px", maxWidth: "100%", whiteSpace: "normal" }}>
+                            {watchlistLabel(item.watchlist, item.releaseDate)}
                           </Tag>
                         )}
                       </div>

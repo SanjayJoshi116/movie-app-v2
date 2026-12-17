@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useMemo, R
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { AuthContext } from "./AuthContext";
 import type { ThemePreference, UIContextType } from "../types";
-import { deviceRegion } from "../utils/region";
+import { deviceRegion, toRegion } from "../utils/region";
 import {
   applyDocumentTheme, DEFAULT_THEME_PREFERENCE, lightSchemeQuery, resolveTheme, systemPrefersLight,
   THEME_STORAGE_KEY, toThemePreference,
@@ -20,7 +20,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [prefersLight, setPrefersLight] = useState(systemPrefersLight);
   const theme = resolveTheme(themePreference, prefersLight);
   // Like the theme, a device preference: kept across sign-out.
-  const [region, setRegion] = useLocalStorage<string>("cinedb_region", deviceRegion());
+  const [storedRegion, setRegion] = useLocalStorage<string>("cinedb_region", deviceRegion());
+  const region = toRegion(storedRegion);
 
   // Browse settings belong to the session: on sign-out they go back to the
   // defaults, so the next account in this tab doesn't inherit "include adult".

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { notificationPath, releaseSource } from "../utils/notificationItem";
+import { digitalNote, notificationPath, releaseSource } from "../utils/notificationItem";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Dropdown, Typography, Empty, Tooltip } from "antd";
 import type { DropdownProps } from "antd";
@@ -19,6 +19,7 @@ import { FONT_SIZE } from "../constants/typography";
 function itemLine(item: NewReleaseNotification): string {
   if (item.kind === "episode") return `S${item.season}E${item.episode} is out · ${formatDateDMY(item.releaseDate)}`;
   if (item.kind === "season") return `Season ${item.season} starts ${formatDateDMY(item.releaseDate)}`;
+  if (item.kind === "digital") return `${digitalNote(item)} · ${formatDateDMY(item.releaseDate)}`;
   return `${releaseSource(item)}${item.role ? ` · ${item.role}` : ""} · ${formatDateDMY(item.releaseDate)}`;
 }
 

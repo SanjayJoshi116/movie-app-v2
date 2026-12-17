@@ -140,6 +140,30 @@ it("searches any other address as text", async () => {
   expect(window.localStorage.getItem(RECENTS)).toContain("example.com");
 });
 
+describe("a share from another app (installable-app)", () => {
+  const share = (params: Record<string, string>) => `/search?${new URLSearchParams(params)}`;
+
+  it("opens the title of a link inside the shared text", async () => {
+    mockFind.mockResolvedValue({ data: { movie_results: [{ id: 550 }] } });
+    renderApp(share({ q: "Check out Fight Club (1999) on IMDb https://www.imdb.com/title/tt0137523/" }));
+    await waitFor(() => expect(address()).toBe("/movie/550"));
+    expect(mockFind).toHaveBeenCalledWith("tt0137523");
+  });
+
+  it("reads a link passed as url when there is no text, and drops it from the address", async () => {
+    renderApp(share({ q: "", url: "https://www.themoviedb.org/movie/550-fight-club" }));
+    await waitFor(() => expect(address()).toBe("/movie/550"));
+    expect(searchMovies).not.toHaveBeenCalled();
+  });
+
+  it("searches the text when both are given, and drops the url", async () => {
+    renderApp(share({ q: "Severance", url: "https://example.com/elsewhere" }));
+    await waitFor(() => expect(address()).toBe("/search?q=Severance"));
+    await waitFor(() => expect(searchMovies).toHaveBeenCalledWith("Severance", 1, false));
+    expect(searchMovies).not.toHaveBeenCalledWith(expect.stringContaining("example.com"), expect.anything(), expect.anything());
+  });
+});
+
 describe("the / key", () => {
   let rects: jest.SpyInstance;
   // jsdom lays nothing out: say whether the box is shown.

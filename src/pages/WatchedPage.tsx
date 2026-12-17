@@ -8,7 +8,7 @@ import {
 } from "antd";
 import {
   StarFilled, EyeFilled, EyeOutlined, ClearOutlined, DownloadOutlined, UnorderedListOutlined,
-  UploadOutlined, CloudDownloadOutlined,
+  UploadOutlined, ImportOutlined, CloudDownloadOutlined,
 } from "@ant-design/icons";
 import { useAppContext } from "../context/useAppContext";
 import { useWatchedContext } from "../context/WatchedContext";
@@ -25,6 +25,7 @@ import { LoadError } from "../components/LoadError";
 import { RateQueuePrompt } from "../components/RateQueuePrompt";
 import { StartEmpty } from "../components/StartEmpty";
 import CSVUploadModal from "../components/CSVUploadModal";
+import ImdbImportModal from "../components/ImdbImportModal";
 import TmdbImportModal from "../components/TmdbImportModal";
 import { useTmdbConnected } from "../hooks/useTmdbConnected";
 import MediaGrid from "../components/MediaGrid";
@@ -60,7 +61,7 @@ function WatchedPage() {
   const { showSuccess, showError } = useToast();
   const [clearing, setClearing] = useState(false);
   const [saveListOpen, setSaveListOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState<"csv" | "tmdb" | null>(null);
+  const [importOpen, setImportOpen] = useState<"csv" | "imdb" | "tmdb" | null>(null);
   // Asked only while the history is loaded and empty (teaching-empty-states).
   const tmdbConnected = useTmdbConnected(hasLoaded && watchedList.length === 0);
   // Read directly: page tests render without the shelf's provider.
@@ -246,6 +247,7 @@ function WatchedPage() {
           actions={[
             { key: "browse", label: "Browse movies", href: "/movies" },
             { key: "csv", label: "Import from CSV", icon: <UploadOutlined />, onClick: () => setImportOpen("csv") },
+            { key: "imdb", label: "Import from IMDb", icon: <ImportOutlined />, onClick: () => setImportOpen("imdb") },
             ...(tmdbConnected
               ? [{ key: "tmdb", label: "Import from TMDB", icon: <CloudDownloadOutlined />, onClick: () => setImportOpen("tmdb") }]
               : []),
@@ -340,6 +342,7 @@ function WatchedPage() {
       )}
       {/* teaching-empty-states: the empty page's imports, mounted only while open. */}
       {importOpen === "csv" && <CSVUploadModal open onClose={() => setImportOpen(null)} />}
+      {importOpen === "imdb" && <ImdbImportModal open onClose={() => setImportOpen(null)} />}
       {importOpen === "tmdb" && <TmdbImportModal open onClose={() => setImportOpen(null)} />}
       {/* Mounted only while open: it reads the lists context. */}
       {saveListOpen && (

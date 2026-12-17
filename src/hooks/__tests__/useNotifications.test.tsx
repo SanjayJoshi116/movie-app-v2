@@ -3,6 +3,8 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { fetchNewReleaseNotifications, markNotificationsSeen } from "../../api/userApi";
 import { FOLLOW_REFRESH_DEBOUNCE_MS, NotificationsProvider, useNotifications } from "../useNotifications";
 import { AuthContext } from "../../context/AuthContext";
+import { UIContext } from "../../context/UIContext";
+import type { UIContextType } from "../../types";
 import { FollowedPeopleContext, type FollowedPeopleContextType } from "../../context/FollowedPeopleContext";
 
 jest.mock("../../api/userApi", () => {
@@ -49,6 +51,22 @@ describe("useNotifications", () => {
 
     expect(result.current.unreadCount).toBe(0);
     expect(result.current.items).toEqual([]);
+  });
+
+  it("sends the region with the poll and mark-seen, and polls again when it changes", async () => {
+    mockPoll.mockResolvedValue({ data: unread });
+    let region = "DE";
+    const regionWrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(UIContext.Provider, { value: { region } as UIContextType }, wrapper({ children }));
+    const { result, rerender } = renderHook(() => useNotifications(), { wrapper: regionWrapper });
+    await waitFor(() => expect(mockPoll).toHaveBeenCalledWith("DE"));
+    await act(async () => { await result.current.markSeen(); });
+    expect(mockMarkSeen).toHaveBeenCalledWith("DE");
+
+    region = "IN";
+    rerender();
+    await waitFor(() => expect(mockPoll).toHaveBeenLastCalledWith("IN"));
+    expect(mockPoll).toHaveBeenCalledTimes(2);
   });
 
   it("ignores a poll that started while the mark-seen request was in flight", async () => {

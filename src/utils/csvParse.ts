@@ -117,7 +117,7 @@ export function parseCSV(text: string): string[][] {
   return rows;
 }
 
-function normalizeHeader(h: string): string {
+export function normalizeHeader(h: string): string {
   return h.trim().toLowerCase().replace(/\s+/g, "_");
 }
 

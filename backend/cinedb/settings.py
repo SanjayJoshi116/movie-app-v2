@@ -229,6 +229,9 @@ REST_FRAMEWORK = {
         "tmdb_proxy": "120/min",
         "notifications": "30/min",
         "up_next": "30/min",
+        "watchlist_upcoming": "30/min",
+        # A first use of the Watchlist's filters asks until every title is looked up (500 / 20 requests).
+        "watchlist_facts": "60/min",
         "followed_recs": "30/min",
         "tmdb_library": "60/min",
         "tmdb_push": "60/min",
@@ -320,6 +323,18 @@ COMPANY_NEWS_CACHE_PRODUCTION = {
     "LOCATION": "company_news_cache",
     "OPTIONS": {"MAX_ENTRIES": 10_000},
 }
+# Release days, runtime, genres and services of watchlist movies (title_facts.py):
+# one row per movie plus its fallback copy, shared by every user who saved it.
+TITLE_FACTS_CACHE_DEV = {
+    "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    "LOCATION": "title-facts",
+    "OPTIONS": {"MAX_ENTRIES": 5000},
+}
+TITLE_FACTS_CACHE_PRODUCTION = {
+    "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+    "LOCATION": "title_facts_cache",
+    "OPTIONS": {"MAX_ENTRIES": 20_000},
+}
 if DEBUG:
     CACHES = {
         "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
@@ -327,6 +342,7 @@ if DEBUG:
         "person_credits": PERSON_CREDITS_CACHE_DEV,
         "show_status": SHOW_STATUS_CACHE_DEV,
         "company_news": COMPANY_NEWS_CACHE_DEV,
+        "title_facts": TITLE_FACTS_CACHE_DEV,
     }
 else:
     CACHES = {
@@ -335,6 +351,7 @@ else:
         "person_credits": PERSON_CREDITS_CACHE_PRODUCTION,
         "show_status": SHOW_STATUS_CACHE_PRODUCTION,
         "company_news": COMPANY_NEWS_CACHE_PRODUCTION,
+        "title_facts": TITLE_FACTS_CACHE_PRODUCTION,
     }
 
 SIMPLE_JWT = {

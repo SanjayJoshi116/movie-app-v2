@@ -13,6 +13,7 @@ from .notifications_views import (
 )
 from .health_views import health
 from .up_next_views import up_next
+from .watchlist_facts_views import watchlist_facts, watchlist_upcoming
 
 urlpatterns = [
     # Health check
@@ -47,6 +48,8 @@ urlpatterns = [
     path("watchlist/clear/", watchlist_views.watchlist_clear),
     path("watchlist/bulk/", watchlist_views.bulk_watchlist),
     path("watchlist/bulk-remove/", watchlist_views.watchlist_bulk_remove),
+    path("watchlist/facts/", watchlist_facts),
+    path("watchlist/upcoming/", watchlist_upcoming),
     path("watchlist/<int:pk>/", watchlist_views.watchlist_detail),
 
     # Watched

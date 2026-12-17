@@ -1,4 +1,6 @@
+import type { MediaType } from "../types";
 import { isRecord } from "./appended";
+import { parsePosterPath, parseTitle } from "./csvParse";
 import { isTmdbId, parseTmdbId } from "./tmdbId";
 
 /**
@@ -14,6 +16,9 @@ export type TitleLink =
 
 const IMDB_TITLE_ID = /^tt\d{7,10}$/;
 const IMDB_NAME_ID = /^nm\d{7,10}$/;
+/** Whether the text is a title's id on IMDb (`tt…`), in lower case. */
+export const isImdbTitleId = (text: string) => IMDB_TITLE_ID.test(text);
+
 const LOCALE = /^[a-z]{2}(?:-[a-z]{2})?$/i;
 
 // JustWatch words its paths in the country's language.
@@ -124,4 +129,41 @@ export function findDestination(data: unknown): string | null {
       : `/tv/${showId}`;
   }
   return null;
+}
+
+/** The title an IMDb id stands for on TMDB, with what a library row stores. */
+export interface FindMatch {
+  mediaId: number;
+  mediaType: MediaType;
+  title: string;
+  posterPath: string | null;
+  voteAverage?: number;
+}
+
+/**
+ * The movie or show a TMDB `/find` answer holds for a title whose kind is
+ * known, or null. One id can give a movie and an unrelated show (`tt0137523`),
+ * so the list of `type` wins. When it is empty, a single result in the other
+ * list is taken: the two sites can file specials and mini-series differently.
+ */
+export function pickFindResult(data: unknown, type: MediaType): FindMatch | null {
+  if (!isRecord(data)) return null;
+  const usable = (key: string): Record<string, unknown>[] => {
+    const list = data[key];
+    return Array.isArray(list) ? list.filter(isRecord).filter((r) => isTmdbId(r.id)) : [];
+  };
+  const results = { movie: usable("movie_results"), tv: usable("tv_results") };
+  const other: MediaType = type === "tv" ? "movie" : "tv";
+  const mediaType = results[type].length > 0 ? type : results[other].length === 1 ? other : null;
+  const hit = mediaType && results[mediaType][0];
+  if (!mediaType || !hit || !isTmdbId(hit.id)) return null;
+  const name = mediaType === "tv" ? hit.name : hit.title;
+  const { poster_path: poster, vote_average: score } = hit;
+  return {
+    mediaId: hit.id,
+    mediaType,
+    title: typeof name === "string" ? parseTitle(name) : "",
+    posterPath: parsePosterPath(typeof poster === "string" ? poster : undefined) ?? null,
+    ...(typeof score === "number" && score >= 0 && score <= 10 ? { voteAverage: score } : {}),
+  };
 }

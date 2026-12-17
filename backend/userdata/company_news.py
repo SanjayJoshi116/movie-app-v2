@@ -3,16 +3,12 @@ TV shows released around now, from two TMDB discover calls (`with_companies`,
 one per media type), cached per studio for every user in the `company_news`
 alias. Fetched and cached through a `DeadlineFetcher` (deadline_fetch.py),
 like show news."""
-import logging
 from datetime import UTC, datetime, timedelta
 
-import requests
 
 from . import tmdb_client
 from .deadline_fetch import DeadlineFetcher
 from .social_views import RECENT_FUTURE_DAYS, RECENT_PAST_DAYS, parse_day
-
-logger = logging.getLogger(__name__)
 
 COMPANY_NEWS_TTL = 6 * 60 * 60
 # Uncached studios one poll fetches at most (two TMDB calls each).
@@ -73,19 +69,9 @@ def _fetch_company(company_id):
     return items
 
 
-def _fetch_one(company_id):
-    try:
-        return _fetch_company(company_id)
-    except (requests.RequestException, ValueError, TypeError, AttributeError, KeyError) as e:
-        if tmdb_client.is_not_found(e):
-            # Settled: nothing to report, so it isn't refetched every poll.
-            return []
-        logger.warning("Failed to fetch studio %s (%s)", company_id, type(e).__name__)
-        return None
-
-
 _FETCHER = DeadlineFetcher(
-    alias="company_news", key=_company_key, ttl=COMPANY_NEWS_TTL, fetch_one=_fetch_one, label="Studio news",
+    alias="company_news", key=_company_key, ttl=COMPANY_NEWS_TTL, fetch_one=_fetch_company, label="Studio news",
+    not_found=[], errors=(KeyError,),
 )
 company_cache = _FETCHER.cache
 _late_pending = _FETCHER.late_pending

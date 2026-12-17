@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { notificationPath, releaseFrom } from "../utils/notificationItem";
+import { newsNote, notificationPath } from "../utils/notificationItem";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Skeleton, Typography, theme } from "antd";
@@ -123,7 +123,7 @@ function PersonalHomePage() {
                     to={notificationPath(n)}
                     title={label}
                     posterPath={n.posterPath}
-                    note={n.kind === "release" ? releaseFrom(n) : n.kind === "episode" ? `S${n.season} E${n.episode}` : `Season ${n.season}`}
+                    note={newsNote(n)}
                   />
                 );
               })}

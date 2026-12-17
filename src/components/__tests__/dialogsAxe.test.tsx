@@ -6,6 +6,7 @@ import { AddToListModal } from "../AddToListModal";
 import CSVUploadModal from "../CSVUploadModal";
 import CSVImportAllModal from "../lists/CSVImportAllModal";
 import TmdbImportModal from "../TmdbImportModal";
+import ImdbImportModal from "../ImdbImportModal";
 import KeyboardHelp from "../KeyboardHelp";
 import { LibraryRepair } from "../LibraryRepair";
 import { MyServicesPicker } from "../MyServicesPicker";
@@ -43,7 +44,7 @@ jest.mock("../../context/WatchedContext", () => ({
 }));
 jest.mock("../../api/tmdb", () => ({
   __esModule: true, fetchMovieDetails: jest.fn(), fetchTVDetails: jest.fn(), fetchMoviePoster: jest.fn(), fetchTVPoster: jest.fn(),
-  fetchProviderList: jest.fn(),
+  fetchProviderList: jest.fn(), findByImdbId: jest.fn(),
 }));
 const mockServices = {
   services: [{ providerId: 15, name: "Hulu", logoPath: null, addedAt: "2026-12-01T10:00:00Z" }],
@@ -104,6 +105,14 @@ it("the backup import dialog", async () => {
 it("TmdbImportModal", async () => {
   render(<TmdbImportModal open onClose={jest.fn()} />);
   await screen.findByRole("dialog");
+  await expectNoAxeViolations();
+});
+
+it("ImdbImportModal, with a file read", async () => {
+  render(<ImdbImportModal open onClose={jest.fn()} />);
+  const csv = "Const,Your Rating,Date Rated,Title,Title Type\ntt0137523,9,2019-05-04,Fight Club,Movie\ntt2301451,10,,Ozymandias,TV Episode";
+  fireEvent.change(screen.getByLabelText("IMDb export file"), { target: { files: [new File([csv], "imdb.csv", { type: "text/csv" })] } });
+  await screen.findByText("Left out: 1 episode.", {}, { timeout: 10_000 });
   await expectNoAxeViolations();
 });
 

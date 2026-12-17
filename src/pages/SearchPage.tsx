@@ -275,6 +275,17 @@ function SearchPage() {
     if (urlQuery && !isLink) setSearchTerm(urlQuery);
   }, [urlQuery, isLink, setSearchTerm]);
 
+  // installable-app: a share sends its link as `url` on some platforms. It is
+  // read only when `q` is empty (Android usually puts the link inside `text`,
+  // mapped to `q`), and always dropped, so Back never lands on the shared address.
+  if (searchParams.has("url")) {
+    const next = new URLSearchParams(searchParams);
+    const shared = next.get("url")?.trim() ?? "";
+    next.delete("url");
+    if (!urlQuery && shared) next.set("q", shared);
+    return <Navigate to={`/search?${next}`} replace />;
+  }
+
   // Replaced, so Back returns to the page before the search.
   if (link?.kind === "page") return <Navigate to={link.path} replace />;
   if (link?.kind === "search") {

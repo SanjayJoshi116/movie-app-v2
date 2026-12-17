@@ -2,7 +2,7 @@ import axios from "axios";
 import { fetchAllPages } from "../utils/fetchAllPages";
 import type { MediaType } from "../types";
 import type {
-  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedCompanyDTO, FollowedUpcomingDTO, MutedTitleDTO, SessionDTO, StreamingServiceDTO,
+  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedCompanyDTO, FollowedUpcomingDTO, MutedTitleDTO, SessionDTO, StreamingServiceDTO, WatchlistFactsDTO, WatchlistUpcomingDTO,
 } from "../types/domain";
 import { deviceTimeZone } from "../utils/formatDate";
 import type { SnapshotFields } from "../utils/librarySnapshot";
@@ -946,12 +946,21 @@ export const removeMyService = (providerId: number) =>
 export const fetchFollowedUpcoming = (from: string, to: string) =>
   userApi.get<FollowedUpcomingDTO>("/followed-people/upcoming/", { params: { from, to } });
 
+/** Watchlist titles with a release in [from, to] (device days, at most 31) in `region`. */
+export const fetchWatchlistUpcoming = (from: string, to: string, region: string, offset = 0) =>
+  userApi.get<WatchlistUpcomingDTO>("/watchlist/upcoming/", { params: { from, to, region, offset } });
+
+/** Length, genres and services of the user's unwatched watchlist titles, as far as they're looked up. */
+export const fetchWatchlistFacts = (region: string, offset = 0) =>
+  userApi.get<WatchlistFactsDTO>("/watchlist/facts/", { params: { region, offset } });
+
 export const fetchFollowedPeopleRecommendations = () =>
   userApi.get<PersonalizedRecSection[]>("/recommendations/followed-people/");
 
 export interface NewReleaseNotification {
-  /** A followed person's release, or news of a tracked show (show-news-bell). */
-  kind: "release" | "episode" | "season";
+  /** A followed person's or studio's release, news of a tracked show (show-news-bell),
+   *  or a watchlist title's: a movie out digitally, a show's season (watchlist-releases). */
+  kind: "release" | "episode" | "season" | "digital";
   id: number;
   type: MediaType;
   title: string;
@@ -965,6 +974,8 @@ export interface NewReleaseNotification {
   /** Show news: the season it's about, and for "episode" the episode number (never its title: spoilers). */
   season?: number;
   episode?: number;
+  /** "digital" only: the user's region has no digital date, so this is the US one. */
+  usDate?: boolean;
   isUnread: boolean;
 }
 
@@ -973,10 +984,12 @@ export interface NewReleaseNotificationsResponse {
   unreadCount: number;
 }
 
-export const fetchNewReleaseNotifications = () =>
-  userApi.get<NewReleaseNotificationsResponse>("/notifications/new-releases/");
+export const fetchNewReleaseNotifications = (region: string) =>
+  userApi.get<NewReleaseNotificationsResponse>("/notifications/new-releases/", { params: { region } });
 
-export const markNotificationsSeen = () => userApi.post("/notifications/mark-seen/");
+/** `region`: the polled one, so the digital releases the bell showed are the ones recorded. */
+export const markNotificationsSeen = (region: string) =>
+  userApi.post("/notifications/mark-seen/", undefined, { params: { region } });
 
 // ── Muted titles (mute-notification-items) ──────────────────────────────────
 
