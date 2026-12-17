@@ -80,7 +80,7 @@ export async function seedAuth(page: Page) {
  * matters: fetchAllPages() always appends `?page=N`.
  */
 export async function mockAppApi(page: Page) {
-  for (const path of ["watchlist", "watched", "ratings", "lists", "followed-people", "abandoned"]) {
+  for (const path of ["watchlist", "watched", "ratings", "lists", "followed-people", "abandoned", "rewatches"]) {
     await page.route(`**/api/${path}/**`, (route) => route.fulfill({ json: paginated([]) }));
   }
   await page.route("**/api/notifications/new-releases/**", (route) =>

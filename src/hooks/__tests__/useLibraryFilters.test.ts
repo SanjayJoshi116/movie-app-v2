@@ -178,6 +178,27 @@ describe("useLibraryFilters", () => {
     expect(result.current.typeFilter).toBe("tv");
   });
 
+  // ranked-lists: a list's default sort changes when it is ranked.
+  it("follows a changing default until a sort is picked, and drops one no longer offered", () => {
+    const withRank = { ...SORT_FNS, rank: (a: WatchlistEntry, b: WatchlistEntry) => a.id - b.id };
+    const { result, rerender } = renderHook(
+      ({ ranked }: { ranked: boolean }) => useLibraryFilters({
+        keyPrefix: "mykey", items: ITEMS, sortFns: ranked ? withRank : SORT_FNS, defaultSort: ranked ? "rank" : "added-desc",
+      }),
+      { initialProps: { ranked: false } },
+    );
+    expect(result.current.sortKey).toBe("added-desc");
+    rerender({ ranked: true });
+    expect([result.current.sortKey, result.current.isDefault]).toEqual(["rank", true]);
+    act(() => result.current.setSortKey("title-asc"));
+    expect(sessionStorage.getItem("mykey_sort")).toBe("title-asc");
+    act(() => result.current.resetFilters());
+    expect(result.current.sortKey).toBe("rank");
+    rerender({ ranked: false });
+    act(() => result.current.setSortKey("rank"));
+    expect(result.current.sortKey).toBe("added-desc");
+  });
+
   // ratings-page: a page can search more than the title.
   it("searches what getSearchText gives, the title by default", () => {
     sessionStorage.setItem("mykey_search", "diner scene");

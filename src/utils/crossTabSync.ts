@@ -13,7 +13,7 @@
  */
 
 export const SYNC_COLLECTIONS = [
-  "watched", "watchlist", "ratings", "abandoned", "lists",
+  "watched", "rewatches", "watchlist", "ratings", "abandoned", "lists",
   "followed", "followedStudios", "services", "muted", "dismissed", "hiddenPeople", "episodeProgress", "notifications",
 ] as const;
 
@@ -45,7 +45,10 @@ export function collectionsForWrite(method: string | undefined, url: string | un
   // A watched add (single or bulk) drops the title's Didn't finish row on the
   // server; unmarking, editing and bulk removes leave the shelf alone.
   if (path === "/watched/" || path === "/watched/bulk/") return verb === "post" ? ["watched", "abandoned"] : ["watched"];
-  if (has("/watched/")) return ["watched"];
+  // Removing a watch removes its rewatches. Other tabs can't tell that from the
+  // watched list alone: the title may be marked again before they reload it.
+  if (has("/watched/")) return verb === "delete" || path === "/watched/bulk-remove/" ? ["watched", "rewatches"] : ["watched"];
+  if (has("/rewatches/")) return ["rewatches"];
   if (has("/watchlist/")) return ["watchlist"];
   if (has("/ratings/")) return ["ratings"];
   if (has("/abandoned/")) return ["abandoned"];

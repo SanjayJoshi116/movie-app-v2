@@ -1,8 +1,8 @@
 import axios from "axios";
-import { fetchAllPages } from "../utils/fetchAllPages";
-import type { MediaType } from "../types";
+import { fetchAllPages, LIBRARY_PAGE_SIZE } from "../utils/fetchAllPages";
+import type { MediaType, Paginated } from "../types";
 import type {
-  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedCompanyDTO, FollowedUpcomingDTO, FollowSuggestionDTO, HiddenSuggestionDTO, MutedTitleDTO, SessionDTO, StreamingServiceDTO, WatchlistFactsDTO, WatchlistUpcomingDTO,
+  AuthUser, BulkImportResponseDTO, DismissedRecommendationDTO, FollowedCompanyDTO, FollowedUpcomingDTO, FollowSuggestionDTO, HiddenSuggestionDTO, MutedTitleDTO, RewatchDTO, SessionDTO, StreamingServiceDTO, WatchlistFactsDTO, WatchlistUpcomingDTO,
 } from "../types/domain";
 import { deviceTimeZone } from "../utils/formatDate";
 import type { SnapshotFields } from "../utils/librarySnapshot";
@@ -394,6 +394,8 @@ export const removeAvatar = () => userApi.delete("/auth/avatar/");
 /** What `clearLibrary` removed, per collection. */
 export interface ClearLibraryResult {
   watched: number;
+  /** Later viewings of watched titles (rewatches). */
+  rewatches: number;
   watchlist: number;
   ratings: number;
   lists: number;
@@ -592,7 +594,8 @@ export function addBulkResult(into: BulkImportResult, r: BulkImportResponseDTO &
   into.skipped += r.skipped;
   into.ignored += r.ignored;
   into.overLimit += r.overLimit;
-  // Optional: only the watchlist answers it, so it appears only when a pin was dropped.
+  // Optional: only rewatches and the watchlist answer these, so each appears only when above 0.
+  if (r.notAllowed) into.notAllowed = (into.notAllowed ?? 0) + r.notAllowed;
   if (r.pinsDropped) into.pinsDropped = (into.pinsDropped ?? 0) + r.pinsDropped;
   into.failed += r.failed ?? 0;
 }
@@ -712,6 +715,9 @@ export function bulkImportEpisodeProgress(
 export interface BulkOptions {
   /** Checked before each chunk; once its session has ended, SessionEndedError propagates. */
   guard?: SessionGuard;
+  /** The order sent matters (a ranked list): a failed chunk ends the run, with
+   *  the rest counted as failed, so a retry continues where it stopped. */
+  inOrder?: boolean;
 }
 
 /** UTF-8 length of a string, without TextEncoder (absent in the Jest jsdom env). */
@@ -751,8 +757,9 @@ function bulkChunks<T>(entries: T[]): T[][] {
   return chunks;
 }
 
-async function postBulkChunks<T>(url: string, entries: T[], { guard }: BulkOptions = {}): Promise<BulkImportResult> {
+async function postBulkChunks<T>(url: string, entries: T[], { guard, inOrder }: BulkOptions = {}): Promise<BulkImportResult> {
   const result = emptyBulkResult();
+  let sent = 0;
   for (const chunk of bulkChunks(entries)) {
     // Outside the try: a session that ended isn't a failed chunk, it ends the import.
     guard?.check();
@@ -764,8 +771,13 @@ async function postBulkChunks<T>(url: string, entries: T[], { guard }: BulkOptio
     } catch (err) {
       // A session that changed in another tab ends the import, it isn't a failed chunk.
       if (err instanceof SessionEndedError) throw err;
+      if (inOrder) {
+        result.failed += entries.length - sent;
+        return result;
+      }
       result.failed += chunk.length;
     }
+    sent += chunk.length;
   }
   return result;
 }
@@ -791,6 +803,8 @@ export const disconnectTMDB = () =>
 
 export interface StatsData {
   totalWatched: number;
+  /** Later viewings, counted in activity and hours but not in totalWatched. */
+  rewatchCount: number;
   moviesCount: number;
   tvCount: number;
   totalRatings: number;
@@ -805,7 +819,7 @@ export interface StatsData {
   topRatedItems: { mediaId: number; title: string; posterPath: string | null; userRating: number; mediaType: string }[];
   recentItems: { mediaId: number; title: string; posterPath: string | null; watchedAt: string; mediaType: string }[];
   totalRuntimeMinutes: number;
-  /** Watched titles with no runtime, so left out of totalRuntimeMinutes. */
+  /** Viewings with no runtime, so left out of totalRuntimeMinutes. */
   runtimeMissing: number;
   platformBreakdown: { platform: string; count: number }[];
   ratingByGenre: { genre: string; avgRating: number }[];
@@ -1040,6 +1054,45 @@ export interface BulkDismissedEntry {
 /** Restore dismissed titles, create-only, keeping each dismissal's time. */
 export function bulkImportDismissed(entries: BulkDismissedEntry[], options?: BulkOptions): Promise<BulkImportResult> {
   return postBulkChunks("/recommendations/dismissed/bulk/", entries, options);
+}
+
+// ── Rewatches (rewatches) ───────────────────────────────────────────────────
+
+/** Every rewatch, newest first. */
+export const getRewatches = () =>
+  fetchAllPages<RewatchDTO>(userApi, "/rewatches/", { pageSize: LIBRARY_PAGE_SIZE });
+
+/** How many rewatches one title has, without loading the rest. */
+export const getRewatchCount = async (mediaId: number, mediaType: MediaType): Promise<number> =>
+  (await userApi.get<Paginated<RewatchDTO>>("/rewatches/", { params: { mediaId, mediaType, page_size: 1 } })).data.count;
+
+export interface RewatchInput {
+  mediaId: number;
+  mediaType: MediaType;
+  /** A past viewing's time; absent = now. */
+  watchedAt?: string;
+  runtimeMinutes?: number;
+  platform?: string;
+}
+
+/** Log a rewatch. A 200 (not 201) is one already logged at that same time. */
+export const logRewatch = (rewatch: RewatchInput) => userApi.post<RewatchDTO>("/rewatches/", rewatch);
+
+export const deleteRewatch = (id: number) => userApi.delete(`/rewatches/${id}/`);
+
+/** A rewatch in a backup restore: its time is part of what identifies it. */
+export interface BulkRewatchEntry {
+  mediaId: number;
+  mediaType: MediaType;
+  watchedAt: string;
+  watchedTz?: string;
+  runtimeMinutes?: number;
+  platform?: string;
+}
+
+/** Restore rewatches, create-only; one whose title isn't watched is left out. */
+export function bulkImportRewatches(entries: BulkRewatchEntry[], options?: BulkOptions): Promise<BulkImportResult> {
+  return postBulkChunks("/rewatches/bulk/", entries, options);
 }
 
 // ── Follow suggestions (follow-suggestions) ─────────────────────────────────

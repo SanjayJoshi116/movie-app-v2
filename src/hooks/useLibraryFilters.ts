@@ -48,15 +48,22 @@ export function useLibraryFilters<T>({
   const ssTypeFilter = `${keyPrefix}_type_filter`;
 
   const [search, setSearch] = useState(() => sessionStorage.getItem(ssSearch) ?? "");
-  // A saved value the controls don't offer (an older build's key, a hand
-  // edit) falls back to the default instead of selecting nothing.
-  const [sortKey, setSortKey] = useState(() => pickKey(sessionStorage.getItem(ssSort), Object.keys(sortFns), defaultSort));
+  // Only a sort the user picked is held; without one the default applies, so a
+  // page whose default changes (a list switched to ranked) follows it. A saved
+  // value the controls don't offer (an older build's key, a hand edit, a rank
+  // sort on a list no longer ranked) reads as the default too.
+  const [pickedSort, setPickedSort] = useState<string | null>(() => sessionStorage.getItem(ssSort));
+  const sortKey = pickKey(pickedSort, Object.keys(sortFns), defaultSort);
+  const setSortKey = useCallback((key: string) => setPickedSort(key === defaultSort ? null : key), [defaultSort]);
   const [typeFilter, setTypeFilter] = useState<LibraryTypeFilter>(
     () => pickKey(sessionStorage.getItem(ssTypeFilter), TYPE_FILTERS, "all")
   );
 
   useEffect(() => { sessionStorage.setItem(ssSearch, search); }, [ssSearch, search]);
-  useEffect(() => { sessionStorage.setItem(ssSort, sortKey); }, [ssSort, sortKey]);
+  useEffect(() => {
+    if (pickedSort === null) sessionStorage.removeItem(ssSort);
+    else sessionStorage.setItem(ssSort, pickedSort);
+  }, [ssSort, pickedSort]);
   useEffect(() => { sessionStorage.setItem(ssTypeFilter, typeFilter); }, [ssTypeFilter, typeFilter]);
 
   const filtered = useMemo(() => {
@@ -86,9 +93,9 @@ export function useLibraryFilters<T>({
 
   const resetFilters = useCallback(() => {
     setSearch("");
-    setSortKey(defaultSort);
+    setPickedSort(null);
     setTypeFilter("all");
-  }, [defaultSort]);
+  }, []);
 
   return { search, setSearch, sortKey, setSortKey, typeFilter, setTypeFilter, filtered, isDefault, resetFilters };
 }

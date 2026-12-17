@@ -18,6 +18,7 @@ from userdata.models import (
     LoginFailure,
     MutedTitle,
     RatingEntry,
+    Rewatch,
     StreamingService,
     TMDBProfile,
     UserList,
@@ -30,7 +31,7 @@ PASSWORD = "Xk9#mQ2vTz8p"
 URL = "/api/auth/clear-library/"
 CLEARED = (
     WatchedEntry, WatchlistEntry, RatingEntry, UserListItem, UserList, FollowedPerson, EpisodeProgress, AbandonedEntry,
-    MutedTitle, DismissedRecommendation, FollowedCompany, StreamingService, HiddenSuggestion,
+    MutedTitle, DismissedRecommendation, FollowedCompany, StreamingService, HiddenSuggestion, Rewatch,
 )
 
 
@@ -38,6 +39,7 @@ def _fill(user, n=2):
     WatchedEntry.objects.bulk_create(
         [WatchedEntry(user=user, media_id=i, media_type="movie", title="w") for i in range(1, n + 1)]
     )
+    Rewatch.objects.bulk_create([Rewatch(user=user, media_id=i, media_type="movie") for i in range(1, n + 1)])
     WatchlistEntry.objects.bulk_create(
         [WatchlistEntry(user=user, media_id=i, media_type="tv", title="l") for i in range(1, n + 1)]
     )
@@ -86,12 +88,13 @@ def _owned(user):
         "muted": MutedTitle.objects.filter(user=user).count(),
         "dismissed": DismissedRecommendation.objects.filter(user=user).count(),
         "hiddenPeople": HiddenSuggestion.objects.filter(user=user).count(),
+        "rewatches": Rewatch.objects.filter(user=user).count(),
     }
 
 
 ZERO = dict.fromkeys(
     ("watched", "watchlist", "ratings", "lists", "listItems", "followed", "followedStudios", "services",
-     "episodeProgress", "didntFinish", "muted", "dismissed", "hiddenPeople"), 0,
+     "episodeProgress", "didntFinish", "muted", "dismissed", "hiddenPeople", "rewatches"), 0,
 )
 
 
@@ -117,7 +120,7 @@ class ClearLibraryTests(APITestCase):
         self.assertEqual(res.data, {
             "watched": 2, "watchlist": 2, "ratings": 2, "lists": 2,
             "listItems": 6, "followed": 2, "followedStudios": 2, "services": 2, "episodeProgress": 2,
-            "didntFinish": 2, "muted": 2, "dismissed": 2, "hiddenPeople": 2,
+            "didntFinish": 2, "muted": 2, "dismissed": 2, "hiddenPeople": 2, "rewatches": 2,
         })
         self.assertEqual(_owned(self.user), ZERO)
         refresh.assert_called_once_with(self.user.id)

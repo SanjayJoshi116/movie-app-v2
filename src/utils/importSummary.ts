@@ -14,6 +14,7 @@ const FULL = {
   abandoned: "Didn't finish shelf is full",
   muted: "hidden-titles limit reached",
   dismissed: "For You hidden-titles limit reached",
+  rewatches: "rewatch limit reached",
   hidden_people: "hidden-suggestions limit reached",
 } as const;
 
@@ -26,18 +27,19 @@ export const PIN_LIMIT = 50;
 /**
  * Result-message parts for entries an import sent but the server neither added
  * nor found already present: rows without a TMDB id, and rows past
- * `collection`'s library limit. Also watchlist titles added without their pin
+ * `collection`'s library limit, and rewatches of titles that aren't watched. Also watchlist titles added without their pin
  * because the pin limit was reached, and entries whose request failed
  * (`bulkImport` counts those instead of throwing). Empty when there are none.
  */
 export function notAddedParts(
-  { ignored, overLimit, pinsDropped = 0, failed = 0 }:
-    Pick<BulkImportResult, "ignored" | "overLimit" | "pinsDropped"> & { failed?: number },
+  { ignored, overLimit, notAllowed = 0, pinsDropped = 0, failed = 0 }:
+    Pick<BulkImportResult, "ignored" | "overLimit" | "notAllowed" | "pinsDropped"> & { failed?: number },
   collection?: LimitedCollection,
 ): string[] {
   const parts: string[] = [];
   if (ignored > 0) parts.push(`${ignored} without a TMDB id`);
   if (overLimit > 0 && collection) parts.push(`${overLimit} not added: ${FULL[collection]}`);
+  if (notAllowed > 0) parts.push(`${notAllowed} not added: not marked watched`);
   if (pinsDropped > 0) {
     parts.push(`${pinsDropped} ${pinsDropped === 1 ? "pin" : "pins"} not restored: at most ${PIN_LIMIT} titles can be pinned`);
   }

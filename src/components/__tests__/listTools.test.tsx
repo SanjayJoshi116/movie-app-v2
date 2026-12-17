@@ -73,11 +73,20 @@ describe("SaveAsListDialog", () => {
     const { onSaved, onClose } = renderSave({ keepDates: true });
     save();
     await waitFor(() => expect(mockToast.showSuccess).toHaveBeenCalledWith("\"Source (copy)\": 3 added."), SLOW);
-    expect(mockLists.createList).toHaveBeenCalledWith("Source (copy)", "");
+    expect(mockLists.createList).toHaveBeenCalledWith("Source (copy)", "", {});
     expect(mockBulk.mock.calls[0][0]).toBe(9);
     expect(mockLists.reloadLists).toHaveBeenCalled();
     expect(onSaved).toHaveBeenCalledWith({ id: 9, name: "Source (copy)" });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("duplicates a ranked list as a ranked list, in rank order (ranked-lists)", async () => {
+    mockLists.createList.mockResolvedValue({ id: 9, name: "Source (copy)", description: "", createdAt: "x", items: [], ranked: true });
+    renderSave({ keepDates: true, ranked: true });
+    save();
+    await waitFor(() => expect(mockBulk).toHaveBeenCalled(), SLOW);
+    expect(mockLists.createList).toHaveBeenCalledWith("Source (copy)", "", { ranked: true });
+    expect(mockBulk.mock.calls[0][1].map((e: { mediaId: number }) => e.mediaId)).toEqual([1, 2, 3]);
   });
 
   it("names the limit for titles that didn't fit", async () => {
@@ -147,6 +156,13 @@ describe("MergeListDialog", () => {
       .toHaveBeenCalledWith("\"Target\": 2 added, 1 already in the list."), SLOW);
     expect(mockBulk.mock.calls[0][0]).toBe(2);
     expect(mockLists.deleteList).not.toHaveBeenCalled();
+  });
+
+  it("adds to a ranked list in the source's order, so it ranks them that way (ranked-lists)", async () => {
+    mockLists.lists = [source, { ...target, ranked: true }];
+    await merge();
+    await waitFor(() => expect(mockBulk).toHaveBeenCalled(), SLOW);
+    expect(mockBulk.mock.calls[0][1].map((e: { mediaId: number }) => e.mediaId)).toEqual([1, 2, 3]);
   });
 
   it("deletes the source when asked and every title is in", async () => {

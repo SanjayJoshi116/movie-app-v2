@@ -89,7 +89,7 @@ function mockImportServer(page: Page, opts: { failWatchlistBulk?: boolean; failW
         const body = req.postDataJSON();
         const list: UserListDTO = {
           id: nextListId++, name: body.name, description: body.description ?? "",
-          createdAt: body.createdAt ?? "2024-04-01T00:00:00Z", items: [],
+          createdAt: body.createdAt ?? "2024-04-01T00:00:00Z", items: [], ranked: false,
         };
         lists.push(list);
         return route.fulfill({ status: 201, json: list });

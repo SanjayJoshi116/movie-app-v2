@@ -60,7 +60,7 @@ it("offers this app's CSV and the Letterboxd file", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: /Export/ }));
   fireEvent.click(await screen.findByText("Letterboxd (movies)"));
-  await waitFor(() => expect(downloadLetterboxd).toHaveBeenCalledWith(list, ratings));
+  await waitFor(() => expect(downloadLetterboxd).toHaveBeenCalledWith(list, ratings, []));
 });
 
 it("disables the Letterboxd entry when there's no movie to export", async () => {

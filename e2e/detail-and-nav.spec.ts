@@ -456,8 +456,8 @@ test.describe("Browse grids hide watched titles", () => {
 
 test.describe("Add to List dialog", () => {
   const LISTS = [
-    { id: 1, name: "Favourites", description: "", items: [], createdAt: "2026-01-01T00:00:00Z" },
-    { id: 2, name: "Weekend", description: "", items: [], createdAt: "2026-01-02T00:00:00Z" },
+    { id: 1, name: "Favourites", description: "", items: [], createdAt: "2026-01-01T00:00:00Z", ranked: false },
+    { id: 2, name: "Weekend", description: "", items: [], createdAt: "2026-01-02T00:00:00Z", ranked: false },
   ] satisfies UserListDTO[];
 
   test("reopening starts with an empty search", async ({ page }) => {
@@ -483,7 +483,7 @@ test.describe("Add to List dialog", () => {
       if (route.request().method() === "POST") {
         added.push(new URL(route.request().url()).pathname);
         return route.fulfill({ status: 201, json: {
-          id: 9, mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: null, voteAverage: 7, note: "", addedAt: "2026-01-03T00:00:00Z",
+          id: 9, mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: null, voteAverage: 7, note: "", addedAt: "2026-01-03T00:00:00Z", position: null,
         } satisfies UserListItemDTO });
       }
       return route.fulfill({ json: paginated(LISTS) });

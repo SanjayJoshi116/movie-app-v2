@@ -1,3 +1,5 @@
+import math
+
 from django.contrib.auth.models import User
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -221,12 +223,24 @@ class UserList(models.Model):
     description = models.TextField(blank=True, default="")
     # A default, not auto_now_add: a backup restore supplies the original time.
     created_at = models.DateTimeField(default=timezone.now)
+    # ranked-lists: shown in the order of its items' `position`.
+    ranked = models.BooleanField(default=False)
 
     class Meta:
         indexes = (models.Index(fields=["user", "-created_at", "-id"], name="list_user_date_idx"),)
 
     def __str__(self):
         return f"{self.user.username} — {self.name}"
+
+    def ordered_items(self):
+        """The items as the API lists them: newest added first with the id as
+        tiebreak, or by rank when ranked (one without a rank goes last). Sorted
+        in Python so it reuses the list view's prefetch (an order_by here would
+        issue a fresh query)."""
+        items = sorted(self.items.all(), key=lambda i: (i.added_at, i.id), reverse=True)
+        if self.ranked:
+            items.sort(key=lambda i: math.inf if i.position is None else i.position)
+        return items
 
 
 class UserListItem(models.Model):
@@ -240,10 +254,21 @@ class UserListItem(models.Model):
     added_at = models.DateTimeField(default=timezone.now)
     # item-notes: as on a watchlist entry.
     note = models.CharField(max_length=NOTE_MAX_LENGTH, blank=True, default="")
+    # ranked-lists: 1 to N while the list is ranked, and kept when ranking is
+    # switched off, so switching it on again restores the order. Not unique in
+    # the database (a renumbering would collide mid-statement): every change
+    # runs under the list's row lock instead (lists_views.py).
+    position = models.IntegerField(null=True, blank=True)
 
     class Meta:
         unique_together = ("user_list", "media_id", "media_type")
-        constraints = (*_title_checks("listitem"), _vote_check("listitem"))
+        constraints = (
+            *_title_checks("listitem"),
+            _vote_check("listitem"),
+            models.CheckConstraint(
+                condition=Q(position__isnull=True) | Q(position__gte=1), name="listitem_position_pos"
+            ),
+        )
 
     def __str__(self):
         return f"{self.user_list.name} — {self.title}"
@@ -389,6 +414,32 @@ class FollowedPerson(models.Model):
 
     def __str__(self):
         return f"{self.user.username} follows {self.name}"
+
+
+class Rewatch(models.Model):
+    """rewatches: a later viewing of a title the user already watched. The
+    first watch stays in WatchedEntry, the only source of "watched"; a rewatch
+    exists only beside it, and goes when it goes (rewatch_views.drop_rewatches)."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="rewatches")
+    media_id = models.IntegerField()
+    media_type = models.CharField(max_length=10, choices=MEDIA_TYPES)
+    watched_at = models.DateTimeField(default=timezone.now)
+    # The zone it was logged in, as WatchedEntry.watched_tz.
+    watched_tz = models.CharField(max_length=64, blank=True, default="")
+    runtime_minutes = models.IntegerField(null=True, blank=True)
+    platform = models.CharField(max_length=100, null=True, blank=True)
+
+    class Meta:
+        # The time is part of the identity, so restoring a backup twice adds nothing.
+        # Its (user, media_id, media_type) prefix also serves the per-title reads
+        # and the removal with the watch.
+        unique_together = ("user", "media_id", "media_type", "watched_at")
+        constraints = (*_title_checks("rewatch"), _runtime_check("rewatch"))
+        indexes = (models.Index(fields=["user", "-watched_at", "-id"], name="rewatch_user_date_idx"),)
+
+    def __str__(self):
+        return f"{self.user.username} rewatched {self.media_type} {self.media_id}"
 
 
 class HiddenSuggestion(models.Model):

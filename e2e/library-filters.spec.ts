@@ -9,13 +9,13 @@ test.beforeEach(async ({ page }) => {
 });
 
 const item = (id: number, title: string): UserListItemDTO => ({
-  id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, note: "", addedAt: "2024-01-01T10:00:00Z",
+  id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, note: "", addedAt: "2024-01-01T10:00:00Z", position: null,
 });
 
 const LISTS = [
-  { id: 1, name: "List A", description: "", createdAt: "2024-01-01T10:00:00Z",
+  { id: 1, name: "List A", description: "", createdAt: "2024-01-01T10:00:00Z", ranked: false,
     items: [item(11, "Star Wars"), item(12, "Alien")] },
-  { id: 2, name: "List B", description: "", createdAt: "2024-01-02T10:00:00Z",
+  { id: 2, name: "List B", description: "", createdAt: "2024-01-02T10:00:00Z", ranked: false,
     items: [item(21, "Heat"), item(22, "Ronin")] },
 ] satisfies UserListDTO[];
 
@@ -146,7 +146,7 @@ test("the type filter filters the Watchlist", async ({ page }) => {
 
 test("the type filter combines with search on a list", async ({ page }) => {
   const tvItem = (id: number, title: string): UserListItemDTO => ({ ...item(id, title), mediaType: "tv" });
-  const lists = [{ id: 3, name: "Sci-fi", description: "", createdAt: "2024-01-01T10:00:00Z",
+  const lists = [{ id: 3, name: "Sci-fi", description: "", ranked: false, createdAt: "2024-01-01T10:00:00Z",
     items: [item(31, "Dune"), tvItem(32, "Dune: Prophecy"), item(33, "Alien")] }] satisfies UserListDTO[];
   await page.route("**/api/lists/**", (route) => route.fulfill({ json: paginated(lists) }));
   await page.goto("/lists/3");

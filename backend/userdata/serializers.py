@@ -12,8 +12,8 @@ from rest_framework import serializers
 
 from . import library_limits
 from .models import (
-    MEDIA_TYPES, NOTE_MAX_LENGTH, AbandonedEntry, DismissedRecommendation, FollowedPerson, MutedTitle, WatchlistEntry,
-    WatchedEntry, RatingEntry, StreamingService, UserList,
+    MEDIA_TYPES, NOTE_MAX_LENGTH, AbandonedEntry, DismissedRecommendation, FollowedPerson, MutedTitle, Rewatch,
+    WatchlistEntry, WatchedEntry, RatingEntry, StreamingService, UserList,
     UserListItem,
 )
 
@@ -297,29 +297,32 @@ def _past_timestamp():
     )
 
 
-class WatchedEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
-    # Optional, as in bulk: a TMDB item can lack either; stored as None / 0.
-    posterPath = serializers.CharField(source="poster_path", allow_null=True, required=False, max_length=500)
-    voteAverage = FiniteFloatField(source="vote_average", required=False, min_value=0, max_value=10)
+class ViewingFieldsMixin(serializers.Serializer):
+    """When, how long and where: a watch's and a rewatch's own fields."""
+
     # Optional on a single add (watch-date-picker): a past watch logged from
     # Mark as Watched, under the bulk import's bounds. Missing or null is now.
     watchedAt = serializers.DateTimeField(
-        source="watched_at",
-        required=False,
-        allow_null=True,
+        source="watched_at", required=False, allow_null=True,
         validators=[_validate_not_future, _validate_not_before_1900],
     )
     watchedTz = serializers.CharField(source="watched_tz", read_only=True)
+    runtimeMinutes = serializers.IntegerField(
+        source="runtime_minutes", allow_null=True, required=False, min_value=0, max_value=INT32_MAX
+    )
+    platform = serializers.CharField(allow_null=True, allow_blank=True, required=False, max_length=100)
+
+
+class WatchedEntrySerializer(MediaIdentityMixin, ViewingFieldsMixin, serializers.ModelSerializer):
+    # Optional, as in bulk: a TMDB item can lack either; stored as None / 0.
+    posterPath = serializers.CharField(source="poster_path", allow_null=True, required=False, max_length=500)
+    voteAverage = FiniteFloatField(source="vote_average", required=False, min_value=0, max_value=10)
     originalLanguage = serializers.CharField(
         source="original_language", allow_null=True, allow_blank=True, required=False, max_length=10
     )
     releaseYear = serializers.IntegerField(
         source="release_year", allow_null=True, required=False, min_value=1800, max_value=3000
     )
-    runtimeMinutes = serializers.IntegerField(
-        source="runtime_minutes", allow_null=True, required=False, min_value=0, max_value=INT32_MAX
-    )
-    platform = serializers.CharField(allow_null=True, allow_blank=True, required=False, max_length=100)
 
     class Meta:
         model = WatchedEntry
@@ -338,6 +341,20 @@ class WatchedEntrySerializer(MediaIdentityMixin, serializers.ModelSerializer):
             "platform",
         )
         read_only_fields = ("id", "watchedTz")
+
+
+class RewatchSerializer(MediaIdentityMixin, ViewingFieldsMixin, serializers.ModelSerializer):
+    class Meta:
+        model = Rewatch
+        fields = ("id", "mediaId", "mediaType", "watchedAt", "watchedTz", "runtimeMinutes", "platform")
+        read_only_fields = ("id", "watchedTz")
+
+
+class RewatchFilterSerializer(serializers.Serializer):
+    """The optional title the rewatch list is narrowed to."""
+
+    mediaId = serializers.IntegerField(source="media_id", min_value=1, max_value=INT32_MAX, required=False)
+    mediaType = serializers.ChoiceField(source="media_type", choices=MEDIA_TYPES, required=False)
 
 
 # The model columns are TextFields; these caps bound writes only, so rows
@@ -369,8 +386,8 @@ class UserListItemSerializer(MediaIdentityMixin, serializers.ModelSerializer):
 
     class Meta:
         model = UserListItem
-        fields = ("id", "mediaId", "mediaType", "title", "posterPath", "voteAverage", "addedAt", "note")
-        read_only_fields = ("id", "addedAt")
+        fields = ("id", "mediaId", "mediaType", "title", "posterPath", "voteAverage", "addedAt", "note", "position")
+        read_only_fields = ("id", "addedAt", "position")
 
 
 class BulkEntrySerializer(serializers.Serializer):
@@ -388,14 +405,22 @@ class BulkMediaEntrySerializer(BulkEntrySerializer):
     voteAverage = FiniteFloatField(allow_null=True, required=False, min_value=0, max_value=10)
 
 
-class BulkWatchedEntrySerializer(BulkMediaEntrySerializer):
-    watchedAt = _past_timestamp()
+class BulkViewingFieldsMixin(serializers.Serializer):
     # Validated as a zone at save time: an unknown name is stored blank, not
     # rejected, so one bad cell can't fail a whole import. Over-length is still
     # a 400, like every string longer than its column.
     watchedTz = serializers.CharField(max_length=64, allow_null=True, allow_blank=True, required=False)
     runtimeMinutes = serializers.IntegerField(allow_null=True, required=False, min_value=0, max_value=INT32_MAX)
     platform = serializers.CharField(allow_null=True, allow_blank=True, required=False, max_length=100)
+
+
+class BulkWatchedEntrySerializer(BulkViewingFieldsMixin, BulkMediaEntrySerializer):
+    watchedAt = _past_timestamp()
+
+
+class BulkRewatchSerializer(BulkViewingFieldsMixin, BulkEntrySerializer):
+    # Required, unlike a watch's: it is what tells one rewatch from another.
+    watchedAt = serializers.DateTimeField(validators=[_validate_not_future, _validate_not_before_1900])
 
 
 class BulkWatchlistEntrySerializer(BulkMediaEntrySerializer):
@@ -408,6 +433,12 @@ class ItemNoteSerializer(serializers.Serializer):
     """item-notes: a list item's note, its only PATCHable field."""
 
     note = serializers.CharField(max_length=NOTE_MAX_LENGTH, allow_blank=True)
+
+
+class ItemMoveSerializer(serializers.Serializer):
+    """ranked-lists: the rank to move an item to; past the end means last."""
+
+    position = serializers.IntegerField(min_value=1, max_value=INT32_MAX)
 
 
 class BulkAbandonedEntrySerializer(BulkMediaEntrySerializer):
@@ -652,7 +683,7 @@ class UserListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = UserList
-        fields = ("id", "name", "description", "items", "createdAt")
+        fields = ("id", "name", "description", "items", "createdAt", "ranked")
         read_only_fields = ("id",)
 
     def update(self, instance, validated_data):
@@ -660,7 +691,4 @@ class UserListSerializer(serializers.ModelSerializer):
         return super().update(instance, validated_data)
 
     def get_items(self, obj):
-        # Newest first, id as the tiebreak. Sorted in Python so it reuses the
-        # list view's prefetch (an order_by here would issue a fresh query).
-        items = sorted(obj.items.all(), key=lambda i: (i.added_at, i.id), reverse=True)
-        return UserListItemSerializer(items, many=True).data
+        return UserListItemSerializer(obj.ordered_items(), many=True).data

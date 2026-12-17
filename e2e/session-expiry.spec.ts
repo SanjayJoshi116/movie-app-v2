@@ -4,7 +4,7 @@ import type { UserListDTO } from "../src/types/domain";
 // auth-session spec: a forced logout returns the user to their page after signing in.
 
 const LIST = {
-  id: 7, name: "Seven", description: "", createdAt: "2026-10-01T00:00:00Z", items: [],
+  id: 7, name: "Seven", description: "", createdAt: "2026-10-01T00:00:00Z", items: [], ranked: false,
 } satisfies UserListDTO;
 
 test("a rejected refresh lands on /login, and signing in returns to the same page", async ({ page }) => {

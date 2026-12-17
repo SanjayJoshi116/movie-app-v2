@@ -1,3 +1,4 @@
+import { compareRank } from "./compareRank";
 import type { MediaType } from "../types";
 import { INT32_MAX, NOTE_MAX_LENGTH } from "../constants/limits";
 import { FOLLOW_SCOPES, type FollowScope } from "../constants/followScopes";
@@ -19,6 +20,8 @@ export interface ParsedEntry {
   platform?: string;
   /** From a `note` column (Watchlist and list exports, item-notes). */
   note?: string;
+  /** From a `position` column (a ranked list's export, ranked-lists). */
+  position?: number;
 }
 
 /** One row of a CINE DB backup CSV (watchlist, watched, ratings or a list). */
@@ -42,6 +45,8 @@ export interface BackupRow {
   ratedAt?: string;
   /** Watchlist and list rows (item-notes). */
   note?: string;
+  /** Rows of a ranked list (ranked-lists): the rank. */
+  position?: number;
 }
 
 const DELIMITERS = [",", ";", "\t"] as const;
@@ -149,10 +154,10 @@ export function parseMediaType(raw: string | undefined): MediaType | undefined {
 // The bulk endpoints' bounds (backend/userdata/serializers.py, Bulk*EntrySerializer).
 // A value outside them would fail the whole batch, so each parser below drops
 // it (or, for a title, shortens it) for that row only.
-const MAX_PLATFORM_LENGTH = 100;
+export const MAX_PLATFORM_LENGTH = 100;
 const MAX_POSTER_PATH_LENGTH = 500;
 const MAX_TITLE_LENGTH = 500;
-const MAX_TZ_LENGTH = 64;
+export const MAX_TZ_LENGTH = 64;
 const MAX_REVIEW_LENGTH = 5000;
 
 // The server's max_length counts code points, so an emoji is one character;
@@ -186,13 +191,13 @@ export function parseTitle(raw: string | undefined): string {
 }
 
 /** A runtime in minutes: a whole number from 0 up, else undefined. */
-function parseRuntime(raw: string | undefined): number | undefined {
+export function parseRuntime(raw: string | undefined): number | undefined {
   const s = (raw ?? "").trim();
   return /^\d+$/.test(s) && Number(s) <= INT32_MAX ? Number(s) : undefined;
 }
 
 /** Trimmed text, undefined when blank or longer than `max`. */
-function parseBoundedText(raw: string | undefined, max: number): string | undefined {
+export function parseBoundedText(raw: string | undefined, max: number): string | undefined {
   const s = (raw ?? "").trim();
   return s && charLength(s) <= max ? s : undefined;
 }
@@ -201,6 +206,16 @@ function parseBoundedText(raw: string | undefined, max: number): string | undefi
  *  server's limit (that row's note only; never cut mid-sentence). */
 export function parseNote(raw: string | undefined): string | undefined {
   return parseBoundedText(raw, NOTE_MAX_LENGTH);
+}
+
+/** A rank in a ranked list (ranked-lists): a whole number from 1 up, else undefined. */
+export function parsePosition(raw: string | undefined): number | undefined {
+  return parseId(raw) ?? undefined;
+}
+
+/** Rows by rank, those without one last, ties in file order. */
+export function byPosition<T extends { position?: number }>(rows: readonly T[]): T[] {
+  return [...rows].sort(compareRank);
 }
 
 /** A personal rating: 0.5–10 on a half step, else undefined. */
@@ -298,6 +313,7 @@ export function parseCSVForImport(text: string): { rows: ParsedEntry[]; error: s
   const posterCol = headers.indexOf("poster_path");
   const voteCol = headers.indexOf("vote_average");
   const noteCol = headers.indexOf("note");
+  const positionCol = headers.indexOf("position");
 
   if (idCol === -1) {
     return {
@@ -339,6 +355,8 @@ export function parseCSVForImport(text: string): { rows: ParsedEntry[]; error: s
     if (vote !== undefined) row.voteAverage = vote;
     const note = noteCol === -1 ? undefined : parseNote(cols[noteCol]);
     if (note) row.note = note;
+    const position = positionCol === -1 ? undefined : parsePosition(cols[positionCol]);
+    if (position !== undefined) row.position = position;
     rows.push(row);
   }
 
@@ -411,6 +429,8 @@ export function parseBackupCSV(text: string): BackupRow[] {
     if (ratedAt) row.ratedAt = ratedAt;
     const note = parseNote(optional(cols, "note"));
     if (note) row.note = note;
+    const position = parsePosition(optional(cols, "position"));
+    if (position !== undefined) row.position = position;
     rows.push(row);
   }
   return rows;

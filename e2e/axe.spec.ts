@@ -4,7 +4,7 @@ import { test, expect, mockAppApi, seedAuth, paginated, movieDetail, tvDetail } 
 import { AXE_BASELINE } from "./axe-baseline";
 import type { PersonalizedRecSection, StatsData, UpNextData, UpNextItem } from "../src/api/userApi";
 import type {
-  FollowSuggestionDTO, HiddenSuggestionDTO, StreamingServiceDTO, UserListDTO, WatchedEntryDTO, WatchlistEntryDTO, WatchlistFactsDTO,
+  FollowSuggestionDTO, HiddenSuggestionDTO, RewatchDTO, StreamingServiceDTO, UserListDTO, WatchedEntryDTO, WatchlistEntryDTO, WatchlistFactsDTO,
 } from "../src/types/domain";
 import type { TMDBMovieSummary } from "../src/types/tmdb";
 
@@ -17,7 +17,7 @@ import type { TMDBMovieSummary } from "../src/types/tmdb";
 type Theme = "light" | "dark";
 
 const STATS: StatsData = {
-  totalWatched: 3, moviesCount: 3, tvCount: 0, totalRatings: 3, avgUserRating: 7.3, avgTmdbRating: 7.5,
+  totalWatched: 3, rewatchCount: 0, moviesCount: 3, tvCount: 0, totalRatings: 3, avgUserRating: 7.3, avgTmdbRating: 7.5,
   ratingDistribution: Array.from({ length: 10 }, (_, i) => ({ rating: String(i + 1), count: i === 6 ? 2 : 0 })),
   monthlyActivity: [{ month: "Jan 2026", count: 1 }, { month: "Feb 2026", count: 2 }],
   topGenres: [{ genre: "Drama", count: 3 }],
@@ -29,7 +29,14 @@ const STATS: StatsData = {
   metadataPending: 0, tmdbBudgetSpent: false,
 };
 
-const LIST = { id: 3, name: "Weekend", description: "", items: [], createdAt: "2026-01-01T00:00:00Z" } satisfies UserListDTO;
+/** A ranked list (ranked-lists), so the scan reads the rank badge and the move buttons. */
+const LIST = {
+  id: 3, name: "Weekend", description: "", createdAt: "2026-01-01T00:00:00Z", ranked: true,
+  items: [1, 2, 3].map((n) => ({
+    id: n, mediaId: 100 + n, mediaType: "movie" as const, title: `Movie ${n}`, posterPath: null, voteAverage: 8,
+    addedAt: "2026-01-01T00:00:00Z", note: "", position: n,
+  })),
+} satisfies UserListDTO;
 
 /** A photo-less cast card: its link shows a name, a role and a placeholder. */
 const CAST = { id: 7, name: "Greta Gerwig", character: "Frances", profile_path: null };
@@ -50,6 +57,10 @@ const SEEN = {
   id: 1, mediaId: 100, mediaType: "movie", title: "Movie 1", posterPath: null, voteAverage: 8,
   watchedAt: "2025-01-01T12:00:00Z", watchedTz: "", originalLanguage: null, releaseYear: 2024, runtimeMinutes: null, platform: null,
 } satisfies WatchedEntryDTO;
+
+const REWATCH = {
+  id: 1, mediaId: 100, mediaType: "movie", watchedAt: "2026-02-01T12:00:00Z", watchedTz: "", runtimeMinutes: 120, platform: "Netflix",
+} satisfies RewatchDTO;
 
 const upNextShow = (id: number, over: Partial<UpNextItem>): UpNextItem => ({
   id, title: `Show ${id}`, posterPath: null, season: 2, episode: 5, updatedAt: "2026-12-01T00:00:00Z",
@@ -187,6 +198,16 @@ const PAGES: PageCase[] = [
   {
     name: "movie", path: "/movie/100", title: "Movie 1",
     setup: (page) => page.route("**/api/tmdb/movie/100**", (r) => r.fulfill({ json: movieDetail({ credits: { cast: [CAST], crew: [] } }) })),
+  },
+  {
+    // rewatches: a watched movie seen twice, so Log a rewatch and the viewings button are scanned.
+    name: "movie-rewatched", path: "/movie/100", title: "Movie 1",
+    setup: async (page) => {
+      await page.route("**/api/tmdb/movie/100**", (r) => r.fulfill({ json: movieDetail() }));
+      await page.route("**/api/watched/**", (r) => r.fulfill({ json: paginated([SEEN]) }));
+      await page.route("**/api/library/snapshot/**", (r) => r.fulfill({ json: { updated: 1 } }));
+      await page.route("**/api/rewatches/**", (r) => r.fulfill({ json: paginated([REWATCH]) }));
+    },
   },
   {
     name: "tv-show", path: "/tv/200", title: "Show 1",

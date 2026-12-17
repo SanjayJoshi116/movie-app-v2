@@ -6,8 +6,8 @@ import { getApiError, IMPORT_REFRESH_ERROR } from "../../utils/apiError";
 import { useAppContext } from "../../context/useAppContext";
 import { useListsContext } from "../../context/useListsContext";
 import userApi, {
-  addBulkResult, bulkAddListItems, bulkImport, bulkImportDismissed, bulkImportEpisodeProgress, bulkImportFollowed,
-  bulkImportFollowedCompanies, bulkImportHiddenSuggestions, bulkImportMuted, bulkImportServices,
+  addBulkResult, bulkImport, bulkImportDismissed, bulkImportEpisodeProgress, bulkImportFollowed,
+  bulkImportFollowedCompanies, bulkImportHiddenSuggestions, bulkImportMuted, bulkImportRewatches, bulkImportServices,
   currentSessionGeneration, emptyBulkResult, isCurrentSession,
   sessionGuard, SessionEndedError,
   type BulkImportResult, type SessionGuard,
@@ -15,6 +15,7 @@ import userApi, {
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
 import { FollowedCompaniesContext } from "../../context/FollowedCompaniesContext";
 import { MyServicesContext } from "../../context/MyServicesContext";
+import { RewatchesContext } from "../../context/RewatchesContext";
 import { AbandonedContext } from "../../context/AbandonedContext";
 import { MutedTitlesContext } from "../../context/MutedTitlesContext";
 import { notifyDismissedChanged } from "../../hooks/useDismissedRecommendations";
@@ -32,6 +33,8 @@ import {
 } from "../../utils/backup";
 import type { BackupRow } from "../../utils/csvParse";
 import { orderForImport } from "../../utils/listImport";
+import { addTitlesInOrder } from "../../utils/listTools";
+import { plural } from "../../utils/plural";
 import { fetchAllPages } from "../../utils/fetchAllPages";
 import type { UserListDTO } from "../../types";
 import { FONT_SIZE } from "../../constants/typography";
@@ -119,6 +122,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
   const reloadMuted = useContext(MutedTitlesContext)?.reload;
   const reloadFollowedStudios = useContext(FollowedCompaniesContext)?.reload;
   const reloadServices = useContext(MyServicesContext)?.retry;
+  const reloadRewatches = useContext(RewatchesContext)?.quietReload;
   // Read directly: the dialog's tests render without the shelf's provider.
   const reloadAbandoned = useContext(AbandonedContext)?.reload;
   const [contents, setContents] = useState<BackupContents | null>(null);
@@ -217,6 +221,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
     const paired = picked
       ? picked.pairing.map((id) => (id !== undefined && stillThere.has(id) ? id : undefined))
       : pairBackupLists(lists, existing);
+    const rankedIds = new Set(existing.filter((l) => l.ranked).map((l) => l.id));
     let created = 0;
     // Lists without a createdAt (older backups) are created in reverse, so they
     // keep the backup's order.
@@ -227,9 +232,11 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       if (listId === undefined) {
         guard.check(); // outside the try: an ended session isn't one failed list
         try {
-          const made = await createList(list.name, list.description, list.createdAt);
+          // Created ranked (ranked-lists), so the titles sent next keep their order.
+          const made = await createList(list.name, list.description, list);
           if (!made) throw new Error("not created");
           listId = made.id;
+          if (list.ranked) rankedIds.add(listId);
           created += 1;
         } catch (err) {
           result.failed += list.entries.length;
@@ -240,16 +247,10 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       }
       // 500 per request, each item's added date kept, so the restored list
       // keeps its order (one POST per item scrambled it and ate the throttle).
-      const r = await bulkAddListItems(
-        listId,
-        orderForImport(
-          list.entries.map((e) => ({
-            ...mediaFields(e), ...(e.addedAt ? { addedAt: e.addedAt } : {}), ...(e.note ? { note: e.note } : {}),
-          })),
-          (e) => e.addedAt,
-        ),
-        { guard },
-      );
+      const entries = list.entries.map((e) => ({
+        ...mediaFields(e), ...(e.addedAt ? { addedAt: e.addedAt } : {}), ...(e.note ? { note: e.note } : {}),
+      }));
+      const r = await addTitlesInOrder(listId, entries, { ranked: rankedIds.has(listId), guard });
       addBulkResult(result, r);
     }
     result.note = `${created} new list${created === 1 ? "" : "s"}`;
@@ -321,6 +322,10 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
           ),
           { collection: "watched" },
         );
+      }
+      // After the watched history: the server leaves out a rewatch of a title that isn't watched.
+      if (source.rewatches.length > 0) {
+        await run("Rewatches", () => bulkImportRewatches(source.rewatches, { guard }), { collection: "rewatches" });
       }
       // did-not-finish: after the watched history, so a title in both ends
       // watched only (the server skips watched titles for the shelf).
@@ -422,6 +427,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       if (source.muted.length > 0) reloadMuted?.();
       if (source.followedStudios.length > 0) reloadFollowedStudios?.();
       if (source.services.length > 0) reloadServices?.();
+      if (source.rewatches.length > 0) void reloadRewatches?.();
       if (source.dismissed.length > 0) notifyDismissedChanged("restored");
       if (source.hiddenPeople.length > 0) notifyHiddenPeopleChanged();
 
@@ -562,6 +568,9 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
               <Space wrap>
                 <Tag color="blue">{contents.watchlist.length} watchlist items</Tag>
                 <Tag color="green">{contents.watched.length} watched items</Tag>
+                {contents.rewatches.length > 0 && (
+                  <Tag color="green">{plural(contents.rewatches.length, "rewatch", "rewatches")}</Tag>
+                )}
                 <Tag color="gold">{contents.ratings.length} ratings</Tag>
                 {contents.followed.length > 0 && <Tag color="cyan">{contents.followed.length} followed people</Tag>}
                 {contents.followedStudios.length > 0 && (

@@ -11,12 +11,13 @@ import { mediaLabel } from "../utils/mediaLabel";
 import { applySnapshotToRows, type SnapshotFields } from "../utils/librarySnapshot";
 import { removeManyAction, removeManyTitles } from "../utils/removeMany";
 
-function mapListData(data: UserListDTO[]): UserList[] {
-  return data.map((l) => ({
+function mapList(l: UserListDTO): UserList {
+  return {
     id: l.id,
     name: l.name,
     description: l.description,
     createdAt: l.createdAt,
+    ranked: l.ranked === true,
     items: l.items.map((i) => ({
       id: i.mediaId,
       type: i.mediaType,
@@ -25,9 +26,16 @@ function mapListData(data: UserListDTO[]): UserList[] {
       voteAverage: i.voteAverage,
       addedAt: i.addedAt,
       note: i.note ?? "",
+      position: i.position ?? null,
       _itemId: i.id,
     })),
-  }));
+  };
+}
+
+/** The list without the items `gone` matches; a ranked one closes the gaps, as the server does. */
+function withoutItems(list: UserList, gone: (item: UserList["items"][number]) => boolean): UserList {
+  const kept = list.items.filter((i) => !gone(i));
+  return { ...list, items: list.ranked ? kept.map((i, index) => ({ ...i, position: index + 1 })) : kept };
 }
 
 /** The server id of a title's row in a list, if it is there. */
@@ -73,7 +81,7 @@ export function useLists() {
         () => fetchAllPages<UserListDTO>(userApi, "/lists/"),
         (data) => {
           if (!isCurrentSession(gen)) return;
-          setLists(mapListData(data));
+          setLists(data.map(mapList));
           setError(null);
         },
         {
@@ -103,13 +111,19 @@ export function useLists() {
   // Keyed by the normalized name: a double-click (or double Enter) on "create"
   // gets the first request's result instead of making a second, identical list.
   // `createdAt` only from a backup restore: the server keeps the original time.
-  const createList = useCallback((name: string, description: string, createdAt?: string): Promise<UserList | undefined> =>
+  // `ranked` from a restore or Duplicate: the titles added next are then ranked
+  // in the order they're sent.
+  const createList = useCallback((
+    name: string, description: string, { createdAt, ranked }: { createdAt?: string; ranked?: boolean } = {},
+  ): Promise<UserList | undefined> =>
     inflight.current.run(`create-${name.trim().toLowerCase()}`, async () => {
       if (!isAuthenticated) return undefined;
       const gen = currentSessionGeneration();
-      const { data } = await userApi.post<UserListDTO>("/lists/", { name, description, ...(createdAt ? { createdAt } : {}) });
+      const { data } = await userApi.post<UserListDTO>("/lists/", {
+        name, description, ...(createdAt ? { createdAt } : {}), ...(ranked ? { ranked } : {}),
+      });
       if (!isCurrentSession(gen)) return undefined;
-      const created: UserList = { id: data.id, name: data.name, description: data.description, createdAt: data.createdAt, items: [] };
+      const created = mapList(data);
       // Newest first, like the API (-created_at), so a reload doesn't move it.
       setLists((prev) => [created, ...prev]);
       return created;
@@ -154,21 +168,18 @@ export function useLists() {
         if (l.id !== listId) return l;
         const alreadyIn = l.items.some((i) => i.id === entry.id && i.type === entry.type);
         if (alreadyIn) return l;
-        return {
-          ...l,
-          items: [
-            ...l.items,
-            {
-              id: entry.id,
-              type: entry.type,
-              title,
-              posterPath: entry.posterPath,
-              voteAverage: entry.voteAverage,
-              addedAt: data.addedAt,
-              _itemId: data.id,
-            },
-          ],
+        const added = {
+          id: entry.id,
+          type: entry.type,
+          title,
+          posterPath: entry.posterPath,
+          voteAverage: entry.voteAverage,
+          addedAt: data.addedAt,
+          position: data.position ?? null,
+          _itemId: data.id,
         };
+        // Where the server lists it: after the last rank, or newest first.
+        return { ...l, items: l.ranked ? [...l.items, added] : [added, ...l.items] };
       })
     );
   }, "add"), [isAuthenticated, setLists]);
@@ -181,13 +192,9 @@ export function useLists() {
     const gen = currentSessionGeneration();
     await userApi.delete(`/lists/${listId}/items/${rowId}/`);
     if (!isCurrentSession(gen)) return;
-    setLists((prev) =>
-      prev.map((l) =>
-        l.id !== listId
-          ? l
-          : { ...l, items: l.items.filter((i) => !(i.id === itemId && i.type === type)) }
-      )
-    );
+    setLists((prev) => prev.map((l) => (
+      l.id !== listId ? l : withoutItems(l, (i) => i.id === itemId && i.type === type)
+    )));
   }, "remove"), [isAuthenticated, setLists]);
 
   // Waits for the list's pending item writes, and item writes started
@@ -220,6 +227,32 @@ export function useLists() {
     )));
   }, "note"), [isAuthenticated, setLists]);
 
+  // ranked-lists: both answer with the whole list as the server has it now,
+  // which replaces ours, so a stale tab shows the real order after its write.
+  // Exclusive in the list's group: ordered with its item writes, and a late
+  // answer can't bring back an item removed meanwhile.
+  const replaceList = useCallback((data: UserListDTO) => {
+    setLists((prev) => prev.map((l) => (l.id === data.id ? mapList(data) : l)));
+  }, [setLists]);
+
+  const setRanked = useCallback((listId: number, ranked: boolean) =>
+    inflight.current.group(listId).runExclusive(async () => {
+      if (!isAuthenticated) return;
+      const gen = currentSessionGeneration();
+      const { data } = await userApi.patch<UserListDTO>(`/lists/${listId}/`, { ranked });
+      if (isCurrentSession(gen)) replaceList(data);
+    }, `ranked:${ranked}`), [isAuthenticated, replaceList]);
+
+  const moveInList = useCallback((listId: number, itemId: number, type: string, position: number) =>
+    inflight.current.group(listId).runExclusive(async () => {
+      if (!isAuthenticated) return;
+      const rowId = serverItemId(listsRef.current, listId, itemId, type);
+      if (!rowId) throw new EntryGoneError("list");
+      const gen = currentSessionGeneration();
+      const { data } = await userApi.post<UserListDTO>(`/lists/${listId}/items/${rowId}/move/`, { position });
+      if (isCurrentSession(gen)) replaceList(data);
+    }, `move:${titleKey(itemId, type)}:${position}`), [isAuthenticated, replaceList]);
+
   const isInList = useCallback((listId: number, id: number, type: string): boolean => {
     const list = lists.find((l) => l.id === listId);
     return list ? list.items.some((i) => i.id === id && i.type === type) : false;
@@ -230,7 +263,7 @@ export function useLists() {
   const removeManyFromList = useCallback((listId: number, titles: { id: number; type: WatchlistInput["type"] }[]) =>
     inflight.current.group(listId).runExclusive(() => removeManyTitles({ listId }, titles, (keys) => {
       setLists((prev) => prev.map((l) => (
-        l.id !== listId ? l : { ...l, items: l.items.filter((i) => !keys.has(titleKey(i.id, i.type))) }
+        l.id !== listId ? l : withoutItems(l, (i) => keys.has(titleKey(i.id, i.type)))
       )));
     }), removeManyAction(titles)), [setLists]);
 
@@ -253,6 +286,6 @@ export function useLists() {
 
   return {
     lists, isLoading, error, createList, deleteList, updateList, addToList, removeFromList, clearList, isInList,
-    reloadLists: fetchLists, applySnapshot, removeManyFromList, setItemNote,
+    reloadLists: fetchLists, applySnapshot, removeManyFromList, setItemNote, setRanked, moveInList,
   };
 }

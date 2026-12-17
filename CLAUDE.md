@@ -59,8 +59,9 @@ Keep this file lean: a new rule is one or two sentences here, its story goes in 
 - **Library pagination**: `useLibraryPagination`. **Library select mode**: `useSelectMode` + `LibrarySelectTools`, with removes through the `bulk-remove` endpoints.
 - **Library snapshots**: stale titles, posters and scores refresh only through `useLibrarySnapshotRefresh`, and missing posters in bulk through `LibraryRepair`, never a per-collection PATCH.
 - **List tools**: write through `saveTitlesAsList()`, never one `POST` per title. Merge deletes its source only when every title is in.
+- **Ranked lists**: `position` is written only on the server, gapless, under the list's lock (`_ranking` in `lists_views.py`). A path that copies or restores a ranked list creates it `ranked` first, then adds in rank order. Every bulk add to a list goes through `addTitlesInOrder()`.
 - **Item notes** (watchlist and list entries): any path that copies or restores an entry carries its `note` (Duplicate and Merge through `keepNotes`, Undo, CSVs and backups); bulk adds are create-only, so a restore never changes an existing note. Save as list carries none. A note write for an entry that is gone rejects with `EntryGoneError`, never resolves.
-- **Dialogs**: `AddToListModal` (**Add to List**); `RatingModal` with `useRateTitle()` (**Rating dialogs**); `MarkWatchedModal` (**Mark as Watched**) for every "mark watched" action, unmarking stays instant; a multi-selection uses `BulkMarkWatchedDialog`. A dialog with a write in flight can't be closed, its own Save included.
+- **Dialogs**: `AddToListModal` (**Add to List**); `RatingModal` with `useRateTitle()` (**Rating dialogs**); `MarkWatchedModal` (**Mark as Watched**) for every "mark watched" action, unmarking stays instant unless the title has rewatches (**Rewatches**); a multi-selection uses `BulkMarkWatchedDialog`. A dialog with a write in flight can't be closed, its own Save included.
 - `InfoTooltip` (**Info tooltips**), `ConfirmIconButton` for an icon button that confirms, `PosterPlaceholder` (**No-poster fallback**; never an SVG data URI or `placehold.co`), `StartEmpty` for empty library pages.
 - **Search inputs**: explicit `id`, `name` (`"<page>-search"`) and `autoComplete="off"`; ids unique on the page.
 - **Region**: `useRegion()` + `pickRegion()`, never `results.US`; say so in the UI when it falls back. The stored value is checked once, in `UIContext` (`toRegion()`).
@@ -81,6 +82,7 @@ Keep this file lean: a new rule is one or two sentences here, its story goes in 
 
 ### State, loads and writes
 - **Watched status source of truth**: `WatchedContext` only; no second watched flag. Button writes are explicit `add`/`remove`, never `toggle`. The Didn't finish shelf excludes watched titles: any path adding to either collection takes `shelf_lock`. Muted titles (notifications) and dismissed ones (For You) are separate collections, filtered through `muted_keys` and `SeedData.excluded_keys` / `_serve_sections`.
+- **Rewatches** (`RewatchesContext`, `rewatch_views.py`): later viewings live beside `WatchedEntry` and never change watched status. Any server path that deletes a watch goes through `remove_watches()`, which takes its rewatches with it, and any unmark button goes through `unwatch` or `useRewatchLoss()`, which ask first.
 - **Load and write feedback**:
   - Every load renders loading → `<LoadError onRetry />` → empty → content; a failure never looks empty. Infinite scroll uses `loadMoreError` + `<LoadMoreError>`.
   - Writes: `try { await x(); showSuccess() } catch (err) { showError(getApiError(err, …)) }`. Never show `err.message` or read `response.data`.

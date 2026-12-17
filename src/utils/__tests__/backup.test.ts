@@ -64,6 +64,19 @@ describe("backup round trip", () => {
     expect(data.lists[1]!.entries[0]).toMatchObject({ addedAt: "2024-02-01T10:00:00Z" });
   });
 
+  it("carries a ranked list's flag and order, and leaves other lists unranked (ranked-lists)", async () => {
+    const item = (id: number, position: number | null) => ({ ...watchlist[0]!, id, position });
+    const data = await roundTrip(buildBackupZip([], [], [], [
+      { ...lists[0]!, ranked: true, items: [item(3, 1), item(1, 2), item(2, 3)] },
+      // Ranked once, then switched off: the kept ranks aren't written.
+      { ...lists[1]!, ranked: false, items: [item(5, 2), item(4, 1)] },
+    ]));
+    expect(data.lists[0]!.ranked).toBe(true);
+    expect(data.lists[0]!.entries.map((e) => [e.mediaId, e.position])).toEqual([[3, 1], [1, 2], [2, 3]]);
+    expect(data.lists[1]!).not.toHaveProperty("ranked");
+    expect(data.lists[1]!.entries.map((e) => [e.mediaId, e.position])).toEqual([[5, undefined], [4, undefined]]);
+  });
+
   it("reads a manifest without createdAt (older v2 backup)", async () => {
     const zip = buildBackupZip(watchlist, watched, ratings, lists);
     const manifest = JSON.parse(await zip.file("manifest.json")!.async("string"));

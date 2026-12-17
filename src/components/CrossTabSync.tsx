@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
 import { WatchedContext } from "../context/WatchedContext";
+import { RewatchesContext } from "../context/RewatchesContext";
 import { WatchlistContext } from "../context/WatchlistContext";
 import { RatingsContext } from "../context/RatingsContext";
 import { AbandonedContext } from "../context/AbandonedContext";
@@ -32,6 +33,7 @@ export function CrossTabSync() {
   const userId = isAuthenticated ? user?.id ?? null : null;
 
   const watched = useContext(WatchedContext);
+  const rewatches = useContext(RewatchesContext);
   const watchlist = useContext(WatchlistContext);
   const ratings = useContext(RatingsContext);
   const abandoned = useContext(AbandonedContext);
@@ -46,6 +48,7 @@ export function CrossTabSync() {
   // whatever is current when it fires. Each returns once its reload settled.
   const reloaders: Record<SyncCollection, () => Promise<void> | void> = {
     watched: () => watched?.reload({ quiet: true }),
+    rewatches: () => rewatches?.quietReload(),
     watchlist: () => watchlist?.reload({ quiet: true }),
     ratings: () => ratings?.reload({ quiet: true }),
     abandoned: () => abandoned?.reload({ quiet: true }),

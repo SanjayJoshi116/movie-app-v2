@@ -122,8 +122,14 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
 }
 
 /** What Hours Watched leaves out. Nothing missing, or an older server: no note. */
-const runtimeMissingText = (n: number | undefined) =>
-  n ? `${plural(n, "title", "titles")} not counted` : undefined;
+const runtimeMissingText = (n: number | undefined, rewatches: number | undefined) => {
+  if (!n) return undefined;
+  // With rewatches, one title can be left out more than once.
+  return `${rewatches ? plural(n, "viewing", "viewings") : plural(n, "title", "titles")} not counted`;
+};
+
+/** rewatches: later viewings, beside the titles they aren't counted in. */
+const rewatchText = (n: number | undefined) => (n ? `plus ${plural(n, "rewatch", "rewatches")}` : undefined);
 
 function StatCard({ title, value, suffix, icon, color, animate = true, tooltip, note }: {
   title: string;
@@ -468,7 +474,13 @@ function StatsPage() {
       {/* Summary cards */}
       <Row gutter={[16, 16]} style={{ marginBottom: 32 }}>
         <Col xs={12} sm={8} md={4}>
-          <StatCard title="Total Watched" value={data.totalWatched} icon={<EyeOutlined />} color={GREEN} />
+          <StatCard
+            title="Total Watched"
+            value={data.totalWatched}
+            icon={<EyeOutlined />}
+            color={GREEN}
+            note={rewatchText(data.rewatchCount)}
+          />
         </Col>
         <Col xs={12} sm={8} md={4}>
           <StatCard title="Movies" value={data.moviesCount} icon={<VideoCameraOutlined />} color={GOLD} />
@@ -508,8 +520,8 @@ function StatsPage() {
             suffix="hrs"
             icon={<ClockCircleOutlined />}
             color={ORANGE}
-            tooltip="Adds up each title's runtime: the one you entered, or TMDB's when you left it blank. A show's is an estimate from its number of episodes."
-            note={runtimeMissingText(data.runtimeMissing)}
+            tooltip="Adds up each title's runtime: the one you entered, or TMDB's when you left it blank. A show's is an estimate from its number of episodes. Rewatches count too."
+            note={runtimeMissingText(data.runtimeMissing, data.rewatchCount)}
           />
         </Col>
         <Col xs={12} sm={8} md={4}>

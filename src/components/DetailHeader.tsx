@@ -9,6 +9,7 @@ import { RatingModal } from "./watchlist/RatingModal";
 import { AddToListModal } from "./AddToListModal";
 import { MarkWatchedModal } from "./MarkWatchedModal";
 import { DidNotFinishButton } from "./DidNotFinishButton";
+import { RewatchControls } from "./RewatchControls";
 import { FollowNudge } from "./FollowNudge";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import { useActionIconColor } from "../hooks/useActionIconColor";
@@ -110,6 +111,7 @@ export function DetailHeader({ actions, nudgeCandidates, extraActions, children 
                   mediaId={id} mediaType={type} title={title} posterPath={posterPath}
                   voteAverage={voteAverage} watched={watched}
                 />
+                {watched && <RewatchControls mediaId={id} mediaType={type} title={title} />}
                 {extraActions}
               </div>
 

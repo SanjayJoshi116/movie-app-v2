@@ -6,27 +6,14 @@ Priority weighs value against effort and fit with the current architecture, and 
 
 ## Open ideas
 
-Every idea not yet built, as a summary; the priorities below hold the details (Watch together is under Parked). Remove a row when its idea is built or dropped.
+Every idea not yet built, as a summary. P1, P2 and P3 are all built (see Done); what is left is parked, with the details in the two Parked sections below. Remove a row when its idea is built or dropped.
 
 Each was checked against the code on 2026-12-15, and against what the app is: a private, self-hosted instance for a household. Ideas that need a public site, a scheduler, a paid service or a reader nobody is were dropped (see "Open ideas round" under Dropped after review). P2 was checked again on 2026-12-16: 198 was dropped, 19 moved to P3, and 9, 10, 11, 14, 17 and 31 were rescoped. P3 was checked again on 2026-12-17: 26 and 25 were dropped, 19 was parked, and 22 moved to the front.
 
 | # | Idea | Effort | Section | Notes |
 |---|---|---|---|---|
-| 16 | Ranked lists | M | P3 | Proposed: `ranked-lists` |
-| 20 | Rewatches | M–L | P3 | Proposed: `rewatches` |
 | 19 | Stats for one year, compared with the year before | M | Parked | Waits for two years of real watch dates (2028 at the earliest) |
 | — | Watch together | M | Parked | Needs the identity decision |
-
-### P2: worth building next
-
-None left: every P2 idea is built (see "P2 ideas" under Done), so the next one comes from P3, in its order. Proposed on 2026-12-16 as seven changes, each checked against the code and live TMDB first; `undo-removals` (17) and `my-services` (9) were released in 0.53.0, `watchlist-releases` (10), `tonight-filters` (11) and `imdb-import` (14) in 0.54.0, and `letterboxd-import` was cancelled. `installable-app` (31) is released too, and archived 2026-12-17 without its phone check.
-
-### P3: useful, larger or narrower
-
-In the order to build them. Checked against the code and the local dev library on 2026-12-17, and proposed the same day as four OpenSpec changes, one per idea, in this order (their migrations are numbered 0049 to 0052 for it): `follow-suggestions`, `item-notes`, `ranked-lists`, `rewatches`. The first two are built in 0.55.0 (see "P3 ideas" under Done).
-
-16. **Ranked lists** (M; proposed: `ranked-lists`). Kept on 2026-12-17 for lists still to come. A `position` on `UserListItem`, a "Ranked" switch per list, and "Move to position…" beside new move up and down buttons (the app has no reordering anywhere yet), which work from a keyboard and on a phone; drag can come later. The order joins the backup and both list exports. The S/A/B/C tier layout is dropped.
-20. **Rewatches** (M–L, was L; proposed: `rewatches`). Unmarking a title with rewatches asks first instead of offering Undo. "Watched 3×" with the dates. Only new viewings fill it: no import carries rewatch dates (IMDb has none). Keep `WatchedEntry` as it is, one row per title and the first watch, and add a collection of later viewings (time, zone, runtime, platform). `WatchedContext`, recommendations and every "is it watched" check stay untouched; only Stats, the Watched page, backup, clear and cross-tab sync learn about it. The full diary (company, place, mood, rating history) is dropped.
 
 ---
 
@@ -34,11 +21,7 @@ In the order to build them. Checked against the code and the local dev library o
 
 How the app works today, where an idea depends on it. Each fact names the ideas it affects; drop a fact once no open idea depends on it.
 
-- `WatchedEntry`, `RatingEntry` and `WatchlistEntry` are one row per title (`unique_together(user, media_id, media_type)`), so no rewatches. → 20
-- `UserListItem` has no position: lists are unordered, and nothing in the app reorders. → 16
-- `WatchlistEntry` and `UserListItem` have no free-text field. → 6
 - Imported watches carry their import day, not when they were watched. → 19 (parked)
-- `TMDBMediaCache` keeps genres, language, year, runtime and three cast names, for watched and rated titles only: no director or crew. → 22
 - No relationships between users; "follow" means TMDB people and studios only. → Watch together (parked)
 
 ---
@@ -54,14 +37,6 @@ Reviewed 2026-12-11. The decision left is narrower than "single-player or social
 - **Watch together** (M, merges taste match and watch party). Two accounts link by consent: one creates a short-lived invite code, the other enters it, and either side can unlink at any time (a `Connection` row per pair, no user directory or username search, so an instance's members stay unlisted). For linked people: a taste match on the people page (agreement on titles both rated, shown only above a minimum overlap so a two-title match can't mislead), and a "Watch together" picker: choose linked people, see titles on everyone's (or most people's) watchlist that nobody has watched, ranked by how many have it and their average liking of its genres, with a "Mark watched for all of us" left out (each person marks their own). No live voting: people deciding together are usually in one room. Needs: the link and its limits, the read endpoint under each user's own throttle, the backup and clear (links, not the other person's data), cross-tab sync, and a check that a removed link stops the reads at once. Build only if a second person on the instance would use it.
 
 ---
-
-## Foundations
-
-| Foundation | Unlocks |
-|---|---|
-| 10. Watchlist facts (dates, runtime, genres, providers per title), built in 0.54.0 | 11 Tonight, built in 0.54.0 |
-
-No open idea waits on a foundation any more: 26's secret URL tokens went with 26 and 25 (dropped 2026-12-17).
 
 ## Modules
 
@@ -99,6 +74,12 @@ Features 2 and 3 were reviewed and fixed before release (BUG_BACKLOG item 64).
 
 4. **On this day** (S). "One year ago today you watched Dune, rated 9." Home strip; day from `entry_day`, so zone-correct. Built as the On this day strip of `personal-home` (0.45.0, archived 2026-12-11; `onThisDay.ts`).
 
+### Foundations
+
+- **Watchlist facts** (dates, runtime, genres and services per title), built with 10 in 0.54.0; 11 (Tonight) was built on them in the same release.
+
+No open idea waits on a foundation: 26's secret URL tokens went with 26 and 25 (dropped 2026-12-17).
+
 ### P1 ideas (0.51.0 and 0.52.0, 2026-12-16)
 
 The six ideas the 2026-12-15 review of the open ideas put first. All are archived. 15 came first; the other five are built and reviewed (BUG_BACKLOG "About this list"), their new and changed tests pass (2026-12-16, e2e left to CI), and their OpenSpec changes are archived.
@@ -112,7 +93,7 @@ The six ideas the 2026-12-15 review of the open ideas put first. All are archive
 
 ### P2 ideas (0.53.0, 2026-12-16)
 
-The first two of the P2 list. Both are archived with specs synced.
+The P2 list was proposed on 2026-12-16 as seven changes, each checked against the code and live TMDB first; six were built and `letterboxd-import` was cancelled. These are the first two. Both are archived with specs synced.
 
 - **17. Undo for the removals that never ask** (`undo-removals`). Unmarking a watched title and the watchlist button offer Undo, which puts the entry back with its date, zone, runtime and platform, or its added date and pin. The confirms stay, and ratings stay out: removing one also deletes it at TMDB.
 - **9. "My services" setting** (`my-services`). Per account, in Edit Profile: yours first in Where to Watch and Mark as Watched, and "On my services" in the browse filters. Where to Watch gained a Free heading. Stores are left out of the picker, since TMDB's discover counts their rentals. 11 uses it next.
@@ -127,13 +108,16 @@ Four more of the P2 list. Their new and changed tests and the live TMDB checks p
 - **31. Installable app with a share target** (`installable-app`). Manifest `id` and `scope`, maskable icons, shortcuts to Search, Watchlist and Rate, and a share target on `/search`, so a title shared from the IMDb app opens its page. Only installed over HTTPS on Android; Safari on iOS has no share target. Archived 2026-12-17 with its spec synced (`app-identity`), without the planned try on a real Android phone (task 4.3), which is still worth doing. The offline library stays dropped.
 - **14. Import from IMDb** (`imdb-import`). Matches by IMDb id at the shared pace and writes in batches as it goes, so Stop or a closed tab keeps what was added; marking rated titles watched is a choice, off by default. The columns still want checking against a real export. Letterboxd was cancelled on 2026-12-16 before any code: there is no account to get a real export from. Netflix stays dropped.
 
-### P3 ideas (0.55.0, 2026-12-17)
+### P3 ideas (0.55.0 and 0.56.0, 2026-12-17)
 
-The first two of the P3 list, built in order. Implemented 2026-12-17 and reviewed before the commit (0.55.1); their new and changed tests, the live TMDB check, typecheck, lint, ruff and the migration check pass (2026-12-17, e2e left to CI); their OpenSpec changes are archived with specs synced.
+The P3 list, checked against the code and the local dev library and proposed on 2026-12-17 as four changes, one per idea, built in order. The first two were implemented 2026-12-17 and reviewed before the commit (0.55.1); their new and changed tests, the live TMDB check, typecheck, lint, ruff and the migration check pass (2026-12-17, e2e left to CI); their OpenSpec changes are archived with specs synced.
 
 - **22. People you keep seeing** (`follow-suggestions`, archived 2026-12-17). Suggestions on the Following page from the cast of watched titles already saved (3 or more titles, top 20), no TMDB call; Follow with the acting scope, "Not interested" with Undo, and a Hidden people list (1,000, backup, clear, cross-tab). Saved cast entries keep the photo path from now on.
 - **6. Notes on watchlist and list items** (`item-notes`, archived 2026-12-17). One 200-character note per watchlist or list entry, on the card and in the page's search, carried by Duplicate, Merge, Undo, the CSVs and the backup; a restore never changes an existing note. Recording the source was dropped.
 - **Review fixes (0.55.1, 2026-12-17)**: `/simplify` (hidden people on the shared collection core, one note button, suggestions asked for once per visit; leftovers in BUG_BACKLOG 94), then a `/code-review` with two faults, both fixed: the first follow from an empty Following page remounted the suggestions, and a note saved for a title removed meanwhile said "Note saved". `/security-review` found nothing.
+- **16. Ranked lists** (0.56.0, `ranked-lists`, archived 2026-12-17). A Ranked switch per list, a place number on every card, Move up, Move down and "Move to position…" from the keyboard and on touch. Adds join at the end and removals close the gap; the order is kept by Duplicate, Merge, the list's CSV and the backup. Dragging was left for later.
+- **20. Rewatches** (0.56.0, `rewatches`, archived 2026-12-17). Later viewings of a watched title with their own date, runtime and platform (20,000), beside the unchanged `WatchedEntry`. "Watched 3×" lists every day, the earliest being the first watch; Stats' activity and hours count every viewing. Unmarking asks first when there are rewatches. In the backup, the clear, cross-tab sync and the Letterboxd export (`Rewatch: true`, not yet tried in a real import).
+- **Review fixes for 16 and 20 (in 0.56.0, 2026-12-17)**: `/simplify`, then a `/code-review` with six faults, all fixed: the bulk remove didn't mention rewatches, an older viewing logged later wasn't the first watch, another tab could keep deleted rewatches, a failed load could show a wrong count, a failed batch scrambled a long ranked list, and Letterboxd's flag was "Yes". `/security-review` found nothing. New and changed tests pass; e2e left to CI.
 
 ### Module review sweep (2026-10-30 to 2026-11-03)
 

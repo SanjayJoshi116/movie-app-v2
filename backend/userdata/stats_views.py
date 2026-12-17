@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .metadata_backfill import entry_needs_metadata, request_backfill
-from .models import WatchedEntry, RatingEntry, UserList, UserListItem, WatchlistEntry
+from .models import Rewatch, WatchedEntry, RatingEntry, UserList, UserListItem, WatchlistEntry
 from .serializers import EARLIEST_TIMESTAMP
 from . import genre_families, tmdb_budget, tmdb_client
 from .timezones import entry_day, entry_local, local_today
@@ -114,6 +114,10 @@ def stats(request):
     # derived from this one list instead of re-querying `watched` per section.
     watched_list = list(WatchedEntry.objects.filter(user=request.user))
     ratings_qs = RatingEntry.objects.filter(user=request.user)
+    # rewatches: activity and hours count every viewing, each on its own day
+    # with its own runtime; everything else counts a title once.
+    rewatches = list(Rewatch.objects.filter(user=request.user))
+    viewings = [*watched_list, *rewatches]
 
     total_watched = len(watched_list)
     movies_count = sum(1 for w in watched_list if w.media_type == "movie")
@@ -133,9 +137,9 @@ def stats(request):
     # Clock skew can put a stored watch at most into next month.
     latest_month = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
     monthly_counts: dict[tuple[int, int], int] = {}
-    for entry in watched_list:
-        # Days and months come from the zone each watch was logged in.
-        local = entry_local(entry, request)
+    # Days and months come from the zone each watch was logged in.
+    local_times = [entry_local(entry, request) for entry in viewings]
+    for local in local_times:
         # A legacy watch dated before 1900 or far in the future (imported
         # before timestamps were bounded) would stretch the chart over
         # centuries of empty months.
@@ -173,9 +177,9 @@ def stats(request):
     scored = [w.vote_average for w in watched_list if _known_tmdb_score(w.vote_average)]
     avg_tmdb_rating = round_half_up(sum(scored) / len(scored)) if scored else None
 
-    total_runtime_minutes = sum(w.runtime_minutes or 0 for w in watched_list)
+    total_runtime_minutes = sum(w.runtime_minutes or 0 for w in viewings)
     # Not counted above: the Hours Watched card says how many (library-runtimes).
-    runtime_missing = sum(1 for w in watched_list if w.runtime_minutes is None)
+    runtime_missing = sum(1 for w in viewings if w.runtime_minutes is None)
     platform_counter = Counter(w.platform for w in watched_list if w.platform)
     platform_breakdown = [{"platform": p, "count": c} for p, c in platform_counter.most_common(10)]
 
@@ -210,8 +214,8 @@ def stats(request):
     # The window ends on the requesting device's today (the heatmap grid's last day).
     cutoff = local_today(request) - timedelta(days=364)
     daily_counts: dict[date, int] = {}
-    for entry in watched_list:
-        day = entry_day(entry, request)
+    for local in local_times:
+        day = local.date()
         if day >= cutoff:
             daily_counts[day] = daily_counts.get(day, 0) + 1
     daily_activity = [
@@ -280,6 +284,7 @@ def stats(request):
 
     return Response({
         "totalWatched": total_watched,
+        "rewatchCount": len(rewatches),
         "moviesCount": movies_count,
         "tvCount": tv_count,
         "totalRatings": total_ratings,

@@ -42,7 +42,7 @@ const WATCHLIST: WatchlistEntryDTO[] = MOVIES.slice(0, 6).map((m, i) => ({
 }));
 
 const STATS: StatsData = {
-  totalWatched: 42, moviesCount: 30, tvCount: 12, totalRatings: 25, avgUserRating: 7.4, avgTmdbRating: 7.1,
+  totalWatched: 42, rewatchCount: 0, moviesCount: 30, tvCount: 12, totalRatings: 25, avgUserRating: 7.4, avgTmdbRating: 7.1,
   ratingDistribution: Array.from({ length: 10 }, (_, i) => ({ rating: String(i + 1), count: [0, 0, 1, 1, 2, 3, 6, 7, 4, 1][i] ?? 0 })),
   monthlyActivity: [
     { month: "Jan 2026", count: 4 }, { month: "Feb 2026", count: 6 }, { month: "Mar 2026", count: 3 },

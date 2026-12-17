@@ -4,6 +4,7 @@ import userApi from "../../api/userApi";
 import { useLists } from "../useLists";
 import { AuthContext } from "../../context/AuthContext";
 import type { WatchlistInput } from "../../types";
+import { EntryGoneError } from "../../utils/entryGone";
 
 jest.mock("../../api/userApi", () => ({
   // One session throughout: the stale-session guard is covered in sessionGeneration.test.tsx.
@@ -154,5 +155,59 @@ describe("useLists", () => {
     await act(async () => { release(); await Promise.all([a, b]); });
     expect(mockPatch).toHaveBeenCalledTimes(1);
     expect(result.current.lists[0]!.name).toBe("Renamed");
+  });
+
+  // ranked-lists
+  const row = (id: number, position: number | null) => ({
+    id: 100 + id, mediaId: id, mediaType: "movie", title: `T${id}`, posterPath: null, voteAverage: 7,
+    addedAt: "2024-01-01T00:00:00Z", note: "", position,
+  });
+  const ranked = (...ids: number[]) => ({ ...listDTO, ranked: true, items: ids.map((id, i) => row(id, i + 1)) });
+  const shown = (result: { current: ReturnType<typeof useLists> }) =>
+    result.current.lists[0]!.items.map((i) => [i.id, i.position]);
+
+  it("a move shows the order the server answers with", async () => {
+    mockGet.mockResolvedValue({ data: [ranked(1, 2, 3)] });
+    mockPost.mockResolvedValue({ data: ranked(3, 4, 1, 2) }); // another tab added 4
+    const { result } = renderHook(() => useLists(), { wrapper });
+    await waitFor(() => expect(result.current.lists).toHaveLength(1));
+    await act(async () => {
+      await Promise.all([result.current.moveInList(5, 3, "movie", 1), result.current.moveInList(5, 3, "movie", 1)]);
+    });
+    expect(mockPost.mock.calls).toEqual([["/lists/5/items/103/move/", { position: 1 }]]);
+    expect(shown(result)).toEqual([[3, 1], [4, 2], [1, 3], [2, 4]]);
+  });
+
+  it("a failed move keeps the order, and a title that is gone rejects", async () => {
+    mockGet.mockResolvedValue({ data: [ranked(1, 2)] });
+    mockPost.mockRejectedValue(new Error("down"));
+    const { result } = renderHook(() => useLists(), { wrapper });
+    await waitFor(() => expect(result.current.lists).toHaveLength(1));
+    await act(async () => { await expect(result.current.moveInList(5, 2, "movie", 1)).rejects.toThrow("down"); });
+    expect(shown(result)).toEqual([[1, 1], [2, 2]]);
+    await act(async () => {
+      await expect(result.current.moveInList(5, 9, "movie", 1)).rejects.toBeInstanceOf(EntryGoneError);
+    });
+  });
+
+  it("switching to ranked shows the server's ranking", async () => {
+    mockGet.mockResolvedValue({ data: [{ ...listDTO, ranked: false, items: [row(2, null), row(1, null)] }] });
+    mockPatch.mockResolvedValue({ data: ranked(2, 1) });
+    const { result } = renderHook(() => useLists(), { wrapper });
+    await waitFor(() => expect(result.current.lists).toHaveLength(1));
+    await act(async () => { await result.current.setRanked(5, true); });
+    expect(mockPatch).toHaveBeenCalledWith("/lists/5/", { ranked: true });
+    expect(result.current.lists[0]!.ranked).toBe(true);
+    expect(shown(result)).toEqual([[2, 1], [1, 2]]);
+  });
+
+  it("a ranked list adds at the end and closes the gap a removal leaves", async () => {
+    mockGet.mockResolvedValue({ data: [ranked(2, 3, 4)] });
+    mockPost.mockResolvedValue({ data: row(1, 4) });
+    const { result } = renderHook(() => useLists(), { wrapper });
+    await waitFor(() => expect(result.current.lists).toHaveLength(1));
+    await act(async () => { await result.current.addToList(5, entry); });
+    await act(async () => { await result.current.removeFromList(5, 2, "movie"); });
+    expect(shown(result)).toEqual([[3, 1], [4, 2], [1, 3]]);
   });
 });

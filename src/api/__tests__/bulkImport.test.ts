@@ -155,3 +155,13 @@ describe("bulkRemove", () => {
     expect(onChunk).not.toHaveBeenCalled();
   });
 });
+
+it("in order (a ranked list), a failed chunk ends the run and the rest count as failed", async () => {
+  const post = jest.spyOn(userApi, "post")
+    .mockResolvedValueOnce({ data: { added: 500, skipped: 0, ignored: 0, overLimit: 0 } } as never)
+    .mockRejectedValueOnce(new Error("down"));
+  const result = await bulkAddListItems(7, entries(1600), { inOrder: true });
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(result).toMatchObject({ added: 500, failed: 1100 });
+  jest.restoreAllMocks();
+});

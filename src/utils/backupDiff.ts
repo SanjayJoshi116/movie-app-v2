@@ -7,11 +7,12 @@
  */
 import userApi, {
   getAllEpisodeProgress, getDismissedRecommendations, getFollowedCompanies, getFollowedPeople, getHiddenSuggestions, getMutedTitles,
-  getMyServices,
+  getMyServices, getRewatches,
   type EpisodeProgressData,
 } from "../api/userApi";
 import type { MediaType, RatingEntryDTO, UserListDTO, WatchlistEntryDTO } from "../types";
-import type { BackupContents } from "./backup";
+import type { BackupContents, BackupRewatch } from "./backup";
+import { formatWatchedDate } from "./formatDate";
 import { cutChars, type BackupRow } from "./csvParse";
 import { fetchAllPages, LIBRARY_PAGE_SIZE } from "./fetchAllPages";
 import { orderForImport } from "./listImport";
@@ -25,6 +26,9 @@ import { titleKey } from "./titleKey";
 type TitleRef = Pick<WatchlistEntryDTO, "mediaId" | "mediaType">;
 type AccountRating = Pick<RatingEntryDTO, "mediaId" | "mediaType" | "userRating" | "review">;
 
+/** A rewatch's identity: one title can have several, each at its own time. */
+type RewatchRef = Pick<BackupRewatch, "mediaId" | "mediaType" | "watchedAt">;
+
 /** The account's data in every section a backup restores, read fresh. */
 export interface AccountSnapshot {
   watchlist: TitleRef[];
@@ -37,6 +41,7 @@ export interface AccountSnapshot {
   muted: TitleRef[];
   dismissed: TitleRef[];
   hiddenPeople: { personId: number }[];
+  rewatches: RewatchRef[];
   followedStudios: { companyId: number }[];
   services: { providerId: number }[];
 }
@@ -47,7 +52,7 @@ export async function readAccountSnapshot(): Promise<AccountSnapshot> {
   const page = { pageSize: LIBRARY_PAGE_SIZE };
   const [
     watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, hiddenPeople, followedStudios,
-    services,
+    services, rewatches,
   ] =
     await Promise.all([
       fetchAllPages<TitleRef>(userApi, "/watchlist/", page),
@@ -62,10 +67,11 @@ export async function readAccountSnapshot(): Promise<AccountSnapshot> {
       getHiddenSuggestions(),
       getFollowedCompanies(),
       getMyServices(),
+      getRewatches(),
     ]);
   return {
     watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, hiddenPeople,
-    followedStudios, services: services.data,
+    followedStudios, services: services.data, rewatches,
   };
 }
 
@@ -108,7 +114,7 @@ export const restorableRatings = (rows: BackupRow[]) => rows.filter((r) => r.use
 
 export type SectionKey =
   | "watchlist" | "watched" | "ratings" | "didntFinish" | "followed" | "episodeProgress" | "muted" | "dismissed"
-  | "hiddenPeople" | "followedStudios" | "services" | `list:${number}`;
+  | "hiddenPeople" | "rewatches" | "followedStudios" | "services" | `list:${number}`;
 
 /** A row the backup has and the account lacks: restorable, with a checkbox. */
 export interface MissingRow {
@@ -149,6 +155,8 @@ export const EMPTY_LIST_ROW = "@list";
 
 type MediaRef = { mediaId: number; mediaType?: MediaType; type?: MediaType };
 const mediaKey = (r: MediaRef) => titleKey(r.mediaId, (r.mediaType ?? r.type)!);
+// By instant: the same time can be written with or without milliseconds.
+const rewatchKey = (r: RewatchRef) => `${mediaKey(r)}@${Date.parse(r.watchedAt)}`;
 const personKey = (r: { personId: number }) => `person:${r.personId}`;
 const personRow = (r: { personId: number; name?: string | null }, id: string): MissingRow => ({ id, label: personLabel(r.name, r.personId) });
 const showKey = (r: { showId: number }) => `show:${r.showId}`;
@@ -219,6 +227,16 @@ export function diffBackup(contents: BackupContents, snapshot: AccountSnapshot):
     compareSection("watchlist", "Watchlist", contents.watchlist, snapshot.watchlist, mediaKey, mediaRow));
   add(contents.watched, () =>
     compareSection("watched", "Watched", contents.watched, snapshot.watched, mediaKey, mediaRow));
+  // A rewatch goes back only beside its watch, the account's or one this
+  // restore brings back first; the file holds no titles, so they come from there.
+  const titles = new Map(contents.watched.map((r) => [mediaKey(r), r.title]));
+  const held = new Set(snapshot.watched.map(mediaKey));
+  const rewatches = contents.rewatches.filter((r) => titles.has(mediaKey(r)) || held.has(mediaKey(r)));
+  add(rewatches, () =>
+    compareSection("rewatches", "Rewatches", rewatches, snapshot.rewatches, rewatchKey, (r, id) => ({
+      id, label: mediaLabel(titles.get(mediaKey(r)) ?? "", r.mediaId), mediaId: r.mediaId, mediaType: r.mediaType,
+      detail: formatWatchedDate(r.watchedAt, r.watchedTz),
+    })));
   const ratings = restorableRatings(contents.ratings);
   add(ratings, () =>
     compareSection(
@@ -332,6 +350,7 @@ export function pickedContents(contents: BackupContents, picks: BackupPicks): Ba
     ...contents,
     watchlist: keep("watchlist", contents.watchlist, mediaKey),
     watched: keep("watched", contents.watched, mediaKey),
+    rewatches: keep("rewatches", contents.rewatches, rewatchKey),
     ratings: keep("ratings", restorableRatings(contents.ratings), mediaKey),
     didntFinish: keep("didntFinish", contents.didntFinish, mediaKey),
     lists: contents.lists.map((list, index) => ({ ...list, entries: keep(`list:${index}`, list.entries, mediaKey) })),

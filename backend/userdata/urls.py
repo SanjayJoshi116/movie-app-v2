@@ -1,7 +1,8 @@
 from django.urls import path
 from . import (
     abandoned_views, auth_views, company_views, dismissed_views, library_views, lists_views, ratings_views,
-    services_views, social_views, stats_views, suggestion_views, tmdb_views, watched_views, watchlist_views,
+    rewatch_views, services_views, social_views, stats_views, suggestion_views, tmdb_views, watched_views,
+    watchlist_views,
 )
 from rest_framework_simplejwt.views import TokenBlacklistView
 
@@ -59,6 +60,9 @@ urlpatterns = [
     path("watched/bulk-remove/", watched_views.watched_bulk_remove),
     path("watched/pin-zone/", watched_views.watched_pin_zone),
     path("watched/<int:pk>/", watched_views.watched_detail),
+    path("rewatches/", rewatch_views.rewatch_list),
+    path("rewatches/bulk/", rewatch_views.rewatch_bulk),
+    path("rewatches/<int:pk>/", rewatch_views.rewatch_detail),
 
     # Didn't finish shelf (did-not-finish)
     path("abandoned/", abandoned_views.abandoned_list),
@@ -82,6 +86,7 @@ urlpatterns = [
     path("lists/<int:list_pk>/items/bulk/", lists_views.list_items_bulk),
     path("lists/<int:list_pk>/items/bulk-remove/", lists_views.list_items_bulk_remove),
     path("lists/<int:list_pk>/items/<int:item_pk>/", lists_views.list_items_detail),
+    path("lists/<int:list_pk>/items/<int:item_pk>/move/", lists_views.list_items_move),
 
     # Recommendations
     path("recommendations/personalized/", personalized_recommendations),

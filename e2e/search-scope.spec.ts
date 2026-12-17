@@ -79,7 +79,7 @@ test.describe("desktop sidebar", () => {
   });
 
   test("a list page highlights My Lists", async ({ page }) => {
-    const list = { id: 3, name: "Weekend", description: "", items: [], createdAt: "2026-01-01T00:00:00Z" } satisfies UserListDTO;
+    const list = { id: 3, name: "Weekend", description: "", items: [], createdAt: "2026-01-01T00:00:00Z", ranked: false } satisfies UserListDTO;
     await page.route("**/api/lists/**", (route) => route.fulfill({ json: paginated([list]) }));
     await page.goto("/lists/3");
     await expect(page.getByRole("heading", { name: "Weekend" })).toBeVisible();

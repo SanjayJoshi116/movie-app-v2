@@ -16,7 +16,10 @@ const mockToast = { showSuccess: jest.fn(), showError: jest.fn(), showInfo: jest
 jest.mock("../../hooks/useToast", () => ({ useToast: () => mockToast }));
 const mockApp = { reloadWatched: jest.fn(async () => undefined) };
 jest.mock("../../context/useAppContext", () => ({ useAppContext: () => mockApp }));
-const mockLists = { lists: [{ id: 7, name: "Faves", items: [] }], reloadLists: jest.fn(async () => undefined), createList: jest.fn() };
+const mockLists = {
+  lists: [{ id: 7, name: "Faves", items: [] as object[], ranked: false }],
+  reloadLists: jest.fn(async () => undefined), createList: jest.fn(), setRanked: jest.fn(),
+};
 jest.mock("../../context/useListsContext", () => ({ useListsContext: () => mockLists }));
 jest.mock("../../api/tmdb", () => ({ __esModule: true, fetchMoviePoster: jest.fn(), fetchTVPoster: jest.fn() }));
 const lookup = fetchMoviePoster as jest.Mock;
@@ -105,6 +108,40 @@ describe("list CSV import", () => {
     const entries = await importCSV("title,type,tmdb_id,vote_average,poster_path\nFight Club,movie,550,,/fc.jpg\n", listModal);
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(entries).toEqual([expect.objectContaining({ mediaId: 550, posterPath: "/fc.jpg", voteAverage: 0 })]);
+  });
+
+  // ranked-lists: a ranked list's export carries every title's rank.
+  describe("with positions", () => {
+    const csv = (second: string) =>
+      "title,type,tmdb_id,vote_average,poster_path,position\n"
+      + `Fight Club,movie,949,8,/h.jpg,${second}\nAlien,movie,348,8,/a.jpg,1\n`;
+    const ids = (entries: unknown) => (entries as { mediaId: number }[]).map((e) => e.mediaId);
+    const original = mockLists.lists;
+    afterEach(() => { mockLists.lists = original; });
+
+    it("ranks an empty list in the file's rank order", async () => {
+      const entries = await importCSV(csv("2"), listModal);
+      expect(mockLists.setRanked).toHaveBeenCalledWith(7, true);
+      expect(ids(entries)).toEqual([348, 949]);
+    });
+
+    it("leaves the list unranked when a row has no valid position", async () => {
+      const entries = await importCSV(csv("second"), listModal);
+      expect(mockLists.setRanked).not.toHaveBeenCalled();
+      expect(ids(entries)).toEqual([949, 348]); // reversed: the last one sent shows first
+    });
+
+    it("never ranks a list that has titles", async () => {
+      mockLists.lists = [{ ...original[0]!, items: [{}] }];
+      await importCSV(csv("2"), listModal);
+      expect(mockLists.setRanked).not.toHaveBeenCalled();
+    });
+
+    it("sends rank order to a list already ranked", async () => {
+      mockLists.lists = [{ ...original[0]!, items: [{}], ranked: true }];
+      expect(ids(await importCSV(csv("2"), listModal))).toEqual([348, 949]);
+      expect(mockLists.setRanked).not.toHaveBeenCalled();
+    });
   });
 });
 

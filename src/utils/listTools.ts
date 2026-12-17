@@ -19,9 +19,23 @@ export type ListToolTitle = LibraryTitle & {
   note?: string;
 };
 
+/**
+ * Add titles to a list so it shows them in the order given; every bulk add to a
+ * list goes through here. A ranked list (ranked-lists) ranks titles in the
+ * order they arrive, so they go as given and stop at the first failed request:
+ * later ones would take the missing ones' ranks. Any other list reads newest first.
+ */
+export function addTitlesInOrder(
+  listId: number, titles: BulkImportEntry[], { ranked = false, guard }: { ranked?: boolean; guard: SessionGuard },
+): Promise<BulkImportResult> {
+  return ranked
+    ? bulkAddListItems(listId, titles, { guard, inOrder: true })
+    : bulkAddListItems(listId, orderForImport(titles, (t) => t.addedAt ?? undefined), { guard });
+}
+
 export interface SaveTitlesOptions {
   /** The list to add to (Merge), or how to create one (every other tool). */
-  target: { id: number; name: string } | { create: () => Promise<UserList | undefined> };
+  target: Pick<UserList, "id" | "name" | "ranked"> | { create: () => Promise<UserList | undefined> };
   titles: ListToolTitle[];
   /** Duplicate: keep each title's `addedAt`. Otherwise the titles are added now. */
   keepDates?: boolean;
@@ -38,9 +52,8 @@ export interface SaveTitlesResult {
 
 /**
  * The one path every list tool writes through (list-tools): create the list (or
- * take the merge target), then add the titles with `bulkAddListItems`, one
- * request per 500 titles, never one POST per title. Undated titles go in
- * reverse so the list shows them in the order given, as the list import does.
+ * take the merge target), then add the titles with `addTitlesInOrder`, one
+ * request per 500 titles, never one POST per title.
  *
  * A failed create (the 200-list limit, a network error) throws and adds
  * nothing. A refused chunk after the create doesn't throw: it's counted in
@@ -51,13 +64,13 @@ export async function saveTitlesAsList({
   target, titles, keepDates = false, keepNotes = false, guard,
 }: SaveTitlesOptions): Promise<SaveTitlesResult> {
   guard.check();
-  let list: { id: number; name: string };
+  let list: Pick<UserList, "id" | "name" | "ranked">;
   if ("create" in target) {
     const created = await target.create();
     guard.check();
     // createList drops its answer when the session ended meanwhile.
     if (!created) throw new SessionEndedError();
-    list = { id: created.id, name: created.name };
+    list = created;
   } else {
     list = target;
   }
@@ -72,9 +85,9 @@ export async function saveTitlesAsList({
     // Merge: a title the target already has keeps its own note (bulk is create-only).
     ...(keepNotes && t.note ? { note: t.note } : {}),
   }));
-  const result = await bulkAddListItems(list.id, orderForImport(entries, (e) => e.addedAt), { guard });
+  const result = await addTitlesInOrder(list.id, entries, { ranked: list.ranked, guard });
   guard.check();
-  return { list, result };
+  return { list: { id: list.id, name: list.name }, result };
 }
 
 /** Every title the tool sent is in the list now: added, or already there. */

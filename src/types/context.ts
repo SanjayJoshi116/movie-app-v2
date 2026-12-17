@@ -77,7 +77,7 @@ export interface ListsContextType {
   isLoading: boolean;
   /** Last load failure, or null. Items already loaded are kept on a failed reload. */
   error: unknown;
-  createList(name: string, description: string, createdAt?: string): Promise<UserList | undefined>;
+  createList(name: string, description: string, options?: { createdAt?: string; ranked?: boolean }): Promise<UserList | undefined>;
   deleteList(id: number): Promise<void>;
   updateList(id: number, patch: { name?: string; description?: string }): Promise<void>;
   addToList(listId: number, entry: WatchlistInput): Promise<void>;
@@ -91,4 +91,8 @@ export interface ListsContextType {
   removeManyFromList(listId: number, titles: { id: number; type: MediaType }[]): Promise<RemoveManyResult>;
   /** item-notes: sets one item's note ("" removes it), shown once the server accepted it. */
   setItemNote(listId: number, itemId: number, type: string, note: string): Promise<void>;
+  /** ranked-lists: switches ranking on (the shown order, or the last ranking) or off. */
+  setRanked(listId: number, ranked: boolean): Promise<void>;
+  /** ranked-lists: moves one title to a rank from 1; the rest shift. Rejects with `EntryGoneError` when it's gone. */
+  moveInList(listId: number, itemId: number, type: string, position: number): Promise<void>;
 }

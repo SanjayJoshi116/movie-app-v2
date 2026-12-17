@@ -1,6 +1,7 @@
 import fc from "fast-check";
+import { buildBackupZip, readBackupZip } from "../backup";
 import { buildCSVString } from "../export";
-import { cutChars, normalizeWatchedAt, parseCSV, parseId, parseNote } from "../csvParse";
+import { byPosition, cutChars, normalizeWatchedAt, parseCSV, parseId, parseNote, parsePosition } from "../csvParse";
 import { INT32_MAX, NOTE_MAX_LENGTH } from "../../constants/limits";
 import { imdbTitles, readImdbCsv } from "../imdbCsv";
 
@@ -144,6 +145,30 @@ describe("parseNote", () => {
   });
 });
 
+describe("parsePosition and byPosition", () => {
+  // ranked-lists: a bad rank is dropped for its row only, and no row is lost.
+  it("returns nothing, or a whole number from 1 up", () => {
+    fc.assert(fc.property(fc.oneof(cell, fc.integer().map(String), fc.double().map(String)), (raw) => {
+      const position = parsePosition(raw);
+      return position === undefined || (Number.isInteger(position) && position >= 1 && position <= INT32_MAX);
+    }));
+  });
+
+  it("orders by rank, unranked last, ties as given, keeping every row", () => {
+    const rows = fc.array(fc.option(fc.integer({ min: 1, max: 5 }), { nil: undefined }))
+      .map((ranks) => ranks.map((position, at) => ({ at, position })));
+    fc.assert(fc.property(rows, (given) => {
+      const out = byPosition(given);
+      expect([...out].sort((a, b) => a.at - b.at)).toEqual(given);
+      for (let i = 1; i < out.length; i += 1) {
+        const [a, b] = [out[i - 1]!, out[i]!];
+        const [ra, rb] = [a.position ?? Infinity, b.position ?? Infinity];
+        expect(ra < rb || (ra === rb && a.at < b.at)).toBe(true);
+      }
+    }));
+  });
+});
+
 describe("IMDb export", () => {
   const NOW = Date.UTC(2026, 11, 16, 9, 30);
   beforeEach(() => { jest.spyOn(Date, "now").mockReturnValue(NOW); });
@@ -194,5 +219,33 @@ describe("IMDb export", () => {
       }
       expect(new Set(titles.map((t) => t.imdbId)).size).toBe(titles.length);
     }));
+  });
+});
+
+// rewatches: the server refuses a whole batch for one bad value, so every row kept must be one it accepts.
+describe("rewatches.csv", () => {
+  it("keeps only rows with a title and a time, and only values within bounds", async () => {
+    const row = fc.record({
+      tmdb_id: fc.oneof(cell, fc.integer({ min: -2, max: INT32_MAX }).map(String)),
+      type: fc.oneof(cell, fc.constantFrom("movie", "tv")),
+      watched_at: fc.oneof(cell, fc.constantFrom("2024-01-01", "2024-02-31", "2024-01-01T12:00:00Z", "1850-01-01", "2999-01-01")),
+      watched_tz: fc.oneof(cell, fc.constantFrom("Asia/Tokyo", "x".repeat(65))),
+      runtime_minutes: fc.oneof(cell, fc.integer({ min: -5, max: 400 }).map(String), fc.constantFrom("2147483648", "1e3")),
+      platform: fc.oneof(cell, fc.constantFrom("y".repeat(100), "y".repeat(101))),
+    });
+    await fc.assert(fc.asyncProperty(fc.array(row, { minLength: 1, maxLength: 6 }), async (rows) => {
+      const zip = buildBackupZip([], [], [], []);
+      zip.file("rewatches.csv", buildCSVString(rows));
+      for (const r of (await readBackupZip(zip)).rewatches) {
+        expect(Number.isInteger(r.mediaId) && r.mediaId >= 1 && r.mediaId <= INT32_MAX).toBe(true);
+        expect(["movie", "tv"]).toContain(r.mediaType);
+        const at = Date.parse(r.watchedAt);
+        expect(at >= Date.UTC(1900, 0, 1) && at <= Date.now() + 5 * 60_000).toBe(true);
+        expect(Array.from(r.watchedTz ?? "").length).toBeLessThanOrEqual(64);
+        expect(Array.from(r.platform ?? "").length).toBeLessThanOrEqual(100);
+        const minutes = r.runtimeMinutes ?? 0;
+        expect(Number.isInteger(minutes) && minutes >= 0 && minutes <= INT32_MAX).toBe(true);
+      }
+    }), { numRuns: 60 });
   });
 });

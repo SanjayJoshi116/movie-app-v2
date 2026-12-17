@@ -17,10 +17,15 @@ def titles_q(keys):
     return match
 
 
-def requested_rows(request, queryset):
-    """`queryset` narrowed to the titles the request names. An invalid body
-    raises DRF's ValidationError (a 400); an empty list matches nothing."""
+def requested_keys(request):
+    """The (media_id, media_type) pairs the request names. An invalid body
+    raises DRF's ValidationError (a 400)."""
     serializer = BulkRemoveSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    items = serializer.validated_data["items"]
-    return queryset.filter(titles_q((item["media_id"], item["media_type"]) for item in items))
+    return [(item["media_id"], item["media_type"]) for item in serializer.validated_data["items"]]
+
+
+def requested_rows(request, queryset):
+    """`queryset` narrowed to the titles the request names; an empty list
+    matches nothing."""
+    return queryset.filter(titles_q(requested_keys(request)))

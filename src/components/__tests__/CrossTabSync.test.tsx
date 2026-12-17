@@ -6,6 +6,7 @@ import { act, render } from "@testing-library/react";
 import { CrossTabSync, RECEIVE_BATCH_MS } from "../CrossTabSync";
 import { AuthContext } from "../../context/AuthContext";
 import { WatchedContext } from "../../context/WatchedContext";
+import { RewatchesContext } from "../../context/RewatchesContext";
 import { WatchlistContext } from "../../context/WatchlistContext";
 import { RatingsContext } from "../../context/RatingsContext";
 import { AbandonedContext } from "../../context/AbandonedContext";
@@ -24,7 +25,7 @@ jest.mock("../../hooks/useDismissedRecommendations", () => ({ notifyDismissedCha
 type AnyContext = React.Context<unknown>;
 
 const resolved = () => jest.fn(() => Promise.resolve());
-type FakeName = "watched" | "watchlist" | "ratings" | "abandoned" | "lists" | "followed" | "services" | "muted" | "notifications";
+type FakeName = "watched" | "rewatches" | "watchlist" | "ratings" | "abandoned" | "lists" | "followed" | "services" | "muted" | "notifications";
 let fakes: Record<FakeName, jest.Mock>;
 let otherTab: FakeBroadcastChannel;
 let uninstall: () => void;
@@ -32,7 +33,7 @@ let visibility: DocumentVisibilityState;
 
 function renderSync(user: { id: number } | null) {
   fakes = {
-    watched: resolved(), watchlist: resolved(), ratings: resolved(), abandoned: resolved(), lists: resolved(),
+    watched: resolved(), rewatches: resolved(), watchlist: resolved(), ratings: resolved(), abandoned: resolved(), lists: resolved(),
     followed: jest.fn(), services: jest.fn(), muted: jest.fn(), notifications: jest.fn(),
   };
   const nest = (pairs: [AnyContext, unknown][], child: React.ReactNode) =>
@@ -40,6 +41,7 @@ function renderSync(user: { id: number } | null) {
   return render(nest([
     [AuthContext as unknown as AnyContext, { user, isAuthenticated: user !== null }],
     [WatchedContext as unknown as AnyContext, { reload: fakes.watched }],
+    [RewatchesContext as unknown as AnyContext, { quietReload: fakes.rewatches }],
     [WatchlistContext as unknown as AnyContext, { reload: fakes.watchlist }],
     [RatingsContext as unknown as AnyContext, { reload: fakes.ratings }],
     [AbandonedContext as unknown as AnyContext, { reload: fakes.abandoned }],
@@ -149,4 +151,12 @@ test("a collection reloads one at a time; messages meanwhile cause one more relo
   expect(fakes.watched).toHaveBeenCalledTimes(1);
   await act(async () => { release(); });
   expect(fakes.watched).toHaveBeenCalledTimes(2);
+});
+
+it("another tab's rewatch reloads only the rewatches", async () => {
+  renderSync({ id: 1 });
+  await send(1, ["rewatches"]);
+  await act(async () => { jest.advanceTimersByTime(RECEIVE_BATCH_MS); });
+  expect(fakes.rewatches).toHaveBeenCalledTimes(1);
+  expect(fakes.watched).not.toHaveBeenCalled();
 });

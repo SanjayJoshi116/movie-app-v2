@@ -1,5 +1,8 @@
-import { act, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { App } from "antd";
+import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
 import { useUndoableRemoval } from "../useUndoableRemoval";
+import { RewatchesContext } from "../../context/RewatchesContext";
 import { LibraryFullError } from "../../utils/restoreEntry";
 
 // undo-removals: the messages and the session check the four places share.
@@ -97,4 +100,62 @@ it("reports a failed Undo, and a full collection by name", async () => {
   mockWatched.restore.mockRejectedValueOnce(new LibraryFullError());
   await pressUndo();
   expect(mockToast.showError).toHaveBeenCalledWith("Couldn't undo: your watched history is full.");
+});
+
+// rewatches: the server removes them with the watch, and Undo couldn't bring them back.
+describe("a title with rewatches", () => {
+  const countFor = jest.fn();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <App><RewatchesContext.Provider value={{ countFor } as never}>{children}</RewatchesContext.Provider></App>
+  );
+  const start = () => renderHook(() => useUndoableRemoval(), { wrapper }).result;
+
+  beforeAll(() => {
+    window.matchMedia = window.matchMedia ?? ((() => ({
+      matches: false, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia);
+  });
+
+  it("asks with the count, then removes without Undo", async () => {
+    countFor.mockResolvedValue(2);
+    const hook = start();
+    let done: Promise<void>;
+    act(() => { done = hook.current.unwatch(550, "movie", "Fight Club"); });
+    expect(await screen.findByText(/Also removes 2 rewatches of Fight Club/)).toBeInTheDocument();
+    expect(mockWatched.remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Mark Unwatched" }));
+    await act(async () => { await done; });
+    expect(mockWatched.remove).toHaveBeenCalledWith(550, "movie");
+    expect(mockToast.showSuccess).toHaveBeenCalledWith("Removed from watched: Fight Club");
+    expect(mockToast.showUndo).not.toHaveBeenCalled();
+  });
+
+  it("removes nothing when declined, and asks once for a double click", async () => {
+    countFor.mockResolvedValue(1);
+    const hook = start();
+    let done: Promise<unknown>;
+    act(() => {
+      done = Promise.all([hook.current.unwatch(550, "movie", "Fight Club"), hook.current.unwatch(550, "movie", "Fight Club")]);
+    });
+    await screen.findByText(/Also removes 1 rewatch of Fight Club/);
+    expect(countFor).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await act(async () => { await done; });
+    expect(mockWatched.remove).not.toHaveBeenCalled();
+  });
+
+  it("stays instant with Undo when there are none", async () => {
+    countFor.mockResolvedValue(0);
+    const hook = start();
+    await act(async () => { await hook.current.unwatch(550, "movie", "Fight Club"); });
+    expect(mockToast.showUndo).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes nothing when the count can't be read", async () => {
+    countFor.mockRejectedValue(new Error("down"));
+    const hook = start();
+    await act(async () => { await hook.current.unwatch(550, "movie", "Fight Club"); });
+    await waitFor(() => expect(mockToast.showError).toHaveBeenCalledWith("Failed to update watched status."));
+    expect(mockWatched.remove).not.toHaveBeenCalled();
+  });
 });

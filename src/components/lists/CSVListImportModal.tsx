@@ -6,10 +6,10 @@ import { importResultToast } from "../../utils/importSummary";
 import { ImportProgress } from "../ImportProgress";
 import { useToast } from "../../hooks/useToast";
 import { useListsContext } from "../../context/useListsContext";
-import { parseCSVForImport } from "../../utils/csvParse";
+import { byPosition, parseCSVForImport } from "../../utils/csvParse";
 import type { ParsedEntry } from "../../utils/csvParse";
-import { bulkAddListItems, sessionGuard, SessionEndedError } from "../../api/userApi";
-import { orderForImport } from "../../utils/listImport";
+import { sessionGuard, SessionEndedError, type BulkImportEntry } from "../../api/userApi";
+import { addTitlesInOrder } from "../../utils/listTools";
 import { getApiError, IMPORT_REFRESH_ERROR } from "../../utils/apiError";
 import { FONT_SIZE } from "../../constants/typography";
 import { useLatestOnly } from "../../hooks/useLatestOnly";
@@ -33,7 +33,7 @@ function downloadTemplate(type: "movie" | "tv") {
 
 const CSVListImportModal = ({ open, onClose, lockedListId }: Props) => {
   const { showSuccess, showError, showInfo } = useToast();
-  const { lists, reloadLists } = useListsContext();
+  const { lists, reloadLists, setRanked } = useListsContext();
   const [selectedListId, setSelectedListId] = useState<number | null>(lockedListId ?? null);
 
   useEffect(() => {
@@ -76,35 +76,41 @@ const CSVListImportModal = ({ open, onClose, lockedListId }: Props) => {
     // Checked before every write: after a sign-out, and a sign-in as someone
     // else in this tab, the rest of the import must not land in that account.
     const guard = sessionGuard();
+    const target = lists.find((l) => l.id === selectedListId);
+    // ranked-lists: a ranked list's export carries every title's rank.
+    const rows = byPosition(parsed);
+    const fileRanked = rows.every((row) => row.position !== undefined);
     setLoading(true);
     try {
       // Posters and scores the file doesn't give, paced to the TMDB proxy's
       // rate limit; the file's own values are kept.
       const { found, missing } = await lookupImportPosters(
-        parsed.map((row) => ({ ...row, type: row.type ?? mediaType })),
+        rows.map((row) => ({ ...row, type: row.type ?? mediaType })),
         (done, total) => setProgress({ done, total }),
         () => !guard.isCurrent(),
       );
       guard.check(); // signed out during the lookups: no state change, no write
       setProgress(null);
 
-      // One request per 500 rows (not one per row). No dates here, so the
-      // rows go in reverse: the list then shows them in file order.
-      const result = await bulkAddListItems(
-        selectedListId,
-        orderForImport(
-          parsed.map((row, i) => ({
-            mediaId: row.mediaId,
-            mediaType: row.type ?? mediaType,
-            title: row.title,
-            posterPath: found[i]!.posterPath,
-            voteAverage: found[i]!.voteAverage ?? 0,
-            ...(row.note ? { note: row.note } : {}),
-          })),
-          () => undefined,
-        ),
-        { guard },
-      );
+      // A ranked file into an empty list makes it ranked; titles already in a
+      // list are never reordered, so any other list keeps its own setting.
+      let ranked = target?.ranked === true;
+      if (!ranked && fileRanked && target?.items.length === 0) {
+        await setRanked(selectedListId, true);
+        guard.check();
+        ranked = true;
+      }
+
+      const entries: BulkImportEntry[] = rows.map((row, i) => ({
+        mediaId: row.mediaId,
+        mediaType: row.type ?? mediaType,
+        title: row.title,
+        posterPath: found[i]!.posterPath,
+        voteAverage: found[i]!.voteAverage ?? 0,
+        ...(row.note ? { note: row.note } : {}),
+      }));
+      // One request per 500 rows (not one per row), shown in file order.
+      const result = await addTitlesInOrder(selectedListId, entries, { ranked, guard });
       guard.check();
 
       // The items are saved even if this fails; only what's on screen is stale.
@@ -155,6 +161,7 @@ const CSVListImportModal = ({ open, onClose, lockedListId }: Props) => {
         <Text type="secondary" style={{ fontSize: FONT_SIZE.body }}>
           Upload a CSV with columns <code>id</code> (TMDB ID) and <code>title</code>. An optional <code>type</code> column
           (<code>movie</code>/<code>tv</code>) sets each row&apos;s type; the default type applies to rows without one.
+          A <code>position</code> on every row (a ranked list&apos;s export) makes an empty list ranked, in that order.
         </Text>
       </div>
 

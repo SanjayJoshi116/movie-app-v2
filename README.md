@@ -28,7 +28,7 @@ CINE DB is a full-stack movie and TV tracking app: a React + TypeScript frontend
 
 ## Highlights
 
-- **66 REST API endpoints** across health check, TMDB proxy, auth, watchlist/watched, ratings, lists, stats, episode progress, follows (people and studios), recommendations, notifications, and TMDB OAuth (`## API Overview` below)
+- **70 REST API endpoints** across health check, TMDB proxy, auth, watchlist/watched, ratings, lists, stats, episode progress, follows (people and studios), recommendations, notifications, and TMDB OAuth (`## API Overview` below)
 - **JWT auth** with silent refresh + rotation/blacklisting (coordinated across browser tabs), server-side logout, all other sessions revoked on password change/reset, email-based password reset
 - **Personalized recommendations** — K-means clustering (scikit-learn) over rating-weighted genre vectors, pre-computed and cached per user
 - **Dockerized, 3-service production stack** — nginx + React build, Django/Gunicorn (worker count set per deploy), PostgreSQL, with `manage.py doctor` to check a deploy's TMDB key, mail, keys and schema on demand (`## Docker Setup`)
@@ -98,7 +98,8 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Reviews** — TMDB reviews on both Movie and TV detail pages, rendered as a 2-column card grid. When you've rated the title, the section opens with a **Your take** card: your score, your review (shortened, with "more"), the day you rated it and Edit (or "Add a review" when you wrote none), shown even if TMDB has no reviews
 - **Same Actions on Movie and TV Pages** — Both detail pages share one header (`DetailHeader`): watchlist, watched, Rate (with your score once rated), Add to List and Didn't finish, in the same order with the same dialogs; a movie's "Part of …" collection link follows them. Saving or removing a rating says the same thing everywhere ("Rated Dune 8/10", "Removed your rating of Dune")
 - **Add to List** — Shared modal (`AddToListModal.tsx`) with search-existing-lists and inline create-new-list, opened from the detail page or any browse/search/recommendation card — never a dead end even with zero lists yet
-- **Mark as Watched** — Opens a confirm modal (`MarkWatchedModal.tsx`) instead of an instant toggle; it stays put while saving and keeps what you entered if the save fails; auto-fetches the title's runtime and streaming platforms from TMDB so you just pick (or type "Other") rather than typing anything — feeds the Stats page's Hours Watched and Platform Breakdown. A "Date watched" choice (Today, Yesterday or a picked day, no future dates) logs a film seen last week, or years ago, on its real day in the heatmap, monthly activity and the Watched order. Un-marking stays a one-click toggle.
+- **Mark as Watched** — Opens a confirm modal (`MarkWatchedModal.tsx`) instead of an instant toggle; it stays put while saving and keeps what you entered if the save fails; auto-fetches the title's runtime and streaming platforms from TMDB so you just pick (or type "Other") rather than typing anything — feeds the Stats page's Hours Watched and Platform Breakdown. A "Date watched" choice (Today, Yesterday or a picked day, no future dates) logs a film seen last week, or years ago, on its real day in the heatmap, monthly activity and the Watched order. Un-marking stays a one-click toggle, except for a title with rewatches, which asks first.
+- **Rewatches** — "Log a rewatch" on a watched title's page or Watched card records another viewing with its own date, runtime and platform (up to 20,000). The title shows "Watched 3×" with every viewing's day, each rewatch removable on its own; the first watch and everything built on it stay as they were. Stats' activity and hours count every viewing, titles once. Unmarking a rewatched title asks first, since its rewatches go with it and there is no Undo. Kept in backups, and in the Letterboxd export as rows marked Rewatch
 - **Episode Guide** — Season/episode breakdown on TV detail pages, with the episode list for the selected season behind its own toggle. A link to `/tv/:id?season=n` (the bell's show news) opens that season; otherwise, for a show you track (and haven't marked watched), it opens on your current season. It hides the title, still, overview and score of every episode after your progress and of every special; air date and runtime stay visible, "Show details for episode N" reveals one episode, and a "Hide spoilers" switch turns the shield off on this device
 - **Episode Progress Tracker** — Track your current season and episode per show, with +/- controls bounded by the show's actual season and episode counts; edit or delete progress at any time. Reaching the final episode of a show that has ended (or been canceled) offers to mark it watched, through the usual Mark as Watched dialog, once the watched history has loaded; "Not now" hides the offer for that visit. A failed load shows Retry instead of "not tracked" (so a save can't overwrite real progress), and a double click on Next or Save sends one write
 - **Up Next** — `/up-next`, from Home's Continue watching: every show you track and haven't finished, as Behind (how many episodes have aired since yours), On the latest episode (when the next one airs, or that the show has ended) or Stalled (behind, untouched for 90 days); shows TMDB's details can't place are under Other shows. Episodes are named by number only. At most 20 new shows are checked per request; the rest wait under "Not checked yet" with a Check again button. Details up to 7 days old are used when TMDB can't be reached, and the page reloads when progress changes in another tab
@@ -121,15 +122,15 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Ratings & Reviews** — Rate anything 1–10 and write personal notes; remove a rating from the same dialog. A failed save keeps the dialog open with what you typed, and the dialog can't be closed while a save is in flight. Editing only the review doesn't re-send the score to TMDB. **Rate your watched titles** (`/watched/rate`, linked from Watched and Recommendations when titles are unrated) goes through every watched title without a rating, newest first, one tap (or key) per score; skip, undo, and a failed save puts the title back
 - **Home** — `/home`, where `/` and sign-in land: Continue watching (shows in progress with their episode), To rate, New from people you follow, From your watchlist (pins first), For You and On this day (titles watched on today's date in earlier years), each hidden when empty and retried on its own; a new account gets ways to start. The sidebar wordmark and the phone More drawer open it
 - **Ratings page** — `/watched/ratings` (linked from Watched as "Ratings (n)") lists every rating, watched or not: your score, TMDB's score when the library knows it, the date rated and the start of the review; search covers titles and review text, with type filter, sorts and pagination; each row edits through the rating dialog or deletes after a confirm
-- **User Lists** — Create, rename, and delete named lists; add or remove any movie or show; create and edit dialogs submit once even on a double-click; list cards open from the keyboard; each list has its own page (`/lists/:id`) with a search/sort/type-filter bar for its items, scoped CSV import, and export as CSV. The lists grid itself has a search/sort bar and each card shows a poster "theme image" (its first item's poster). A list can be duplicated or merged into another list; Watched and Watchlist save what the current search, filter and sort show as a new list; a movie in a TMDB collection links to its collection page (`/collection/:id`: the films in release order with seen and upcoming marks, "N of M seen", Add unseen to watchlist in one write, and Save collection as list)
+- **User Lists** — Create, rename, and delete named lists; add or remove any movie or show; create and edit dialogs submit once even on a double-click; list cards open from the keyboard; each list has its own page (`/lists/:id`) with a search/sort/type-filter bar for its items, scoped CSV import, and export as CSV. The lists grid itself has a search/sort bar and each card shows a poster "theme image" (its first item's poster). A list can be duplicated or merged into another list; Watched and Watchlist save what the current search, filter and sort show as a new list; a movie in a TMDB collection links to its collection page (`/collection/:id`: the films in release order with seen and upcoming marks, "N of M seen", Add unseen to watchlist in one write, and Save collection as list). A list can be **ranked**: each title gets a place number, with Move up, Move down and "Move to position…" buttons that work from the keyboard and on touch; adds join at the end, removals close the gap, and the ranking survives Duplicate, Merge, the list's CSV and the backup
 - **Studios and keywords**: movie and TV pages list their production companies and keywords as links; `/company/:id` and `/keyword/:id` show every matching movie or TV show (Movies/TV switch, sort, infinite scroll, Back restores the page), and the loaded results can be saved as a list.
-- **Library Limits** — Up to 20,000 watched titles, 20,000 watchlist titles, 20,000 ratings, 200 lists, 2,000 titles per list, 1,000 followed people, 200 followed studios, 50 streaming services, 20,000 shows with episode progress, 20,000 titles on the Didn't finish shelf, 50 pinned watchlist titles, 1,000 titles hidden from notifications and 1,000 people hidden from follow suggestions. Adding past a limit says so; an import fills up to it and reports the rest; anything stored before the limits stays. A title imported without a name shows as "Untitled (#id)"
+- **Library Limits** — Up to 20,000 watched titles, 20,000 rewatches, 20,000 watchlist titles, 20,000 ratings, 200 lists, 2,000 titles per list, 1,000 followed people, 200 followed studios, 50 streaming services, 20,000 shows with episode progress, 20,000 titles on the Didn't finish shelf, 50 pinned watchlist titles, 1,000 titles hidden from notifications and 1,000 people hidden from follow suggestions. Adding past a limit says so; an import fills up to it and reports the rest; anything stored before the limits stays. A title imported without a name shows as "Untitled (#id)"
 - **CSV Import** — Bulk-import a watched history from any CSV with a TMDB ID column (optional `type`/`media_type` column); the Watched page's own export (watched time and zone, runtime, platform, poster) imports back without losing any of them, and makes no TMDB lookups for rows that already carry a poster and a score; an oversized poster value is dropped for that row only; a title over 500 characters is shortened without splitting an emoji, and length limits count characters as the server does; a file that can't be read says so; watched list refreshes immediately after import
-- **Full Backup & Restore** — "Export All Data (ZIP)" in the profile modal writes watchlist, watched (with runtime/platform), ratings with reviews, every list (names, descriptions, empty lists), followed people (with their scope), followed studios, streaming services, episode progress, the Didn't finish shelf, watchlist pins, watchlist and list notes, titles hidden from notifications and people hidden from follow suggestions, plus a `manifest.json` (format v3). Before restoring, the dialog compares the backup with your library: per section it lists what the backup has and your library lacks (each title with a checkbox, all picked by default, All/None per section), counts what you added since, and shows ratings, reviews and episode positions that changed (shown only: a restore never replaces what you have). Only the picked titles are restored, and looked up for posters; if the library can't be read, Retry or restore the whole backup. Importing restores original timestamps, skips anything you already have, and reports added/skipped/failed per section, plus rows without a TMDB id and rows not added because a collection is full (a list it couldn't create counts as failed, even an empty one). Lists that share a name stay separate. Older v1/v2 backups still import. A bad value in one backup row (poster, runtime, platform, zone, rating, time, oversized review) is dropped for that row only instead of failing its batch. Poster lookups during any import are paced under the TMDB proxy's rate limit, made once per title, skipped for rows the file already covers, and shown with progress; the result says how many titles ended up without a poster
+- **Full Backup & Restore** — "Export All Data (ZIP)" in the profile modal writes watchlist, watched (with runtime/platform), rewatches, ratings with reviews, every list (names, descriptions, empty lists), followed people (with their scope), followed studios, streaming services, episode progress, the Didn't finish shelf, watchlist pins, watchlist and list notes, titles hidden from notifications and people hidden from follow suggestions, plus a `manifest.json` (format v3). Before restoring, the dialog compares the backup with your library: per section it lists what the backup has and your library lacks (each title with a checkbox, all picked by default, All/None per section), counts what you added since, and shows ratings, reviews and episode positions that changed (shown only: a restore never replaces what you have). Only the picked titles are restored, and looked up for posters; if the library can't be read, Retry or restore the whole backup. Importing restores original timestamps, skips anything you already have, and reports added/skipped/failed per section, plus rows without a TMDB id and rows not added because a collection is full (a list it couldn't create counts as failed, even an empty one). Lists that share a name stay separate. Older v1/v2 backups still import. A bad value in one backup row (poster, runtime, platform, zone, rating, time, oversized review) is dropped for that row only instead of failing its batch. Poster lookups during any import are paced under the TMDB proxy's rate limit, made once per title, skipped for rows the file already covers, and shown with progress; the result says how many titles ended up without a poster
 - **My Services** — Pick the streaming services you have (Edit Profile → Data & TMDB, beside the region). They come first and marked in Where to Watch, first in Mark as Watched's platform list, and "On my services" in the browse filters shows only titles on one of them in your region. A service your region doesn't have stays in the list, marked
 - **Repair Library** — Edit Profile's Data & TMDB tab offers, only when needed, to look up every missing poster at once (paced, with progress and a report of what TMDB has none for; it stops by itself when TMDB is down) and to store this device's time zone on imported watches that have none, so their days stay put when you travel.
 - **Signed-in devices** — Edit Profile's Devices tab lists where the account is signed in (browser and system, sign-in and last-active dates, this device marked) and signs out one device or all others. A signed-out device stops at its next token refresh, within an hour.
-- **Danger Zone safety net** — Edit Profile's Danger Zone offers "Download a backup first" (the same backup and the same refuse-if-incomplete rule as Export All), then "Clear my library": one password-confirmed step that removes the watched history, watchlist, ratings, lists, followed people and studios, streaming services, episode progress, the Didn't finish shelf and titles hidden from notifications together (all or nothing) and keeps the account, profile, photo and TMDB connection. Import All from Backup into the emptied library gives an exact restore. Ratings already sent to TMDB stay there.
+- **Danger Zone safety net** — Edit Profile's Danger Zone offers "Download a backup first" (the same backup and the same refuse-if-incomplete rule as Export All), then "Clear my library": one password-confirmed step that removes the watched history with its rewatches, watchlist, ratings, lists, followed people and studios, streaming services, episode progress, the Didn't finish shelf, titles hidden from notifications and people hidden from follow suggestions together (all or nothing) and keeps the account, profile, photo and TMDB connection. Import All from Backup into the emptied library gives an exact restore. Ratings already sent to TMDB stay there.
 - **Stats Dashboard** — Visual overview of your watch history at `/stats`: total counts, movie vs TV split (pie chart), personal rating distribution (bar chart), monthly activity + activity heatmap (side by side), top genres, rating-by-genre, language, and decade breakdowns (bar charts), platform breakdown (bar chart, from what you picked when marking things watched), hours watched (titles without a runtime get TMDB's in the background, and the card says how many aren't counted yet), reviews written, lists count, and watchlist backlog size. Genre charts merge TMDB's movie and TV genres into one family (Action and Adventure count with TV's "Action & Adventure"). **Hot takes** compares your ratings with TMDB's score (from 5 watched and rated titles): your average offset ("you rate 1.4 above TMDB"), a contrarian score, and your biggest guilty pleasures and not-for-you titles. After a big import, while title details still wait for tomorrow's TMDB fetch budget, Stats says how many (and For You says it's built from part of the library for now).
 - **Welcome page** — A new account lands on `/welcome` after registering: this week's trending movies and shows as a poster grid, where tapping one opens the rating dialog. The ratings give For You something to start from without marking anything watched; continue to For You once a title is rated above 4, or skip to Movies. For You's empty state links back to it
 - **Recommendations** — Personalized suggestions based on your watch history, plus "Because you watched X" sections and recommendations from people you follow (`/recommendations`); search and media-type filter narrow the sections, and each card has inline mark-watched / add-to-watchlist icons so you don't have to open the detail page first. Results are pre-computed at backend startup and served instantly from DB cache. On a cold cache (first-ever request, large watch history) the page polls the API every few seconds and shows a "crunching your watch history" state until results land. The "updating" state is right whichever server process answers, and a refresh during a TMDB outage keeps your previous recommendations instead of emptying them. Genres are matched per media type (a movie genre is never sent to TV discover), a rating change refreshes recommendations, titles you rated 4 or below never seed "Because you watched", titles you rated above 4 without marking them watched count too ("Because you rated X"), and a group still computing after polling shows Retry. A section keeps up to 36 titles and shows 12 at a time; "Show others" moves to the next ones. Each card has "Don't recommend" (with Undo) to keep a title out of For You for good; a collapsed "Hidden from For You" list at the bottom shows them again. Your two newest watchlist titles get their own "Because X is on your watchlist" rows, and titles already on the watchlist never take a slot (they leave the page as soon as you add them). Hidden gems are picked in your own top genre, an "Under 100 minutes" row offers short movies in it, and once 20 watched titles have a known year and language, up to two blind-spot rows point to a decade and a widely produced language you haven't watched yet. After a big import, while title details wait for tomorrow's TMDB fetch budget, the page says it's built from part of the library for now
@@ -250,7 +251,7 @@ backend/
 │   ├── bulk_remove.py           # Shared bulk-remove helper (≤500 titles per request, one statement)
 │   ├── library_views.py         # POST /api/library/snapshot/ and snapshot/bulk/ (≤50 titles): stored title/poster/score refresh, every collection
 │   ├── ratings_views.py         # ratings CRUD (paginated list) + bulk import + TMDB mirror
-│   ├── lists_views.py           # user lists + list items CRUD (incl. PATCH rename, item note PATCH) + items bulk remove
+│   ├── lists_views.py           # user lists + list items CRUD (incl. PATCH rename and `ranked`, item note PATCH, ranked moves) + items bulk remove
 │   ├── tmdb_views.py            # TMDB OAuth (request token, session, disconnect), library import, rating push
 │   ├── stats_views.py           # stats aggregation + genre cache (cold lookup time-boxed, fallback cached briefly)
 │   ├── social_views.py          # episode progress + followed people (paginated list, scope PATCH) + recs
@@ -259,6 +260,7 @@ backend/
 │   ├── notifications_views.py   # New-release + show-news poll (one shared deadline), mark-seen, muted titles
 │   ├── dismissed_views.py       # Titles hidden from For You: list, add, remove, bulk restore
 │   ├── suggestion_views.py      # Follow suggestions (cast of watched titles, cache rows only) + hidden people CRUD/bulk
+│   ├── rewatch_views.py         # Later viewings of watched titles: list, log, remove, bulk restore; removed with the watch
 │   ├── show_news.py             # Tracked shows' status/last/next episode and season sizes, show_status cache, ≤20 fetches per request
 │   ├── up_next_views.py         # Up Next: each in-progress show as behind, stalled, on the latest episode, unplaced or not checked
 │   ├── deadline_fetch.py        # DeadlineFetcher: per-id TMDB fetches under a deadline, late results kept, a 404 saved as settled,
@@ -395,8 +397,12 @@ src/
 │   ├── FollowNudge.tsx          # After a 9+ rating: follow the director/creators and the lead
 │   ├── MutedTitlesSection.tsx   # Following page: titles hidden from notifications, Unmute each
 │   ├── FollowSuggestions.tsx    # Following page: people from your watched titles' casts, Follow / Not interested
+│   ├── RewatchControls.tsx      # Detail page: Log a rewatch, "Watched 3×"
+│   ├── LogRewatchDialog.tsx     # MarkWatchedModal in its rewatch mode
+│   ├── ViewingsDialog.tsx       # Every viewing by day, Remove per rewatch
 │   ├── HiddenPeopleSection.tsx  # Following page: people hidden from suggestions, Restore each
 │   ├── NoteDialog.tsx           # Edit a watchlist or list entry's note (200 characters)
+│   ├── lists/MoveToPositionDialog.tsx # Type the place a ranked list's title moves to
 │   ├── HiddenRecommendations.tsx # For You: collapsed "Hidden from For You" list, Show again
 │   ├── StartEmpty.tsx           # Empty library pages' ways to start (buttons; the first primary, routes as links)
 │   ├── ScoreTag.tsx             # TMDB score on its rating color, with the text color that stays readable
@@ -417,6 +423,8 @@ src/
 │   ├── AuthContext.tsx           # login, register, logout — persists user in localStorage
 │   ├── ListsContext.tsx          # User lists state
 │   ├── AbandonedContext.tsx      # Wraps useAbandoned() (Didn't finish shelf)
+│   ├── RewatchesContext.ts      # useRewatches(): later viewings, loaded on first use
+│   ├── RewatchesProvider.tsx    # Their writes; drops a title's rewatches when it leaves the watched list
 │   ├── FollowedPeopleContext.tsx # App-wide followed-people state; fetches lazily on first consumer
 │   ├── FollowedCompaniesContext.tsx # App-wide followed-studios state (follow-studios); lazy like followed people
 │   ├── MyServicesContext.tsx    # The user's streaming services (my-services); lazy, one request per change, in one queue
@@ -448,6 +456,7 @@ src/
 │   ├── useNotifications.ts      # NotificationsProvider (single poller, visible tabs only) + reader hook
 │   ├── useMuteTitle.ts          # "Not interested" / unmute with their toasts (Undo)
 │   ├── useUndoableRemoval.ts    # unwatch/unlist: the instant removals, with Undo
+│   ├── useRewatchLoss.ts        # Asks before an unmark that takes rewatches with it
 │   ├── useDismissedRecommendations.ts # For You's dismissals: lazy list, dismiss/undismiss, clear/restore events
 │   ├── useHiddenSuggestions.ts  # People hidden from follow suggestions: hide/restore, cross-tab reload
 │   ├── useInfiniteScroll.ts     # IntersectionObserver for infinite scroll + scroll restoration
@@ -503,6 +512,8 @@ src/
 │   └── NotFoundPage.tsx         # Any unknown path — "Page not found" + link to Movies (URL kept)
 ├── utils/
 │   ├── letterboxdExport.ts      # Letterboxd import CSV from watched + rated movies (letterboxd-export)
+│   ├── rewatchesByTitle.ts      # Rewatches grouped per title
+│   ├── compareRank.ts           # Sort by rank, unranked last
 │   ├── entryGone.ts             # EntryGoneError: a note write for a watchlist/list entry removed meanwhile
 │   ├── export.ts                # downloadCSV / downloadJSON helpers; CSV cells neutralized against formulas;
 │   │                            #   templateRows() for the CSV import templates
@@ -967,6 +978,7 @@ src/context/__tests__/
 ├── AuthContext.lateResponse.test.tsx # A profile/avatar response landing after sign-out + another sign-in is dropped
 ├── FollowedPeopleContext.test.tsx # Lazy fetch, state shared across consumers, new follow first, `changes`
 ├── MutedTitlesContext.test.tsx   # Lazy list, writes after the server answers, one bell refresh, none after sign-out
+├── RewatchesProvider.test.tsx   # Lazy load, log, remove, dropped with the watch
 ├── FollowedCompaniesContext.test.tsx # Lazy load, follow/unfollow after the server answers, button and Studios section
 ├── MyServicesContext.test.tsx   # Lazy load, queued saves, failed load and save; the On my services filter's states
 └── UIContext.test.tsx            # Search, adult content and genres reset on sign-out; theme kept
@@ -1050,6 +1062,7 @@ src/utils/__tests__/
 ├── followNudge.test.ts          # Directors (movie) or creators (TV), at most two, plus the lead; bad ids dropped
 ├── mutedBackup.test.ts          # muted.csv in and out; older backups import
 ├── hiddenPeopleBackup.test.ts   # hidden_people.csv in and out; older backups import
+├── rewatchesBackup.test.ts      # rewatches.csv in and out, exact times, comparison; older backups import
 ├── dismissedBackup.test.ts      # dismissed.csv in and out; older backups import
 ├── backupDiff.test.ts           # Missing / added since / changed per section, list pairing, picked subset
 ├── themeBoot.test.ts             # public/theme-boot.js resolves like documentTheme for every stored value and device;
@@ -1080,6 +1093,7 @@ src/components/__tests__/
 ├── MutedTitlesSection.test.tsx  # Lists hidden titles, unmute by name, failed unmute reported
 ├── FollowSuggestions.test.tsx   # Counts, empty and failed states, acting-scope follow and its failure, hide with Undo
 ├── NoteDialog.test.tsx          # Save trimmed, clear, failure keeps the text, removed title, length cap, no write when unchanged
+├── ListDetailRanked.test.tsx    # Ranked switch, place numbers, move buttons, Move to position, sort and filter hide them
 ├── NotificationBellMute.test.tsx # Not interested removes an item once the server answered; Undo
 ├── MyServicesPicker.test.tsx    # Stores left out, saves and failures, not offered in the region, Retry
 ├── NotificationBellRole.test.tsx # Role next to the name; show-news items link to the season
@@ -1097,6 +1111,7 @@ src/components/__tests__/
 ├── MediaCard.test.tsx            # Poster link, labelled actions, placeholder, add/remove (never toggle) for movie and TV;
 │                                 #   year and "You N" line
 ├── MarkWatchedModal.test.tsx     # Holds while saving, keeps the input on a failed save or a region change
+├── RewatchControls.test.tsx     # Logging a rewatch, the viewings list and its days, removal, failed load
 ├── ProfileModalBusy.test.tsx     # Edit Profile can't close (button, Escape) while a write is in flight
 ├── MarqueeTitle.test.tsx         # Ellipsis + full-title tooltip, no scroll under reduced motion
 ├── RouteAnnouncer.test.tsx       # Tab title per page; only the new page's loaded title announced, never the first load;
@@ -1151,7 +1166,8 @@ src/pages/__tests__/
 ├── CollectionPage.test.tsx       # Release order, upcoming, seen count, add unseen in one write, not-found vs error
 ├── DiscoverByPage.test.tsx       # Company/keyword params and vote floors, type switch drops stale results, save as list
 ├── TeachingEmptyStates.test.tsx  # Each empty page's actions; TMDB import only when connected
-└── WatchedExport.test.tsx        # Export menu: CSV unchanged, Letterboxd rows
+├── WatchedExport.test.tsx        # Export menu: CSV unchanged, Letterboxd rows
+└── WatchedRewatches.test.tsx     # Counts, the unmark confirm, rewatches in the Letterboxd file
 ```
 
 ```bash
@@ -1285,6 +1301,8 @@ backend/userdata/tests/
 ├── test_muted_titles.py            # Mute CRUD, ownership, limit, kept out of poll/mark-seen/New from/calendar
 ├── test_follow_suggestions.py      # Cast counting, threshold, exclusions, hidden people CRUD, limit, bulk, clear
 ├── test_item_notes.py              # Note bounds, list item PATCH ownership, restores set notes on new rows only
+├── test_ranked_lists.py            # Switch-on numbering, moves and clamping, adds at the end, gaps closed, ownership
+├── test_rewatches.py               # Log, refuse unwatched, removal with the watch, limit, bulk restore, stats per viewing, clear
 ├── test_up_next.py                 # Status and counts from facts, progress and the device's day; limit, deadline, shelf left out
 ├── test_watchlist_facts.py         # Movie facts and digital-date rules, watchlist bell items, upcoming and facts endpoints
 ├── test_show_news.py               # Episode and season items, ≤20 fetches, shared deadline, 404 cached, seen keys
@@ -1340,6 +1358,7 @@ e2e/
 ├── recommendations-rotate.spec.ts  # For You: Show others rotates a 20-title section and wraps
 ├── notifications.spec.ts  # Both bells share one poll; unread shown until close marks seen
 ├── rating-queue.spec.ts   # Rate page from Watched's prompt: tap, key, skip, undo, done; failed save; nav highlight
+├── rewatches.spec.ts      # Log a rewatch, both days listed, unmarking asks first
 ├── write-feedback.spec.ts # Failed clear/follow/rating save leave the UI as it was; unfollow
 │                           #   from Following
 ├── accessibility.spec.ts  # Ctrl/Cmd-click opens a new tab; light-theme focus outline
@@ -1465,15 +1484,19 @@ Every job has a `timeout-minutes` cap (e2e 15, the others 20), and `e2e/python/p
 | DELETE          | `/api/watched/<id>/`                        | Remove a watched entry                             |
 | DELETE          | `/api/watched/clear/`                       | Remove all watched entries                         |
 | POST            | `/api/watched/bulk/`                        | Bulk-import watched entries (CSV / backup restore) |
+| GET/POST        | `/api/rewatches/`                           | List rewatches (optionally one title's) / log one   |
+| DELETE          | `/api/rewatches/<id>/`                      | Remove a rewatch                                   |
+| POST            | `/api/rewatches/bulk/`                      | Bulk-restore rewatches, create-only (backup)       |
 | GET/POST        | `/api/ratings/`                             | List or add/update ratings                         |
 | DELETE/PATCH    | `/api/ratings/<id>/`                        | Remove or update a rating                          |
 | POST            | `/api/ratings/bulk/`                        | Bulk-import ratings (backup restore)               |
 | GET/POST        | `/api/lists/`                               | Create and list user lists                         |
-| DELETE/PATCH    | `/api/lists/<id>/`                          | Delete or rename a list                            |
+| DELETE/PATCH    | `/api/lists/<id>/`                          | Delete, rename or rank a list                      |
 | POST            | `/api/lists/<id>/items/`                    | Add an item to a list                              |
 | POST            | `/api/lists/<id>/items/bulk/`               | Bulk-add list items, up to 500 (backup / CSV import) |
 | DELETE          | `/api/lists/<id>/items/clear/`              | Remove all items from a list (keeps the list)      |
 | DELETE/PATCH    | `/api/lists/<id>/items/<item_id>/`          | Remove an item from a list / set its note          |
+| POST            | `/api/lists/<id>/items/<item_id>/move/`     | Move an item of a ranked list to a place           |
 | GET             | `/api/stats/`                               | Watch history statistics                           |
 | GET             | `/api/episode-progress/`                    | Every show's progress, paginated (backup export)   |
 | POST            | `/api/episode-progress/bulk/`               | Bulk-restore episode progress, create-only         |

@@ -24,6 +24,7 @@ LIMITS = {
     "abandoned": (20_000, "Your Didn't finish shelf is limited to {:,} titles."),
     "muted": (1_000, "You can hide at most {:,} titles from notifications."),
     "dismissed": (5_000, "You can hide at most {:,} titles from For You."),
+    "rewatches": (20_000, "You can log at most {:,} rewatches."),
     "hidden_people": (1_000, "You can hide at most {:,} people from follow suggestions."),
 }
 

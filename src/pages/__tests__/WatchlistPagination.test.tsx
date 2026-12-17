@@ -217,7 +217,7 @@ it("labels a blank-titled entry by its id, on the card and its buttons", () => {
 });
 
 // write-feedback spec: the watched buttons run the action they show, never a toggle.
-it("Unmark removes the title, never toggles", () => {
+it("Unmark removes the title, never toggles", async () => {
   sessionStorage.setItem("watchlist_watched_filter", "all");
   setWatched(true);
   mockApp.mockReturnValue({
@@ -231,7 +231,7 @@ it("Unmark removes the title, never toggles", () => {
     </MemoryRouter>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Mark unwatched: Untitled (#603)" }));
-  expect(removeWatched).toHaveBeenCalledWith(603, "movie");
+  await waitFor(() => expect(removeWatched).toHaveBeenCalledWith(603, "movie"));
   expect(addWatched).not.toHaveBeenCalled();
 });
 

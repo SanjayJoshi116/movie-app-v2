@@ -11,7 +11,7 @@ export function localDay(daysAgo = 0) {
 
 export function stats(overrides: Partial<StatsData> = {}): StatsData {
   return {
-    totalWatched: 3, moviesCount: 3, tvCount: 0, totalRatings: 3, avgUserRating: 7.3, avgTmdbRating: 7.5,
+    totalWatched: 3, rewatchCount: 0, moviesCount: 3, tvCount: 0, totalRatings: 3, avgUserRating: 7.3, avgTmdbRating: 7.5,
     ratingDistribution: Array.from({ length: 10 }, (_, i) => ({ rating: String(i + 1), count: i === 6 ? 2 : 0 })),
     monthlyActivity: [{ month: "Jan 2026", count: 1 }, { month: "Feb 2026", count: 0 }, { month: "Mar 2026", count: 2 }],
     topGenres: [{ genre: "Drama", count: 3 }],

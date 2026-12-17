@@ -19,6 +19,8 @@ interface Props {
   open: boolean;
   mediaId: number;
   mediaType: MediaType;
+  /** Logging a later viewing of a watched title (rewatches), with the same fields. */
+  rewatch?: boolean;
   onCancel: () => void;
   /** Saves; rejects on failure (after showing its own error), which keeps the
    *  dialog open with what was entered. The caller closes it on success. */
@@ -39,7 +41,7 @@ function yearOf(date: string | undefined): number | undefined {
   return Number.isInteger(y) && y >= 1800 && y <= 3000 ? y : undefined;
 }
 
-export function MarkWatchedModal({ open, mediaId, mediaType, onCancel, onConfirm }: Props) {
+export function MarkWatchedModal({ open, mediaId, mediaType, rewatch = false, onCancel, onConfirm }: Props) {
   const [form] = Form.useForm();
   const userRegion = useRegion();
   const [platform, setPlatform] = useState<string | undefined>(undefined);
@@ -122,7 +124,7 @@ export function MarkWatchedModal({ open, mediaId, mediaType, onCancel, onConfirm
 
   return (
     <Modal
-      title="Mark as Watched"
+      title={rewatch ? "Log a Rewatch" : "Mark as Watched"}
       open={open}
       onOk={handleOk}
       // While saving nothing closes it: the result (or the error, with the
@@ -132,7 +134,7 @@ export function MarkWatchedModal({ open, mediaId, mediaType, onCancel, onConfirm
       keyboard={!saving}
       closable={!saving}
       cancelButtonProps={{ disabled: saving }}
-      okText="Mark Watched"
+      okText={rewatch ? "Log Rewatch" : "Mark Watched"}
       confirmLoading={loading || saving}
       destroyOnHidden
     >

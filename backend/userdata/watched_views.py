@@ -6,10 +6,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import library_limits
-from .bulk_remove import requested_rows
+from .bulk_remove import requested_keys
 from .abandoned_views import drop_watched_from_shelf
 from .models import WatchedEntry
 from .pagination import DefaultPagination
+from .rewatch_views import remove_watches
 from .bulk_import import bulk_import, timestamp_or_now
 from .serializers import BulkWatchedEntrySerializer, WatchedEntrySerializer
 from .signals import schedule_refresh
@@ -63,19 +64,18 @@ def watched_list(request):
 @permission_classes([IsAuthenticated])
 def watched_detail(request, pk):
     entry = get_object_or_404(WatchedEntry, pk=pk, user=request.user)
-    entry.delete()
+    with transaction.atomic():
+        removed, _ = remove_watches(request.user.id, [(entry.media_id, entry.media_type)])
+        if removed:
+            schedule_refresh(request.user.id)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def watched_clear(request):
-    # One DELETE instead of .delete()'s per-row post_delete (one refresh
-    # trigger per row): safe only because nothing references WatchedEntry, so
-    # there's no cascade to collect. test_watched pins that.
-    rows = WatchedEntry.objects.filter(user=request.user)
     with transaction.atomic():
-        deleted = rows._raw_delete(rows.db)
+        deleted, _ = remove_watches(request.user.id)
         if deleted:
             schedule_refresh(request.user.id)
     return Response({"deleted": deleted}, status=status.HTTP_200_OK)
@@ -84,10 +84,9 @@ def watched_clear(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def watched_bulk_remove(request):
-    # Like watched_clear: one DELETE and one refresh trigger, not one per row.
-    rows = requested_rows(request, WatchedEntry.objects.filter(user=request.user))
+    keys = requested_keys(request)
     with transaction.atomic():
-        removed = rows._raw_delete(rows.db)
+        removed, _ = remove_watches(request.user.id, keys)
         if removed:
             schedule_refresh(request.user.id)
     return Response({"removed": removed})

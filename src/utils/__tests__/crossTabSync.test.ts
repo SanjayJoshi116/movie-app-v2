@@ -9,11 +9,15 @@ import { FakeBroadcastChannel, installFakeBroadcastChannel } from "../../testUti
 describe("collectionsForWrite", () => {
   test.each([
     ["post", "/watched/", ["watched", "abandoned"]],
-    ["delete", "/watched/12/", ["watched"]],
+    ["delete", "/watched/12/", ["watched", "rewatches"]],
+    ["delete", "/watched/clear/", ["watched", "rewatches"]],
     ["patch", "/watched/12/", ["watched"]],
-    ["post", "/watched/bulk-remove/", ["watched"]],
+    ["post", "/watched/bulk-remove/", ["watched", "rewatches"]],
     ["post", "/watched/bulk/", ["watched", "abandoned"]],
     ["post", "/watched/pin-zone/", ["watched"]],
+    ["post", "/rewatches/", ["rewatches"]],
+    ["delete", "/rewatches/4/", ["rewatches"]],
+    ["post", "/rewatches/bulk/", ["rewatches"]],
     ["post", "/library/snapshot/bulk/", ["watchlist", "watched", "lists", "abandoned"]],
     ["patch", "/watchlist/3/", ["watchlist"]],
     ["post", "/watchlist/bulk-remove/", ["watchlist"]],

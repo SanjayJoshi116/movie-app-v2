@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const item = (id: number, title: string, addedAt: string): UserListItemDTO => ({
-  id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, addedAt, note: "",
+  id, mediaId: id, mediaType: "movie", title, posterPath: null, voteAverage: 7, addedAt, note: "", position: null,
 });
 
 /** A server for lists: GET answers what exists, POST creates, bulk adds. Returns each bulk body. */
@@ -37,7 +37,7 @@ async function mockListsServer(page: Page, initial: UserListDTO[]) {
     }
     if (req.method() === "POST" && url.pathname.endsWith("/api/lists/")) {
       const { name, description } = req.postDataJSON() as { name: string; description: string };
-      const created: UserListDTO = { id: 90 + lists.length, name, description, createdAt: new Date().toISOString(), items: [] };
+      const created: UserListDTO = { id: 90 + lists.length, name, description, createdAt: new Date().toISOString(), items: [], ranked: false };
       lists.unshift(created);
       return route.fulfill({ status: 201, json: created });
     }
@@ -48,7 +48,7 @@ async function mockListsServer(page: Page, initial: UserListDTO[]) {
 
 test("Duplicate copies a list's titles in order and opens the copy", async ({ page }) => {
   const bulks = await mockListsServer(page, [{
-    id: 1, name: "Noir", description: "Dark", createdAt: "2024-01-01T10:00:00Z",
+    id: 1, name: "Noir", description: "Dark", ranked: false, createdAt: "2024-01-01T10:00:00Z",
     items: [item(12, "Heat", "2024-01-03T10:00:00Z"), item(11, "Alien", "2024-01-02T10:00:00Z")],
   }]);
   await page.goto("/lists/1");
@@ -64,6 +64,50 @@ test("Duplicate copies a list's titles in order and opens the copy", async ({ pa
   ]);
   const titles = page.locator(".ant-card-meta-title");
   await expect(titles).toHaveText(["Heat", "Alien"]);
+});
+
+test("a ranked list is made and reordered by keyboard", async ({ page }) => {
+  const list: UserListDTO = {
+    id: 1, name: "Noir", description: "", ranked: false, createdAt: "2024-01-01T10:00:00Z",
+    items: [
+      item(13, "Ronin", "2024-01-04T10:00:00Z"), item(12, "Heat", "2024-01-03T10:00:00Z"),
+      item(11, "Alien", "2024-01-02T10:00:00Z"),
+    ],
+  };
+  const number = () => { list.items = list.items.map((i, index) => ({ ...i, position: index + 1 })); };
+  await page.route("**/api/lists/**", (route) => {
+    const req = route.request();
+    const move = new URL(req.url()).pathname.match(/\/items\/(\d+)\/move\/$/);
+    if (move) {
+      const at = list.items.findIndex((i) => i.id === Number(move[1]));
+      const [moved] = list.items.splice(at, 1);
+      list.items.splice((req.postDataJSON() as { position: number }).position - 1, 0, moved!);
+      number();
+      return route.fulfill({ json: list });
+    }
+    if (req.method() === "PATCH") {
+      list.ranked = (req.postDataJSON() as { ranked: boolean }).ranked;
+      number();
+      return route.fulfill({ json: list });
+    }
+    return route.fulfill({ json: paginated([list]) });
+  });
+  await page.goto("/lists/1");
+  const titles = page.locator(".ant-card-meta-title");
+  await expect(titles).toHaveText(["Ronin", "Heat", "Alien"]);
+  await page.getByRole("switch", { name: "Ranked" }).focus();
+  await page.keyboard.press("Space");
+
+  const up = page.getByRole("button", { name: "Move Alien up" });
+  await up.focus();
+  await page.keyboard.press("Enter");
+  await expect(titles).toHaveText(["Ronin", "Alien", "Heat"]);
+  // The focus followed the title, so the same key goes on moving it.
+  await expect(up).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(titles).toHaveText(["Alien", "Ronin", "Heat"]);
+  await expect(up).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Move Alien down" })).toBeFocused();
 });
 
 test("Save as list keeps the Watched page's filter and order", async ({ page }) => {

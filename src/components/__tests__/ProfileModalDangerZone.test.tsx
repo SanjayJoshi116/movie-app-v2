@@ -3,7 +3,7 @@ import ProfileModal from "../ProfileModal";
 import { FollowedPeopleContext } from "../../context/FollowedPeopleContext";
 import {
   clearLibrary, getAllEpisodeProgress, getDismissedRecommendations, getFollowedCompanies, getFollowedPeople, getMutedTitles,
-  getHiddenSuggestions, getMyServices,
+  getHiddenSuggestions, getMyServices, getRewatches,
 } from "../../api/userApi";
 import { downloadAllAsZip } from "../../utils/export";
 
@@ -63,6 +63,7 @@ jest.mock("../../api/userApi", () => ({
   getMutedTitles: jest.fn(() => Promise.resolve([])),
   getDismissedRecommendations: jest.fn(() => Promise.resolve([])),
   getHiddenSuggestions: jest.fn(() => Promise.resolve([])),
+  getRewatches: jest.fn(() => Promise.resolve([])),
   getFollowedCompanies: jest.fn(() => Promise.resolve([])),
   getMyServices: jest.fn(),
   clearLibrary: jest.fn(), deleteAccount: jest.fn(),
@@ -87,6 +88,7 @@ beforeEach(() => {
   (getMutedTitles as jest.Mock).mockResolvedValue([]);
   (getDismissedRecommendations as jest.Mock).mockResolvedValue([]);
   (getHiddenSuggestions as jest.Mock).mockResolvedValue([]);
+  (getRewatches as jest.Mock).mockResolvedValue([]);
   (getFollowedCompanies as jest.Mock).mockResolvedValue([]);
   (getMyServices as jest.Mock).mockResolvedValue({ data: [] });
   (downloadAllAsZip as jest.Mock).mockResolvedValue(undefined);
@@ -124,6 +126,18 @@ it("a failed part blocks the backup and names it, with Retry", async () => {
   expect(await screen.findByText("Couldn't load your ratings. The backup would be incomplete.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   expect(downloadAllAsZip).not.toHaveBeenCalled();
+}, 40000);
+
+it("the backup carries the rewatches, and their failure blocks it", async () => {
+  const rewatch = { id: 4, mediaId: 949, mediaType: "movie", watchedAt: "2024-01-01T12:00:00Z", watchedTz: "", runtimeMinutes: null, platform: null };
+  (getRewatches as jest.Mock).mockResolvedValueOnce([rewatch]).mockRejectedValueOnce(new Error("down"));
+  await openDangerZone();
+  fireEvent.click(screen.getByRole("button", { name: /Download a backup first/ }));
+  await waitFor(() => expect(downloadAllAsZip).toHaveBeenCalledTimes(1));
+  expect((downloadAllAsZip as jest.Mock).mock.calls[0][4]).toMatchObject({ rewatches: [rewatch] });
+  fireEvent.click(await screen.findByRole("button", { name: /Download a backup first/ }));
+  expect(await screen.findByText("Couldn't load your rewatches. The backup would be incomplete.")).toBeInTheDocument();
+  expect(downloadAllAsZip).toHaveBeenCalledTimes(1);
 }, 40000);
 
 it("the backup carries the streaming services, and their failure blocks it", async () => {

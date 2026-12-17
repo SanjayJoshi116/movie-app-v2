@@ -17,6 +17,7 @@ from ..models import (
     FollowedPerson,
     MutedTitle,
     RatingEntry,
+    Rewatch,
     TMDBMediaCache,
     UserList,
     UserListItem,
@@ -37,6 +38,7 @@ CONSTRAINED = (
     RatingEntry,
     UserListItem,
     TMDBMediaCache,
+    Rewatch,
     FollowedPerson,
     EpisodeProgress,
 )
@@ -63,7 +65,7 @@ class ConstraintTests(TestCase):
             base = {"media_id": self.next_id, "media_type": "movie"}
             if model is RatingEntry:
                 base["user_rating"] = 8
-            if model not in (MutedTitle, DismissedRecommendation, TMDBMediaCache):
+            if model not in (MutedTitle, DismissedRecommendation, TMDBMediaCache, Rewatch):
                 base["title"] = "T"
         return model.objects.create(**{**owner, **base, **fields})
 
@@ -72,7 +74,7 @@ class ConstraintTests(TestCase):
             self.make(model, **fields)
 
     def test_title_identity_refused_everywhere(self):
-        for model in CONSTRAINED[:8]:
+        for model in CONSTRAINED[:9]:
             with self.subTest(model=model.__name__):
                 self.assertRefused(model, media_type="x")
                 self.assertRefused(model, media_id=0)
@@ -87,6 +89,11 @@ class ConstraintTests(TestCase):
                 self.make(model, vote_average=0)
                 self.make(model, vote_average=10)
 
+    def test_list_item_position(self):
+        self.assertRefused(UserListItem, position=0)
+        self.make(UserListItem, position=None)
+        self.make(UserListItem, position=1)
+
     def test_rating_range_and_half_step(self):
         self.assertRefused(RatingEntry, user_rating=7.3)
         self.assertRefused(RatingEntry, user_rating=0)
@@ -94,6 +101,11 @@ class ConstraintTests(TestCase):
         self.assertRefused(RatingEntry, user_rating=NAN)
         for value in (0.5, 7.5, 10):
             self.make(RatingEntry, user_rating=value)
+
+    def test_rewatch_runtime(self):
+        self.assertRefused(Rewatch, runtime_minutes=-1)
+        self.make(Rewatch, runtime_minutes=None)
+        self.make(Rewatch, runtime_minutes=0)
 
     def test_watched_runtime_and_year(self):
         self.assertRefused(WatchedEntry, runtime_minutes=-1)

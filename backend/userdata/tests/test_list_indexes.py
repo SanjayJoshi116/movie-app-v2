@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from userdata.models import (
-    AbandonedEntry, DismissedRecommendation, EpisodeProgress, FollowedPerson, MutedTitle, RatingEntry, UserList,
-    WatchedEntry, WatchlistEntry,
+    AbandonedEntry, DismissedRecommendation, EpisodeProgress, FollowedPerson, MutedTitle, RatingEntry, Rewatch,
+    UserList, WatchedEntry, WatchlistEntry,
 )
 
 USERDATA = Path(__file__).resolve().parents[1]
@@ -16,6 +16,7 @@ USERDATA = Path(__file__).resolve().parents[1]
 # model -> (view file, the ordering its list query uses)
 LIST_QUERIES = [
     (WatchedEntry, "watched_views.py", ["-watched_at", "-id"]),
+    (Rewatch, "rewatch_views.py", ["-watched_at", "-id"]),
     (WatchlistEntry, "watchlist_views.py", ["-added_at", "-id"]),
     (RatingEntry, "ratings_views.py", ["-rated_at", "-id"]),
     (FollowedPerson, "social_views.py", ["-followed_at", "-id"]),

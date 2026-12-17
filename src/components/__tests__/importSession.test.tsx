@@ -56,6 +56,7 @@ const mockBackup: BackupContents = {
   muted: [],
   dismissed: [],
   hiddenPeople: [],
+  rewatches: [],
   followedStudios: [],
   services: [],
   didntFinish: [],
@@ -75,7 +76,7 @@ let mockReadZip: () => Promise<BackupContents> = async () => mockBackup;
 // picked); the fallback tests make it fail.
 const EMPTY_ACCOUNT: AccountSnapshot = {
   watchlist: [], watched: [], ratings: [], didntFinish: [], lists: [], followed: [], episodeProgress: [],
-  muted: [], dismissed: [], hiddenPeople: [], followedStudios: [], services: [],
+  muted: [], dismissed: [], rewatches: [], hiddenPeople: [], followedStudios: [], services: [],
 };
 const emptySnapshot = async () => EMPTY_ACCOUNT;
 const noSnapshot = () => Promise.reject(new Error("offline"));
@@ -508,7 +509,7 @@ describe("backup comparison", () => {
   });
 
   it("restores list titles into the list the comparison paired, even if another list appeared since", async () => {
-    const faves = (id: number, createdAt: string) => ({ id, name: "Faves", description: "", createdAt, items: [] });
+    const faves = (id: number, createdAt: string) => ({ id, name: "Faves", description: "", createdAt, items: [], ranked: false });
     mockReadZip = async () => mockBackup;
     mockSnapshot = async () => ({ ...emptyAccount, lists: [faves(7, "2024-02-01T00:00:00Z")] });
     // Another tab made an older "Faves" after the comparison: pairing afresh

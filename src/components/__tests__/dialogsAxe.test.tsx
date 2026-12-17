@@ -11,6 +11,10 @@ import KeyboardHelp from "../KeyboardHelp";
 import { LibraryRepair } from "../LibraryRepair";
 import { MyServicesPicker } from "../MyServicesPicker";
 import { NoteDialog } from "../NoteDialog";
+import { LogRewatchDialog } from "../LogRewatchDialog";
+import { ViewingsDialog } from "../ViewingsDialog";
+import { RewatchesContext } from "../../context/RewatchesContext";
+import { MoveToPositionDialog } from "../lists/MoveToPositionDialog";
 import { fetchMovieDetails, fetchProviderList } from "../../api/tmdb";
 
 // axe-checks: the app's own dialogs, open, scanned for rule violations in
@@ -133,6 +137,34 @@ it("Edit Profile's My services picker, open", async () => {
   await screen.findByText("Hulu (not offered in United States)");
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "My services" }));
   await screen.findByTitle("Netflix");
+  await expectNoAxeViolations();
+});
+
+it("MoveToPositionDialog", async () => {
+  render(<MoveToPositionDialog label="Alien" position={2} count={5} onMove={jest.fn()} onClose={jest.fn()} />);
+  await screen.findByRole("spinbutton", { name: "New position, 1 to 5" });
+  await expectNoAxeViolations();
+});
+
+it("LogRewatchDialog", async () => {
+  render(<LogRewatchDialog mediaId={550} mediaType="movie" onClose={jest.fn()} />);
+  await screen.findByRole("dialog", { name: "Log a Rewatch" });
+  await expectNoAxeViolations();
+});
+
+it("ViewingsDialog", async () => {
+  const rewatch = {
+    id: 1, mediaId: 550, mediaType: "movie", watchedAt: "2024-01-01T12:00:00Z", watchedTz: "", runtimeMinutes: null, platform: "Netflix",
+  };
+  render(
+    <RewatchesContext.Provider value={{ request: jest.fn(), rewatchesOf: () => [rewatch] } as never}>
+      <ViewingsDialog
+        watch={{ id: 550, type: "movie", watchedAt: "2019-05-04T12:00:00Z", watchedTz: "", platform: null }}
+        label="Fight Club" onClose={jest.fn()}
+      />
+    </RewatchesContext.Provider>,
+  );
+  await screen.findByRole("dialog", { name: "Fight Club: watched 2×" });
   await expectNoAxeViolations();
 });
 

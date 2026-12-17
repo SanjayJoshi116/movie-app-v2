@@ -102,12 +102,20 @@ export interface Genre {
   name: string;
 }
 
+export interface UserListEntry extends WatchlistEntry {
+  /** ranked-lists: 1 to N while the list is ranked. */
+  position?: number | null;
+}
+
 export interface UserList {
   id: number;
   name: string;
   description: string;
-  items: WatchlistEntry[];
+  /** Newest added first, or in rank order when ranked. */
+  items: UserListEntry[];
   createdAt: string;
+  /** ranked-lists: kept in the user's own order. */
+  ranked?: boolean;
 }
 
 // ─── Raw API response shapes (as returned by the Django serializers) ──────────
@@ -166,6 +174,18 @@ export interface WatchedEntryDTO {
   platform?: string | null;
 }
 
+/** rewatches: a later viewing of a watched title. The first one is its WatchedEntryDTO. */
+export interface RewatchDTO {
+  id: number;
+  mediaId: number;
+  mediaType: MediaType;
+  watchedAt: string;
+  /** The zone it was logged in, which decides its day; "" when unknown. */
+  watchedTz: string;
+  runtimeMinutes: number | null;
+  platform: string | null;
+}
+
 export interface RatingEntryDTO {
   id: number;
   mediaId: number;
@@ -186,6 +206,8 @@ export interface UserListItemDTO {
   addedAt: string;
   /** item-notes: as on a watchlist entry. */
   note: string;
+  /** ranked-lists: the rank; null for a title never ranked. */
+  position: number | null;
 }
 
 export interface UserListDTO {
@@ -194,6 +216,7 @@ export interface UserListDTO {
   description: string;
   items: UserListItemDTO[];
   createdAt: string;
+  ranked: boolean;
 }
 
 /** Every bulk endpoint's answer; the four counts add up to the entries sent. */
@@ -205,6 +228,8 @@ export interface BulkImportResponseDTO {
   ignored: number;
   /** Not added because the collection reached its library limit. */
   overLimit: number;
+  /** Rewatches only: left out because their title isn't watched. */
+  notAllowed?: number;
   /** Watchlist only: added, but unpinned because the 50-pin limit was reached. */
   pinsDropped?: number;
   /** Watched and watchlist only: the new row, when one entry was sent and added. */

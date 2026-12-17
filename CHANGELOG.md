@@ -3,6 +3,31 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.56.0] - 2026-12-17
+
+Lists you can rank, and rewatches of watched titles. Migrations `0051_ranked_lists` and `0052_rewatches`. The review fixes were made before the bump, so they are part of this version.
+
+### Added
+- **Ranked lists** (`ranked-lists`): a Ranked switch on a list's page keeps it in your own order, with a place number on every card and Move up, Move down and "Move to position…" buttons that work from the keyboard and on touch. Switching it on numbers the titles in the order shown; switching it off keeps the ranking for next time. New titles join at the end and removals close the gap. The move buttons show only when the list is sorted by rank with no filter.
+- **Rewatches** (`rewatches`): "Log a rewatch" on a watched title's page or Watched card records another viewing with its own date, runtime and platform. The title shows "Watched 3×" and lists every viewing's day, the earliest being the first watch; each rewatch can be removed on its own.
+- `GET/POST /api/rewatches/`, `DELETE /api/rewatches/<id>/`, `POST /api/rewatches/bulk/` and `POST /api/lists/<list>/items/<item>/move/`; a list's `PATCH` takes `ranked`.
+- `Rewatch` model (limit 20,000), `ranked` on `UserList` and `position` on `UserListItem`.
+
+### Changed
+- Unmarking a title with rewatches asks first ("Also removes 2 rewatches") and has no Undo; without rewatches it stays instant with Undo. Removing watched titles in bulk and clearing the watched history remove their rewatches too, and their confirms say so.
+- Stats' monthly activity, heatmap and Hours Watched count every viewing, and the titles left out for a missing runtime are counted per viewing; title counts, genres and averages count each title once.
+- The Letterboxd export has one row per viewing and a `Rewatch` column, with the rating and review on the earliest row. It is refused rather than written without the rewatches when they can't be read.
+- The backup gains `rewatches.csv`, `ranked` in its manifest and `position` in `lists/*.csv`; a ranked list's own CSV carries `position` too, and Duplicate and Merge keep the ranking. Older backups and files import unchanged. Clear my library, the Danger Zone text, the restore comparison and cross-tab sync include rewatches.
+- Every path that deletes a watch goes through one `remove_watches()`, and every bulk add to a list through `addTitlesInOrder()`, which stops at the first failed batch of a ranked list so a retry can't scramble its order.
+
+### Tests
+- New: `test_ranked_lists.py`, `test_rewatches.py`, `RewatchControls`, `RewatchesProvider`, `ListDetailRanked`, `WatchedRewatches`, `rewatchesBackup`, `e2e/rewatches.spec.ts`; existing list, backup, import, Stats, clear and cross-tab tests and the e2e mocks updated. Run 2026-12-17 and passing: the changed and direct pytest files (201 tests) and Jest files, typecheck, lint, ruff and the migration check. e2e left to CI.
+- Not proven: that Letterboxd accepts `true` in `Rewatch`, which follows its import guide but needs a real import.
+
+### Docs
+- `README.md`, `features.txt`, `CLAUDE.md` (ranked lists and rewatches rules) and `CLAUDE_HISTORY.md`, `ideas.md` (16 and 20 built; only parked ideas are left), `docs/BUG_BACKLOG.md` (the review, which left no new item; item 92 gained a select it missed). OpenSpec `ranked-lists` and `rewatches` are archived with specs synced: new `rewatches` spec, changes to `user-lists`, `data-backup` and `watch-stats`.
+- `/security-review` of the changes found nothing.
+
 ## [0.55.1] - 2026-12-17
 
 Review fixes for 0.55.0 before its commit: two faults from `/code-review` and the cleanups from `/simplify`. No migration.

@@ -20,6 +20,7 @@ from userdata.serializers import (
     DismissedRecommendationSerializer,
     MutedTitleSerializer,
     RatingEntrySerializer,
+    RewatchSerializer,
     StreamingServiceSerializer,
     UserListItemSerializer,
     UserListSerializer,
@@ -45,6 +46,7 @@ TS_TYPE_SERIALIZERS = {
     "MutedTitleDTO": MutedTitleSerializer,
     "DismissedRecommendationDTO": DismissedRecommendationSerializer,
     "StreamingServiceDTO": StreamingServiceSerializer,
+    "RewatchDTO": RewatchSerializer,
 }
 
 RECORD_SERIALIZERS = {

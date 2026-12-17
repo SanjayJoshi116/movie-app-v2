@@ -18,6 +18,8 @@ interface Options<S, DTO> {
   toState: (rows: DTO[]) => CollectionLoad<S>;
   /** The signed-out state. Must be stable (a module-level constant). */
   empty: S;
+  /** False: don't load yet. A collection few pages read loads once it turns true. */
+  enabled?: boolean;
 }
 
 /**
@@ -42,12 +44,12 @@ interface Options<S, DTO> {
  *
  * Each hook keeps its own writes, built on the returned pieces.
  */
-export function useLibraryCollection<S, DTO>({ path, toState, empty }: Options<S, DTO>) {
+export function useLibraryCollection<S, DTO>({ path, toState, empty, enabled = true }: Options<S, DTO>) {
   const { isAuthenticated } = useAuth();
   const [state, setStateRaw] = useState<S>(empty);
   const [loadedGen, setLoadedGen] = useState<number | null>(null);
   const [reloading, setReloading] = useState(false);
-  const isLoading = isAuthenticated && (reloading || loadedGen !== currentSessionGeneration());
+  const isLoading = isAuthenticated && enabled && (reloading || loadedGen !== currentSessionGeneration());
   const [loadedOkGen, setLoadedOkGen] = useState<number | null>(null);
   const hasLoaded = isAuthenticated && loadedOkGen === currentSessionGeneration();
   const [error, setError] = useState<unknown>(null);
@@ -64,7 +66,7 @@ export function useLibraryCollection<S, DTO>({ path, toState, empty }: Options<S
   }, []);
 
   const reload = useCallback(async ({ quiet = false }: ReloadOptions = {}) => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !enabled) return;
     const gen = currentSessionGeneration();
     if (!quiet) setReloading(true);
     try {
@@ -95,7 +97,7 @@ export function useLibraryCollection<S, DTO>({ path, toState, empty }: Options<S
       setError(err);
       throw err;
     }
-  }, [isAuthenticated, path, toState, setState]);
+  }, [isAuthenticated, enabled, path, toState, setState]);
 
   useEffect(() => {
     if (!isAuthenticated) {

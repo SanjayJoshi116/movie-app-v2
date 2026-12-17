@@ -20,6 +20,8 @@ interface Props {
   keepDates?: boolean;
   /** Duplicate: keep each item's note (item-notes). */
   keepNotes?: boolean;
+  /** Duplicate of a ranked list: the copy is ranked too, in the order of `titles` (ranked-lists). */
+  ranked?: boolean;
   /** Duplicate: an empty list can be copied too. */
   allowEmpty?: boolean;
   /** Called with the new list once it is saved (Duplicate opens it). */
@@ -33,7 +35,8 @@ interface Props {
  * without a write or a message.
  */
 export function SaveAsListDialog({
-  open, onClose, heading, defaultName, defaultDescription = "", titles, keepDates, keepNotes, allowEmpty, onSaved,
+  open, onClose, heading, defaultName, defaultDescription = "", titles, keepDates, keepNotes, ranked, allowEmpty,
+  onSaved,
 }: Props) {
   const { createList, reloadLists } = useListsContext();
   const { showSuccess, showError } = useToast();
@@ -58,7 +61,9 @@ export function SaveAsListDialog({
     let created: { id: number; name: string } | null = null;
     try {
       const { list, result } = await saveTitlesAsList({
-        target: { create: () => createList(values.name.trim(), (values.description ?? "").trim()) },
+        target: {
+          create: () => createList(values.name.trim(), (values.description ?? "").trim(), { ranked }),
+        },
         titles,
         keepDates,
         keepNotes,

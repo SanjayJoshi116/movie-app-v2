@@ -55,9 +55,9 @@ from .models import (
     TMDBProfile,
     UserList,
     UserListItem,
-    WatchedEntry,
     WatchlistEntry,
 )
+from .rewatch_views import remove_watches
 from .signals import delete_avatar_on_commit, schedule_refresh
 from .serializers import (
     LoginInputSerializer,
@@ -737,8 +737,10 @@ def clear_library(request):
         return refused
     user = request.user
     with transaction.atomic():
+        watched, rewatches = remove_watches(user.id)
         removed = {
-            "watched": _raw_delete(WatchedEntry.objects.filter(user=user)),
+            "watched": watched,
+            "rewatches": rewatches,
             "watchlist": _raw_delete(WatchlistEntry.objects.filter(user=user)),
             "ratings": _raw_delete(RatingEntry.objects.filter(user=user)),
             "listItems": _raw_delete(UserListItem.objects.filter(user_list__user=user)),

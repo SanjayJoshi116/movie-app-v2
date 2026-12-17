@@ -15,6 +15,8 @@ interface Props {
   to: string;
   /** Plain-click/Enter navigation, so callers can pass click-time router state. */
   onOpen: () => void;
+  /** ranked-lists: the title's place in a ranked list, on the poster's corner. */
+  rank?: number | null;
   tags?: ReactNode;
   /** item-notes: the user's own line, under the title; nothing shown when blank. */
   note?: string;
@@ -28,7 +30,7 @@ interface Props {
 }
 
 const LibraryItemCard = ({
-  posterPath, title, to, onOpen, tags, note, actionButtons, footer, selectable, selected, onSelect,
+  posterPath, title, to, onOpen, rank, tags, note, actionButtons, footer, selectable, selected, onSelect,
 }: Props) => {
   // In select mode the card's own actions are hidden; the poster still opens the title.
   const actions = selectable ? (
@@ -52,13 +54,17 @@ const LibraryItemCard = ({
         style={{ height: "100%" }}
         cover={
           // Poster-only link: the action buttons must stay outside it.
-          <CardLink to={to} onNavigate={onOpen} label={`Open ${title}`}>
-            {posterPath ? (
-              <img src={`${POSTER_URL}${posterPath}`} alt={title} loading="lazy" className="movie-poster-img" />
-            ) : (
-              <PosterPlaceholder className="movie-poster-img" />
-            )}
-          </CardLink>
+          <div className="ranked-cover">
+            <CardLink to={to} onNavigate={onOpen} label={`Open ${title}`}>
+              {posterPath ? (
+                <img src={`${POSTER_URL}${posterPath}`} alt={title} loading="lazy" className="movie-poster-img" />
+              ) : (
+                <PosterPlaceholder className="movie-poster-img" />
+              )}
+            </CardLink>
+            {/* Beside the link, not in it: the link's label would hide it from screen readers. */}
+            {rank != null && <span className="rank-badge"><span className="visually-hidden">Rank </span>{rank}</span>}
+          </div>
         }
         styles={{ body: { padding: "10px 12px" } }}
       >

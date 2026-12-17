@@ -1,18 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
-  Typography, Button, Modal, Form, Input, Empty, Space, Popconfirm, Tag, Spin, Tooltip,
+  Typography, Button, Modal, Form, Input, Empty, Space, Popconfirm, Switch, Tag, Spin, Tooltip,
 } from "antd";
 import {
   LeftOutlined, EditOutlined, DeleteOutlined, DownloadOutlined, UploadOutlined, ClearOutlined, StarFilled,
-  CopyOutlined, MergeCellsOutlined,
+  CopyOutlined, MergeCellsOutlined, ArrowUpOutlined, ArrowDownOutlined, NumberOutlined,
 } from "@ant-design/icons";
 import { useListsContext } from "../context/useListsContext";
 import { useToast } from "../hooks/useToast";
 import { mediaTypeOf, titleAndNote, useLibraryFilters } from "../hooks/useLibraryFilters";
 import { downloadCSV } from "../utils/export";
 import { getApiError } from "../utils/apiError";
+import { EntryGoneError, entryGoneMessage } from "../utils/entryGone";
+import { SessionEndedError } from "../api/userApi";
 import { mediaLabel } from "../utils/mediaLabel";
 import LibraryItemCard from "../components/LibraryItemCard";
 import { LoadError } from "../components/LoadError";
@@ -23,12 +25,14 @@ import MediaGrid from "../components/MediaGrid";
 import CSVListImportModal from "../components/lists/CSVListImportModal";
 import { SaveAsListDialog } from "../components/lists/SaveAsListDialog";
 import { MergeListDialog } from "../components/lists/MergeListDialog";
+import { MoveToPositionDialog } from "../components/lists/MoveToPositionDialog";
 import { LibrarySelectTools, SelectButton } from "../components/LibrarySelectTools";
 import { useSelectMode } from "../hooks/useSelection";
+import { compareRank } from "../utils/compareRank";
 import { titleKey } from "../utils/titleKey";
 import { FONT_SIZE } from "../constants/typography";
 import { pageVariants } from "../constants/ui";
-import type { WatchlistEntry } from "../types";
+import type { UserListEntry, WatchlistEntry } from "../types";
 import { detailPageTitle, usePageTitle } from "../hooks/usePageTitle";
 
 const SORT_FNS = {
@@ -37,6 +41,25 @@ const SORT_FNS = {
   "title-asc": (a: WatchlistEntry, b: WatchlistEntry) => a.title.localeCompare(b.title),
   "rating-desc": (a: WatchlistEntry, b: WatchlistEntry) => (b.voteAverage ?? 0) - (a.voteAverage ?? 0),
 };
+
+// ranked-lists: a ranked list's extra sort, and its default. One without a rank goes last.
+const RANKED_SORT_FNS = {
+  ...SORT_FNS,
+  rank: compareRank,
+};
+
+const SORT_OPTIONS = [
+  { label: "Added (newest)", value: "added-desc" },
+  { label: "Added (oldest)", value: "added-asc" },
+  { label: "Title A–Z", value: "title-asc" },
+  { label: "TMDB Rating ↓", value: "rating-desc" },
+];
+const RANKED_SORT_OPTIONS = [{ label: "Rank", value: "rank" }, ...SORT_OPTIONS];
+
+/** The item a dialog or a move acts on. */
+type ItemTarget = Pick<WatchlistEntry, "id" | "type"> & { label: string };
+type MoveButton = "up" | "down" | "to";
+const moveButtonId = (key: string, button: MoveButton) => `move-${button}-${key}`;
 
 // One source for the tab title and the page's own headings.
 const LIST_HEADINGS = { generic: "List", notFound: "List not found", failed: "Couldn't load your lists" };
@@ -48,10 +71,10 @@ function ListDetailPage() {
   const { showSuccess, showError } = useToast();
   const {
     lists, isLoading, error: loadError, reloadLists, deleteList, updateList, removeFromList, clearList, removeManyFromList,
-    setItemNote,
+    setItemNote, setRanked, moveInList,
   } = useListsContext();
   // item-notes: the item whose note dialog is open; its note is read live.
-  const [noteTarget, setNoteTarget] = useState<{ id: number; type: WatchlistEntry["type"]; label: string } | null>(null);
+  const [noteTarget, setNoteTarget] = useState<ItemTarget | null>(null);
   const list = lists.find((l) => l.id === listId) ?? null;
   // A merge deleting this list: hold a spinner, not "not found", until the
   // dialog navigates away.
@@ -72,16 +95,69 @@ function ListDetailPage() {
   const {
     search, setSearch, sortKey, setSortKey, typeFilter, setTypeFilter,
     filtered: filteredItems, isDefault, resetFilters,
-  } = useLibraryFilters<WatchlistEntry>({
+  } = useLibraryFilters<UserListEntry>({
     keyPrefix: `listdetail_${listId}`,
     items: list?.items ?? [],
-    sortFns: SORT_FNS,
-    defaultSort: "added-desc",
+    sortFns: list?.ranked ? RANKED_SORT_FNS : SORT_FNS,
+    defaultSort: list?.ranked ? "rank" : "added-desc",
     getType: mediaTypeOf,
     getSearchText: titleAndNote,
   });
   // Select mode (library-bulk-actions): a list page shows every item at once.
   const select = useSelectMode(filteredItems, [listId, search, sortKey, typeFilter].join("|"));
+
+  // ranked-lists: only where every title shows in rank order does "up" mean one rank.
+  const canMove = list?.ranked === true && isDefault;
+  const [ranking, setRanking] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<ItemTarget | null>(null);
+  // The last move, announced to screen readers, and whose button takes the focus back.
+  const [moved, setMoved] = useState<{ key: string; button: MoveButton; text: string } | null>(null);
+  useEffect(() => {
+    if (!moved) return;
+    // The card moved in the document, which drops its button's focus. Focus
+    // the user put elsewhere meanwhile (a dialog, another card) stays there.
+    const active = document.activeElement;
+    const buttons = (["up", "down", "to"] as const).map((b) => document.getElementById(moveButtonId(moved.key, b)));
+    if (active && active !== document.body && !buttons.includes(active as HTMLElement)) return;
+    const own = document.getElementById(moveButtonId(moved.key, moved.button)) as HTMLButtonElement | null;
+    // At either end the button pressed is off: its opposite is the next useful one.
+    const target = own?.disabled
+      ? document.getElementById(moveButtonId(moved.key, moved.button === "up" ? "down" : "up"))
+      : own;
+    target?.focus();
+  }, [moved]);
+
+  const handleRanked = async (ranked: boolean) => {
+    if (!list || ranking) return;
+    setRanking(true);
+    try {
+      await setRanked(list.id, ranked);
+      // Show the ranking just made, whatever the page was sorted by.
+      if (ranked) setSortKey("rank");
+    } catch (err) {
+      if (!(err instanceof SessionEndedError)) {
+        showError(getApiError(err, ranked ? "Couldn't rank the list." : "Couldn't switch ranking off."));
+      }
+    } finally {
+      setRanking(false);
+    }
+  };
+
+  const moveTo = async (item: ItemTarget, position: number, button: MoveButton): Promise<boolean> => {
+    if (!list) return false;
+    try {
+      await moveInList(list.id, item.id, item.type, position);
+      setMoved({ key: titleKey(item.id, item.type), button, text: `${item.label} moved to position ${position}` });
+      return true;
+    } catch (err) {
+      if (!(err instanceof SessionEndedError)) {
+        showError(err instanceof EntryGoneError
+          ? entryGoneMessage(err, item.label)
+          : getApiError(err, `Couldn't move ${item.label}.`));
+      }
+      return false;
+    }
+  };
 
   const handleExport = () => {
     if (!list) return;
@@ -93,6 +169,7 @@ function ListDetailPage() {
       vote_average: i.voteAverage,
       added_at: i.addedAt,
       note: i.note ?? "",
+      ...(list.ranked ? { position: i.position ?? "" } : {}),
     }));
     downloadCSV(rows, `${list.name.replace(/\s+/g, "_")}.csv`);
   };
@@ -227,6 +304,17 @@ function ListDetailPage() {
           </Typography.Text>
         )}
 
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px 8px", marginBottom: 16 }}>
+          <Switch id="list-ranked" checked={list.ranked === true} loading={ranking} onChange={handleRanked} />
+          <label htmlFor="list-ranked">Ranked</label>
+          {list.ranked && !canMove && (
+            <Typography.Text type="secondary" style={{ fontSize: FONT_SIZE.body }}>
+              To move titles, sort by rank and clear the filters.
+            </Typography.Text>
+          )}
+        </div>
+        <div role="status" className="visually-hidden">{moved?.text}</div>
+
         {list.items.length > 0 && (
           <FilterBar
             search={{ value: search, onChange: setSearch, id: "list-detail-search", placeholder: "Search title…" }}
@@ -234,12 +322,7 @@ function ListDetailPage() {
               value: sortKey,
               onChange: setSortKey,
               maxWidth: 170,
-              options: [
-                { label: "Added (newest)", value: "added-desc" },
-                { label: "Added (oldest)", value: "added-asc" },
-                { label: "Title A–Z", value: "title-asc" },
-                { label: "TMDB Rating ↓", value: "rating-desc" },
-              ],
+              options: list.ranked ? RANKED_SORT_OPTIONS : SORT_OPTIONS,
             }}
             typeFilter={{ value: typeFilter, onChange: setTypeFilter }}
             showClear={!isDefault}
@@ -274,6 +357,9 @@ function ListDetailPage() {
             keyFn={(item) => `${item.type}-${item.id}`}
             renderCard={(item) => {
               const label = mediaLabel(item.title, item.id);
+              const key = titleKey(item.id, item.type);
+              const target = { id: item.id, type: item.type, label };
+              const rank = list.ranked ? item.position : null;
               return (
                 <LibraryItemCard
                   posterPath={item.posterPath}
@@ -284,6 +370,7 @@ function ListDetailPage() {
                   onSelect={(shift) => select.selection.toggle(titleKey(item.id, item.type), { shift })}
                   onOpen={() => navigate(item.type === "movie" ? `/movie/${item.id}` : `/tv/${item.id}`, { state: { from: `/lists/${list.id}` } })}
                   note={item.note}
+                  rank={rank}
                   tags={
                     <>
                       <Tag color={item.type === "movie" ? "blue" : "purple"} style={{ margin: 0 }}>
@@ -298,7 +385,32 @@ function ListDetailPage() {
                   }
                   actionButtons={
                     <>
-                    <NoteButton note={item.note} label={label} onClick={() => setNoteTarget({ id: item.id, type: item.type, label })} />
+                    {canMove && rank != null && (
+                      <>
+                        <Tooltip title="Move up">
+                          <Button
+                            id={moveButtonId(key, "up")} type="text" size="small" icon={<ArrowUpOutlined />}
+                            aria-label={`Move ${label} up`} disabled={rank <= 1}
+                            onClick={() => { void moveTo(target, rank - 1, "up"); }}
+                          />
+                        </Tooltip>
+                        <Tooltip title="Move down">
+                          <Button
+                            id={moveButtonId(key, "down")} type="text" size="small" icon={<ArrowDownOutlined />}
+                            aria-label={`Move ${label} down`} disabled={rank >= list.items.length}
+                            onClick={() => { void moveTo(target, rank + 1, "down"); }}
+                          />
+                        </Tooltip>
+                        <Tooltip title="Move to position…">
+                          <Button
+                            id={moveButtonId(key, "to")} type="text" size="small" icon={<NumberOutlined />}
+                            aria-label={`Move ${label} to position…`} disabled={list.items.length < 2}
+                            onClick={() => setMoveTarget(target)}
+                          />
+                        </Tooltip>
+                      </>
+                    )}
+                    <NoteButton note={item.note} label={label} onClick={() => setNoteTarget(target)} />
                     <ConfirmIconButton
                       title="Remove from list?"
                       onConfirm={async () => {
@@ -331,6 +443,16 @@ function ListDetailPage() {
           note={(noteTarget && list.items.find((i) => i.id === noteTarget.id && i.type === noteTarget.type)?.note) || ""}
           onSave={async (note) => { if (noteTarget) await setItemNote(list.id, noteTarget.id, noteTarget.type, note); }}
           onClose={() => setNoteTarget(null)}
+        />
+      )}
+
+      {moveTarget && (
+        <MoveToPositionDialog
+          label={moveTarget.label}
+          position={list.items.find((i) => i.id === moveTarget.id && i.type === moveTarget.type)?.position ?? 1}
+          count={list.items.length}
+          onMove={(position) => moveTo(moveTarget, position, "to")}
+          onClose={() => setMoveTarget(null)}
         />
       )}
 
@@ -371,6 +493,7 @@ function ListDetailPage() {
         titles={list.items}
         keepDates
         keepNotes
+        ranked={list.ranked}
         allowEmpty
         onSaved={(copy) => navigate(`/lists/${copy.id}`)}
       />}

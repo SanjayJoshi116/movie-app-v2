@@ -44,6 +44,7 @@ def inserted_ids(model, objs):
 def bulk_import(
     request, *, model, entry_serializer, build, after_insert=None, max_entries=MAX_BULK_ENTRIES, scope=None,
     identity=None, limit=None, also_existing=None, name_single=False,
+    moment=None, titles_allowed=None,
 ):
     """Validate a `{"entries": [...], "mediaType": ...}` body and create the
     entries that don't exist yet.
@@ -56,7 +57,7 @@ def bulk_import(
     - `limit` names the collection's `library_limits` entry: new entries are
       inserted only until it's full (request order), the rest are `overLimit`.
     - The counts add up to the entries sent:
-      added + skipped + ignored (no id) + overLimit.
+      added + skipped + ignored (no id) + overLimit (+ notAllowed).
 
     `build(user, media_type, validated_entry)` returns an unsaved instance.
     `identity=(entry_field, model_field)` keys entries on one id instead of
@@ -72,6 +73,11 @@ def bulk_import(
     shelf skips watched titles). `name_single` adds the new row's `id` to the
     answer when the request held exactly one entry and it was added, so an
     Undo can remove it again without reloading the collection.
+    `moment=(entry_field, model_field)` adds a required time to the key, for a
+    collection holding one title several times (rewatches).
+    `titles_allowed(user, ids)` returns the (media_id, media_type) keys that may
+    be added; entries for other titles are left out and counted as `notAllowed`
+    (in the answer only with this option) instead of `skipped`.
     """
     body = BulkImportSerializer(data=request.data)
     body.is_valid(raise_exception=True)
@@ -84,7 +90,11 @@ def bulk_import(
             status=status.HTTP_400_BAD_REQUEST,
         )
     default_type = body.validated_data["mediaType"]
-    id_field, model_id_field = identity or ("mediaId", "media_id")
+    # What tells two entries apart, as (entry field, model field); the id comes first.
+    key_fields = [identity] if identity else [("mediaId", "media_id"), ("mediaType", "media_type")]
+    if moment:
+        key_fields.append(moment)
+    id_field, model_id_field = key_fields[0]
 
     valid_items = []
     ignored = 0
@@ -98,7 +108,10 @@ def bulk_import(
             continue
         entry = entry_serializer(data=item)
         if entry.is_valid():
-            valid_items.append(entry.validated_data)
+            valid = entry.validated_data
+            if not identity:
+                valid["mediaType"] = valid.get("mediaType") or default_type
+            valid_items.append(valid)
         else:
             errors[str(index)] = entry.errors
     if errors:
@@ -107,8 +120,7 @@ def bulk_import(
     # De-duplicate on the validated (int id, type), so 5 and "5" are one title.
     unique = {}
     for item in valid_items:
-        media_type = None if identity else (item.get("mediaType") or default_type)
-        unique.setdefault((item[id_field], media_type), item)
+        unique.setdefault(tuple(item[field] for field, _ in key_fields), item)
 
     user = request.user
     owner = scope if scope is not None else {"user": user}
@@ -120,18 +132,19 @@ def bulk_import(
             # The pre-check skips what's already there; a concurrent create
             # without the limit lock can still slip in before the insert, which
             # then skips it too and counts only the rows it really inserted.
-            ids = {entry_id for entry_id, _ in unique}
+            ids = {key[0] for key in unique}
             rows = model.objects.filter(**owner, **{f"{model_id_field}__in": ids})
-            if identity:
-                existing = {(entry_id, None) for entry_id in rows.values_list(model_id_field, flat=True)}
-            else:
-                existing = set(rows.values_list("media_id", "media_type"))
+            existing = set(rows.values_list(*(column for _, column in key_fields)))
             if also_existing is not None:
                 existing |= also_existing(user, ids)
+            not_allowed = 0
+            if titles_allowed is not None:
+                allowed = titles_allowed(user, ids)
+                not_allowed = sum((item[id_field], item["mediaType"]) not in allowed for item in valid_items)
+                unique = {key: item for key, item in unique.items() if key[:2] in allowed}
             to_create = [
-                build(user, media_type, item)
-                for (entry_id, media_type), item in unique.items()
-                if (entry_id, media_type) not in existing
+                build(user, None if identity else item["mediaType"], item)
+                for key, item in unique.items() if key not in existing
             ]
             over_limit = 0
             if room is not None:
@@ -142,6 +155,8 @@ def bulk_import(
             extra = (after_insert(user, ids_added) if after_insert is not None else None) or {}
             if name_single and len(entries) == 1 and ids_added:
                 extra = {**extra, "id": ids_added[0]}
+            if titles_allowed is not None:
+                extra = {**extra, "notAllowed": not_allowed}
     except IntegrityError:
         # FKs are deferred, so a user deleted mid-import surfaces at commit.
         # Their session is gone: 401, not a 500. Anything else is a real bug.
@@ -151,7 +166,7 @@ def bulk_import(
 
     return Response(
         {
-            "added": added, "skipped": len(valid_items) - added - over_limit, "ignored": ignored,
+            "added": added, "skipped": len(valid_items) - added - over_limit - not_allowed, "ignored": ignored,
             "overLimit": over_limit, **extra,
         },
         status=status.HTTP_200_OK,

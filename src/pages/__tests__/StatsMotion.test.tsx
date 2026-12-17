@@ -31,7 +31,7 @@ jest.mock("recharts", () => {
 const mockReduced = useReducedMotion as jest.Mock;
 
 const stats = {
-  totalWatched: 42, moviesCount: 30, tvCount: 12, totalRatings: 15, avgUserRating: 7.8, avgTmdbRating: 7.2,
+  totalWatched: 42, rewatchCount: 0, moviesCount: 30, tvCount: 12, totalRatings: 15, avgUserRating: 7.8, avgTmdbRating: 7.2,
   ratingDistribution: Array.from({ length: 10 }, (_, i) => ({ rating: String(i + 1), count: i })),
   monthlyActivity: [{ month: "Jan 2024", count: 5 }, { month: "Feb 2024", count: 8 }],
   topGenres: [{ genre: "Action", count: 10 }],

@@ -20,6 +20,8 @@ interface Props<T extends SelectableTitle> {
   /** "watchlist", "watched history", "list": named in the confirm. */
   collection: string;
   onRemove: (titles: T[]) => Promise<RemoveManyResult>;
+  /** What else removing the selection takes with it, for the confirm. */
+  removeWarning?: string;
   /** Watchlist only: mark the selection watched together. */
   canMarkWatched?: boolean;
   /** A list page: not offered as an "Add to list" target. */
@@ -42,7 +44,7 @@ export function SelectButton({ onClick, disabled }: { onClick: () => void; disab
  * not otherwise need.
  */
 export function LibrarySelectTools<T extends SelectableTitle>({
-  select, pageCount, collection, onRemove, canMarkWatched, listId,
+  select, pageCount, collection, onRemove, removeWarning, canMarkWatched, listId,
 }: Props<T>) {
   const { showSuccess, showError } = useToast();
   const [dialog, setDialog] = useState<"list" | "watched" | null>(null);
@@ -78,6 +80,7 @@ export function LibrarySelectTools<T extends SelectableTitle>({
         )}
         <Popconfirm
           title={`Remove ${selection.count} ${selection.count === 1 ? "title" : "titles"} from your ${collection}?`}
+          description={removeWarning}
           onConfirm={remove}
           okText="Remove"
           okType="danger"

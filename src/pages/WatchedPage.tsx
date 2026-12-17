@@ -4,14 +4,17 @@ import { AbandonedContext } from "../context/AbandonedContext";
 import { RatingsContext } from "../context/RatingsContext";
 import { motion } from "framer-motion";
 import {
-  Button, Tag, Typography, Empty, Space, Popconfirm, Pagination, Dropdown,
+  Button, Tag, Typography, Empty, Space, Popconfirm, Pagination, Dropdown, Tooltip,
 } from "antd";
 import {
   StarFilled, EyeFilled, EyeOutlined, ClearOutlined, DownloadOutlined, UnorderedListOutlined,
-  UploadOutlined, ImportOutlined, CloudDownloadOutlined,
+  UploadOutlined, ImportOutlined, CloudDownloadOutlined, HistoryOutlined, RedoOutlined,
 } from "@ant-design/icons";
 import { useAppContext } from "../context/useAppContext";
 import { useWatchedContext } from "../context/WatchedContext";
+import { useRewatches } from "../context/RewatchesContext";
+import { getRewatches } from "../api/userApi";
+import { bulkRewatchLossText, rewatchLossText, useRewatchLoss } from "../hooks/useRewatchLoss";
 import { useToast } from "../hooks/useToast";
 import { downloadCSV } from "../utils/export";
 import { downloadLetterboxd, hasLetterboxdRows } from "../utils/letterboxdExport";
@@ -23,6 +26,9 @@ import LibraryItemCard from "../components/LibraryItemCard";
 import SkeletonCard from "../components/SkeletonCard";
 import { LoadError } from "../components/LoadError";
 import { RateQueuePrompt } from "../components/RateQueuePrompt";
+import { LogRewatchDialog } from "../components/LogRewatchDialog";
+import { ViewingsDialog } from "../components/ViewingsDialog";
+import { RewatchesLoadError } from "../components/RewatchControls";
 import { StartEmpty } from "../components/StartEmpty";
 import CSVUploadModal from "../components/CSVUploadModal";
 import ImdbImportModal from "../components/ImdbImportModal";
@@ -56,6 +62,10 @@ function WatchedPage() {
   const navigate = useNavigate();
   const { watchedList, removeFromWatched, clearAllWatched, getRating, allRatings } = useAppContext();
   const { isLoading, hasLoaded, error: loadError, reload, removeMany } = useWatchedContext();
+  // rewatches: the counts on the cards, loaded once there's something to count.
+  const rewatches = useRewatches(watchedList.length > 0);
+  const askRewatchLoss = useRewatchLoss();
+  const [rewatching, setRewatching] = useState<{ dialog: "log" | "viewings"; watch: WatchedEntry } | null>(null);
   // The count only once ratings have loaded, as with the shelf below.
   const ratingsLoaded = useContext(RatingsContext)?.hasLoaded ?? false;
   const { showSuccess, showError } = useToast();
@@ -117,6 +127,15 @@ function WatchedPage() {
   // letterboxd-export: watched movies, plus movies rated but not watched.
   const canExportLetterboxd = useMemo(() => hasLetterboxdRows(watchedList, allRatings), [watchedList, allRatings]);
 
+  const exportLetterboxd = async () => {
+    try {
+      // Never a file that silently leaves the rewatches out.
+      downloadLetterboxd(watchedList, allRatings, rewatches.hasLoaded ? rewatches.rewatches : await getRewatches());
+    } catch (err) {
+      showError(getApiError(err, "Couldn't load your rewatches, so nothing was exported. Try again."));
+    }
+  };
+
   return (
     <motion.div
       variants={pageVariants}
@@ -141,7 +160,7 @@ function WatchedPage() {
                 ],
                 onClick: ({ key }) => {
                   if (key === "csv") handleExport();
-                  else downloadLetterboxd(watchedList, allRatings);
+                  else void exportLetterboxd();
                 },
               }}
             >
@@ -161,7 +180,7 @@ function WatchedPage() {
             {!select.active && <SelectButton onClick={select.start} disabled={filtered.length === 0} />}
             <Popconfirm
               title="Clear all watched?"
-              description="This will permanently remove all watched entries."
+              description="This will permanently remove all watched entries and their rewatches."
               onConfirm={async () => {
                 setClearing(true);
                 try {
@@ -203,6 +222,7 @@ function WatchedPage() {
             {abandonedCount === undefined ? "Didn't finish" : `Didn't finish (${abandonedCount})`}
           </Link>
         )}
+        <RewatchesLoadError />
       </Space>
 
       <RateQueuePrompt minCount={1} variant="watched" />
@@ -266,6 +286,9 @@ function WatchedPage() {
               pageCount={paginated.length}
               collection="watched history"
               onRemove={removeMany}
+              removeWarning={bulkRewatchLossText(rewatches.hasLoaded
+                ? select.selectedItems.reduce((sum, w) => sum + rewatches.rewatchesOf(w.id, w.type).length, 0)
+                : undefined)}
             />
           )}
           <MediaGrid
@@ -273,6 +296,7 @@ function WatchedPage() {
             keyFn={(item) => `${item.type}-${item.id}`}
             renderCard={(item) => {
               const label = mediaLabel(item.title, item.id);
+              const rewatchCount = rewatches.rewatchesOf(item.id, item.type).length;
               return (
                 <LibraryItemCard
                   posterPath={item.posterPath}
@@ -292,25 +316,55 @@ function WatchedPage() {
                       {item.voteAverage != null && (
                         <Tag color="gold" style={{ margin: 0 }}><StarFilled /> {item.voteAverage.toFixed(1)}</Tag>
                       )}
+                      {rewatchCount > 0 && (
+                        <Tag color="green" style={{ margin: 0 }}>
+                          <span aria-hidden>{rewatchCount + 1}×</span>
+                          <span className="visually-hidden">Watched {rewatchCount + 1} times</span>
+                        </Tag>
+                      )}
                     </>
                   }
                   actionButtons={
-                    <ConfirmIconButton
-                      title="Mark as unwatched?"
-                      onConfirm={async () => {
-                        try {
-                          await removeFromWatched(item.id, item.type);
-                          showSuccess("Marked as unwatched");
-                        } catch (err) {
-                          showError(getApiError(err, "Failed to mark as unwatched."));
-                        }
-                      }}
-                      okText="Mark Unwatched"
-                      tooltip="Mark unwatched"
-                      icon={<EyeFilled />}
-                      style={{ color: WATCHED_GREEN }}
-                      ariaLabel={`Mark as unwatched: ${label}`}
-                    />
+                    <>
+                      <Tooltip title="Log a rewatch">
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<RedoOutlined />}
+                          onClick={() => setRewatching({ dialog: "log", watch: item })}
+                          aria-label={`Log a rewatch: ${label}`}
+                        />
+                      </Tooltip>
+                      {rewatchCount > 0 && (
+                        <Tooltip title="Viewings">
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<HistoryOutlined />}
+                            onClick={() => setRewatching({ dialog: "viewings", watch: item })}
+                            aria-label={`Viewings: ${label}`}
+                          />
+                        </Tooltip>
+                      )}
+                      <ConfirmIconButton
+                        title={rewatchCount > 0 ? `Mark as unwatched? ${rewatchLossText(rewatchCount)}.` : "Mark as unwatched?"}
+                        onConfirm={async () => {
+                          // Before the rewatches loaded, this confirm couldn't name them: ask with the count.
+                          if (!rewatches.hasLoaded && await askRewatchLoss(item.id, item.type, label) === "stop") return;
+                          try {
+                            await removeFromWatched(item.id, item.type);
+                            showSuccess("Marked as unwatched");
+                          } catch (err) {
+                            showError(getApiError(err, "Failed to mark as unwatched."));
+                          }
+                        }}
+                        okText="Mark Unwatched"
+                        tooltip="Mark unwatched"
+                        icon={<EyeFilled />}
+                        style={{ color: WATCHED_GREEN }}
+                        ariaLabel={`Mark as unwatched: ${label}`}
+                      />
+                    </>
                   }
                   footer={
                     <Typography.Text type="secondary" style={{ fontSize: FONT_SIZE.caption, display: "block", marginTop: 6 }}>
@@ -344,6 +398,16 @@ function WatchedPage() {
       {importOpen === "csv" && <CSVUploadModal open onClose={() => setImportOpen(null)} />}
       {importOpen === "imdb" && <ImdbImportModal open onClose={() => setImportOpen(null)} />}
       {importOpen === "tmdb" && <TmdbImportModal open onClose={() => setImportOpen(null)} />}
+      {rewatching?.dialog === "log" && (
+        <LogRewatchDialog mediaId={rewatching.watch.id} mediaType={rewatching.watch.type} onClose={() => setRewatching(null)} />
+      )}
+      {rewatching?.dialog === "viewings" && (
+        <ViewingsDialog
+          watch={rewatching.watch}
+          label={mediaLabel(rewatching.watch.title, rewatching.watch.id)}
+          onClose={() => setRewatching(null)}
+        />
+      )}
       {/* Mounted only while open: it reads the lists context. */}
       {saveListOpen && (
         <SaveAsListDialog

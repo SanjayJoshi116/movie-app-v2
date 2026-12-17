@@ -44,7 +44,7 @@ export function BulkAddToListDialog({ open, titles, onClose, onDone, excludeList
       const { list, result } = await saveTitlesAsList({
         target: creating
           ? { create: () => createList(newName.trim(), "") }
-          : { id: existing!.id, name: existing!.name },
+          : existing!,
         titles,
         guard,
       });

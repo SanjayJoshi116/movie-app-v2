@@ -72,6 +72,22 @@ it("is loading from the first signed-in render, never loaded and empty", () => {
   expect(result.current.hasLoaded).toBe(false);
 });
 
+it("loads only once enabled", async () => {
+  mockGet.mockResolvedValue(page([row(1)]));
+  const auth = authValue(true);
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(AuthContext.Provider, { value: auth as never }, children);
+  const { result, rerender } = renderHook(
+    ({ enabled }) => useLibraryCollection({ path: "/things/", toState: toTitles, empty: EMPTY, enabled }),
+    { wrapper, initialProps: { enabled: false } },
+  );
+  expect(mockGet).not.toHaveBeenCalled();
+  expect(result.current.hasLoaded).toBe(false);
+  rerender({ enabled: true });
+  await waitFor(() => expect(result.current.state).toEqual(["Title 1"]));
+  expect(mockGet).toHaveBeenCalledTimes(1);
+});
+
 it("applies a load: state, server ids and hasLoaded", async () => {
   mockGet.mockResolvedValue(page([row(1), row(2)]));
   const { result } = renderCollection();

@@ -592,6 +592,51 @@ body:not(.dark-theme) .detail-backdrop-gradient {
   object-fit: cover;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* rewatches: one viewing per row, its day at the start and its action at the end. */
+.viewings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.viewings li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+}
+
+/* ranked-lists: the rank, a tab hanging from the poster's corner. It sits on
+   the poster in both themes, so one pair of colors serves both. */
+.ranked-cover {
+  position: relative;
+}
+.rank-badge {
+  position: absolute;
+  top: 0;
+  left: 10px;
+  min-width: 32px;
+  padding: 6px 8px 4px;
+  border-radius: 0 0 6px 6px;
+  background: #0d0f1a;
+  color: #f5c518;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 /* ── Card links (CardLink) ──────────────────────────────────── */
 .card-link {
   display: block;

@@ -43,7 +43,7 @@ export function MergeListDialog({ open, onClose, source, onSourceDeleting, onSou
     try {
       const sent = source.items.length;
       const { result } = await saveTitlesAsList({
-        target: { id: target.id, name: target.name },
+        target,
         titles: source.items,
         keepNotes: true,
         guard,

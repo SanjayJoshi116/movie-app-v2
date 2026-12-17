@@ -39,6 +39,13 @@ describe("saveTitlesAsList", () => {
     expect(entries[0]).not.toHaveProperty("addedAt");
   });
 
+  it("sends a ranked list's titles as given, stopping at a failed request", async () => {
+    await saveTitlesAsList({ target: { id: 4, name: "Top", ranked: true }, titles, guard: guardFor() });
+    const [, entries, options] = mockBulk.mock.calls[0];
+    expect(entries.map((e: { mediaId: number }) => e.mediaId)).toEqual([1, 2, 3]);
+    expect(options).toMatchObject({ inOrder: true });
+  });
+
   it("keeps the source's dates for a duplicate", async () => {
     await saveTitlesAsList({ target: { create: async () => created }, titles, keepDates: true, guard: guardFor() });
     const entries = mockBulk.mock.calls[0][1];

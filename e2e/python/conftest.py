@@ -141,6 +141,7 @@ MOCK_LIST = {
     "description": "My favorite movies",
     "items": [],
     "createdAt": "2024-01-01T00:00:00Z",
+    "ranked": False,
 }
 
 MOCK_RATING = {
@@ -155,6 +156,7 @@ MOCK_RATING = {
 
 MOCK_STATS = {
     "totalWatched": 42,
+    "rewatchCount": 0,
     "moviesCount": 30,
     "tvCount": 12,
     "totalRatings": 15,
@@ -335,7 +337,7 @@ def mock_base_django_routes(page: Page) -> None:
     and fails the test at teardown, naming the URL. Every list here, `lists/`
     included, is paginated, so each gets the real DRF shape via paginated().
     """
-    for path in ("watchlist", "ratings", "watched", "lists", "followed-people", "abandoned"):
+    for path in ("watchlist", "ratings", "watched", "lists", "followed-people", "abandoned", "rewatches"):
         page.route(f"**/api/{path}/**", lambda r: fulfill_json(r, paginated([])))
     # NotificationBell polls this on every authenticated page (Sidebar/BottomNav
     # render it globally); the bell marks items seen when it closes.

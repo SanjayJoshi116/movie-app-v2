@@ -20,7 +20,7 @@ jest.mock("../../context/WatchlistContext", () => ({
   useWatchlistContext: () => mockWatchlist,
   WatchlistContext: jest.requireActual("react").createContext(null),
 }));
-const mockWatched = { isWatched: jest.fn(), add: jest.fn(), remove: jest.fn() };
+const mockWatched = { watchedList: [], isWatched: jest.fn(), add: jest.fn(), remove: jest.fn() };
 jest.mock("../../context/WatchedContext", () => ({
   useWatchedContext: () => mockWatched,
   WatchedContext: jest.requireActual("react").createContext(null),

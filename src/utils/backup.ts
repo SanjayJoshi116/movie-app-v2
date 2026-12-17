@@ -1,9 +1,10 @@
 import JSZip from "jszip";
 import type { AbandonedEntry, MediaType, RatingEntry, UserList, WatchedEntry, WatchlistEntry } from "../types";
+import type { RewatchDTO } from "../types/domain";
 import { CSV_BOM, buildCSVString } from "./export";
 import {
-  normalizeWatchedAt, parseBackupCSV, parseCSVRecords, parseFollowScope, parseId, parseMediaType, parsePosterPath,
-  parseTitle,
+  byPosition, MAX_PLATFORM_LENGTH, MAX_TZ_LENGTH, normalizeWatchedAt, parseBackupCSV, parseBoundedText, parseCSVRecords,
+  parseFollowScope, parseId, parseMediaType, parsePosterPath, parseRuntime, parseTitle,
   type BackupRow,
 } from "./csvParse";
 import type { FollowScope } from "../constants/followScopes";
@@ -61,6 +62,17 @@ export interface BackupHiddenPerson {
   hiddenAt?: string;
 }
 
+/** A later viewing of a watched title (rewatches): rewatches.csv. Its time is
+ *  part of what identifies it, so a row without a readable one is dropped. */
+export interface BackupRewatch {
+  mediaId: number;
+  mediaType: MediaType;
+  watchedAt: string;
+  watchedTz?: string;
+  runtimeMinutes?: number;
+  platform?: string;
+}
+
 /** One show's episode progress as stored in a backup. */
 export interface BackupProgress {
   showId: number;
@@ -80,6 +92,8 @@ export interface BackupSocial {
   dismissed?: BackupDismissed[];
   /** People hidden from follow suggestions: hidden_people.csv. */
   hiddenPeople?: BackupHiddenPerson[];
+  /** Later viewings of watched titles: rewatches.csv. */
+  rewatches?: Pick<RewatchDTO, "mediaId" | "mediaType" | "watchedAt" | "watchedTz" | "runtimeMinutes" | "platform">[];
   /** Followed studios: followed_studios.csv. */
   followedStudios?: BackupStudio[];
   /** The user's streaming services: services.csv. */
@@ -92,7 +106,8 @@ export interface BackupManifest {
   exportedAt: string;
   /** Every list, empty ones included, with its original name. */
   // createdAt was added later (fix-stats-math); older backups lack it.
-  lists: { file: string; name: string; description: string; createdAt?: string }[];
+  // ranked (ranked-lists) is set only on ranked lists.
+  lists: { file: string; name: string; description: string; createdAt?: string; ranked?: boolean }[];
 }
 
 export interface BackupContents {
@@ -103,7 +118,8 @@ export interface BackupContents {
   ratings: BackupRow[];
   /** The "Didn't finish" shelf; empty for backups without didnt_finish.csv. */
   didntFinish: BackupRow[];
-  lists: { name: string; description: string; createdAt?: string; entries: BackupRow[] }[];
+  /** A `ranked` list's entries are in rank order (ranked-lists). */
+  lists: { name: string; description: string; createdAt?: string; ranked?: boolean; entries: BackupRow[] }[];
   /** Empty for v1/v2 backups. */
   followed: BackupFollow[];
   episodeProgress: BackupProgress[];
@@ -113,6 +129,8 @@ export interface BackupContents {
   dismissed: BackupDismissed[];
   /** Empty for backups without hidden_people.csv (follow-suggestions). */
   hiddenPeople: BackupHiddenPerson[];
+  /** Empty for backups without rewatches.csv. */
+  rewatches: BackupRewatch[];
   /** Empty for backups without followed_studios.csv (follow-studios). */
   followedStudios: BackupStudio[];
   /** Empty for backups without services.csv (my-services). */
@@ -121,7 +139,7 @@ export interface BackupContents {
 
 const ITEM_COLUMNS = ["tmdb_id", "title", "type", "vote_average", "added_at", "poster_path"];
 // watchlist-pins, then item-notes: appended, so older readers still read the rest.
-const LIST_COLUMNS = [...ITEM_COLUMNS, "note"];
+const LIST_COLUMNS = [...ITEM_COLUMNS, "note", "position"];
 const WATCHLIST_COLUMNS = [...ITEM_COLUMNS, "pinned_at", "note"];
 
 /** A file name for each list, unique case-insensitively (Windows/macOS unzip). */
@@ -257,6 +275,17 @@ export function buildBackupZip(
   );
 
   zip.file(
+    "rewatches.csv",
+    csvOrHeader(
+      (social.rewatches ?? []).map((r) => ({
+        tmdb_id: r.mediaId, type: r.mediaType, watched_at: r.watchedAt, watched_tz: r.watchedTz,
+        runtime_minutes: r.runtimeMinutes ?? "", platform: r.platform ?? "",
+      })),
+      ["tmdb_id", "type", "watched_at", "watched_tz", "runtime_minutes", "platform"],
+    ),
+  );
+
+  zip.file(
     "episode_progress.csv",
     csvOrHeader(
       social.episodeProgress.map((p) => ({ show_id: p.showId, season: p.season, episode: p.episode })),
@@ -271,7 +300,7 @@ export function buildBackupZip(
       csvOrHeader(
         list.items.map((i) => ({
           tmdb_id: i.id, title: i.title, type: i.type, vote_average: i.voteAverage, added_at: i.addedAt,
-          poster_path: i.posterPath ?? "", note: i.note ?? "",
+          poster_path: i.posterPath ?? "", note: i.note ?? "", position: (list.ranked && i.position) || "",
         })),
         LIST_COLUMNS,
       ),
@@ -282,7 +311,10 @@ export function buildBackupZip(
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     exportedAt,
-    lists: lists.map((l, idx) => ({ file: files[idx]!, name: l.name, description: l.description, createdAt: l.createdAt })),
+    lists: lists.map((l, idx) => ({
+      file: files[idx]!, name: l.name, description: l.description, createdAt: l.createdAt,
+      ...(l.ranked ? { ranked: true } : {}),
+    })),
   };
   zip.file("manifest.json", JSON.stringify(manifest, null, 2));
   return zip;
@@ -424,6 +456,26 @@ async function readHiddenPeople(zip: JSZip): Promise<BackupHiddenPerson[]> {
   return out;
 }
 
+async function readRewatches(zip: JSZip): Promise<BackupRewatch[]> {
+  const out: BackupRewatch[] = [];
+  for (const r of await readRecords(zip, "rewatches.csv")) {
+    const mediaId = parseId(r.tmdb_id);
+    const mediaType = parseMediaType(r.type);
+    const watchedAt = normalizeWatchedAt(r.watched_at ?? "");
+    if (mediaId === null || mediaType === undefined || !watchedAt) continue; // that row only
+    const watchedTz = parseBoundedText(r.watched_tz, MAX_TZ_LENGTH);
+    const runtimeMinutes = parseRuntime(r.runtime_minutes);
+    const platform = parseBoundedText(r.platform, MAX_PLATFORM_LENGTH);
+    out.push({
+      mediaId, mediaType, watchedAt,
+      ...(watchedTz ? { watchedTz } : {}),
+      ...(runtimeMinutes !== undefined ? { runtimeMinutes } : {}),
+      ...(platform ? { platform } : {}),
+    });
+  }
+  return out;
+}
+
 async function readEpisodeProgress(zip: JSZip): Promise<BackupProgress[]> {
   const out: BackupProgress[] = [];
   for (const r of await readRecords(zip, "episode_progress.csv")) {
@@ -455,7 +507,7 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
 
   const csvFiles = listCSVFiles(zip);
   const hasData =
-    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "followed_studios.csv", "services.csv", "episode_progress.csv", "muted.csv", "dismissed.csv", "hidden_people.csv"].some((f) => zip.file(f)) ||
+    ["watchlist.csv", "watched.csv", "ratings.csv", "didnt_finish.csv", "followed.csv", "followed_studios.csv", "services.csv", "episode_progress.csv", "muted.csv", "dismissed.csv", "hidden_people.csv", "rewatches.csv"].some((f) => zip.file(f)) ||
     csvFiles.length > 0;
   if (!hasData && !manifest) {
     throw new Error("No recognizable CSV files found. Expected watchlist.csv, watched.csv, or lists/*.csv.");
@@ -466,11 +518,14 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
   for (const entry of manifest?.lists ?? []) {
     if (typeof entry?.name !== "string" || !entry.name.trim()) continue;
     seen.add(entry.file);
+    const entries = typeof entry.file === "string" ? await readCSV(zip, entry.file) : [];
+    const ranked = entry.ranked === true;
     lists.push({
       name: entry.name,
       description: typeof entry.description === "string" ? entry.description : "",
       ...(typeof entry.createdAt === "string" && entry.createdAt ? { createdAt: entry.createdAt } : {}),
-      entries: typeof entry.file === "string" ? await readCSV(zip, entry.file) : [],
+      ...(ranked ? { ranked } : {}),
+      entries: ranked ? byPosition(entries) : entries,
     });
   }
   // v1 backups (and CSVs a hand-edited manifest doesn't mention): name from the file.
@@ -493,6 +548,7 @@ export async function readBackupZip(zip: JSZip): Promise<BackupContents> {
     muted: await readMuted(zip),
     dismissed: await readDismissed(zip),
     hiddenPeople: await readHiddenPeople(zip),
+    rewatches: await readRewatches(zip),
     followedStudios: await readFollowedStudios(zip),
     services: await readServices(zip),
   };
