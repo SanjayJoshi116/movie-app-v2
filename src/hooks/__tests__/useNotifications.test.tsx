@@ -1,8 +1,9 @@
 import React from "react";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { fetchNewReleaseNotifications, markNotificationsSeen } from "../../api/userApi";
-import { FOLLOW_REFRESH_DEBOUNCE_MS, NotificationsProvider, useNotifications } from "../useNotifications";
+import { NEWS_REFRESH_DEBOUNCE_MS, NotificationsProvider, useNotifications } from "../useNotifications";
 import { notifyEpisodeProgressChanged } from "../useEpisodeProgress";
+import { notifyNewsChanged } from "../../utils/newsChanges";
 import { AuthContext } from "../../context/AuthContext";
 import { UIContext } from "../../context/UIContext";
 import type { UIContextType } from "../../types";
@@ -152,7 +153,7 @@ describe("refresh after a follow change", () => {
     await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
 
     change();
-    act(() => { jest.advanceTimersByTime(FOLLOW_REFRESH_DEBOUNCE_MS - 1); });
+    act(() => { jest.advanceTimersByTime(NEWS_REFRESH_DEBOUNCE_MS - 1); });
     expect(mockPoll).toHaveBeenCalledTimes(1);
     act(() => { jest.advanceTimersByTime(1); });
     await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(2));
@@ -162,8 +163,18 @@ describe("refresh after a follow change", () => {
     renderWithFollows();
     await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
     act(() => notifyEpisodeProgressChanged());
-    act(() => { jest.advanceTimersByTime(FOLLOW_REFRESH_DEBOUNCE_MS); });
+    act(() => { jest.advanceTimersByTime(NEWS_REFRESH_DEBOUNCE_MS); });
     await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(2));
+  });
+
+  it("polls once shortly after a burst of library writes in this tab", async () => {
+    renderWithFollows();
+    await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
+    act(() => { notifyNewsChanged(); notifyNewsChanged(); });
+    act(() => { jest.advanceTimersByTime(NEWS_REFRESH_DEBOUNCE_MS); });
+    await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(2));
+    act(() => { jest.advanceTimersByTime(NEWS_REFRESH_DEBOUNCE_MS * 2); });
+    expect(mockPoll).toHaveBeenCalledTimes(2);
   });
 
   it("refreshes once for a burst of follow changes", async () => {
@@ -174,9 +185,9 @@ describe("refresh after a follow change", () => {
       change();
       act(() => { jest.advanceTimersByTime(200); });
     }
-    act(() => { jest.advanceTimersByTime(FOLLOW_REFRESH_DEBOUNCE_MS); });
+    act(() => { jest.advanceTimersByTime(NEWS_REFRESH_DEBOUNCE_MS); });
     await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(2));
-    act(() => { jest.advanceTimersByTime(FOLLOW_REFRESH_DEBOUNCE_MS * 2); });
+    act(() => { jest.advanceTimersByTime(NEWS_REFRESH_DEBOUNCE_MS * 2); });
     expect(mockPoll).toHaveBeenCalledTimes(2);
   });
 
@@ -187,7 +198,7 @@ describe("refresh after a follow change", () => {
     await waitFor(() => expect(answers).toHaveLength(1)); // the mount poll, still pending
 
     change();
-    act(() => { jest.advanceTimersByTime(FOLLOW_REFRESH_DEBOUNCE_MS); });
+    act(() => { jest.advanceTimersByTime(NEWS_REFRESH_DEBOUNCE_MS); });
     await waitFor(() => expect(answers).toHaveLength(2));
 
     await act(async () => { answers[1]!({ data: unread }); });
@@ -281,7 +292,7 @@ describe("polling only while the tab is visible", () => {
 
     change();
     setVisibility("hidden");
-    act(() => { jest.advanceTimersByTime(FOLLOW_REFRESH_DEBOUNCE_MS * 2); });
+    act(() => { jest.advanceTimersByTime(NEWS_REFRESH_DEBOUNCE_MS * 2); });
     expect(mockPoll).toHaveBeenCalledTimes(1);
 
     setVisibility("visible");

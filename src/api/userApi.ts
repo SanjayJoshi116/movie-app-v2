@@ -9,6 +9,7 @@ import type { SnapshotFields } from "../utils/librarySnapshot";
 import type { FollowScope } from "../constants/followScopes";
 import { LONG_REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../constants/network";
 import { announce, collectionsForWrite } from "../utils/crossTabSync";
+import { notifyNewsChanged, writeChangesNews } from "../utils/newsChanges";
 
 // Same-origin by default: nginx routes /api in production, and in development
 // CRA's `proxy` (package.json) forwards it to Django over 127.0.0.1, so there's
@@ -346,6 +347,8 @@ userApi.interceptors.response.use((res) => {
     const gen = currentSessionGeneration();
     announce(collections, userId, () => isCurrentSession(gen));
   }
+  // This tab's own bell; the other tabs have the message above.
+  if (writeChangesNews(res.config.method, res.config.url)) notifyNewsChanged();
   return res;
 });
 

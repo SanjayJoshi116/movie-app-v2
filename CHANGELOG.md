@@ -3,10 +3,18 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.56.6] - 2026-12-18
+
+The last open backlog item (100), and the CI action pins. No migration.
+
+### Fixed
+- **The bell keeps up with your own changes** (backlog 100): "Next Episode", and adding or removing watched or watchlist titles, refresh it about 2.5 seconds later. Before, only follows and hidden titles did, and the rest waited up to 3 minutes.
 
 ### Changed
 - CI only: all seven pinned GitHub actions move to their latest releases, which run on Node 24 (GitHub deprecated Node 20 for actions): checkout 7.0.1, setup-node 7.2.0, setup-python 7.1.0, cache 6.1.0, upload-artifact 7.0.2, build-push-action 7.4.0, setup-buildx-action 4.4.1. No app change.
+
+### Tests
+- New tests for the write signal and the burst refresh. Run 2026-12-18: 8 related Jest suites (102 tests), typecheck and lint pass. The full suites and e2e are left to CI.
 
 ## [0.56.5] - 2026-12-18
 

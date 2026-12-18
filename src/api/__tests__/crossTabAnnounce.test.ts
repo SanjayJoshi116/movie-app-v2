@@ -57,3 +57,25 @@ test("a tab with no bound account announces nothing", async () => {
   await userApi.post("/watchlist/", {});
   expect(mockAnnounce).not.toHaveBeenCalled();
 });
+
+test("writes that change what the bell lists tell this tab, and no others do", async () => {
+  const told = jest.fn();
+  window.addEventListener("cinedb:news-changed", told);
+  try {
+    await userApi.post("/episode-progress/1396/", {});
+    await userApi.delete("/watchlist/movie/5/");
+    await userApi.post("/watched/bulk-remove/", {});
+    expect(told).toHaveBeenCalledTimes(3);
+
+    await userApi.get("/watched/");
+    await userApi.patch("/watchlist/movie/5/", { note: "x" });
+    await userApi.post("/ratings/", {});
+    await userApi.post("/notifications/mark-seen/", {});
+    await userApi.post("/library/snapshot/", {});
+    status = 400;
+    await userApi.post("/watched/", {}).catch(() => undefined);
+    expect(told).toHaveBeenCalledTimes(3);
+  } finally {
+    window.removeEventListener("cinedb:news-changed", told);
+  }
+});

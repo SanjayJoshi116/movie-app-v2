@@ -108,7 +108,7 @@ After notifications are marked seen, a poll response for a request that started 
 - **THEN** the badge stays cleared, and anything new in that answer is shown as unread
 
 ### Requirement: Notifications follow the user's follows and skip watched titles
-Following or unfollowing a person, or restoring follows from a backup, SHALL update the notifications shortly after the change succeeds, without waiting for the next scheduled check. Several follow changes in quick succession SHALL lead to one update, not one each. An update SHALL NOT be replaced by the answer to an earlier check that arrives after it. Notifications SHALL NOT include titles the user has already marked watched.
+Following or unfollowing a person, restoring follows from a backup, changing or removing a show's episode progress, or adding or removing a watched or watchlist title SHALL update the notifications in that tab shortly after the change succeeds, without waiting for the next scheduled check. Several changes in quick succession SHALL lead to one update, not one each. An update SHALL NOT be replaced by the answer to an earlier check that arrives after it. Notifications SHALL NOT include titles the user has already marked watched.
 
 #### Scenario: Follow someone with a new release
 - **WHEN** a user follows a person who has a release in the past week
@@ -117,6 +117,10 @@ Following or unfollowing a person, or restoring follows from a backup, SHALL upd
 #### Scenario: Unfollow
 - **WHEN** a user unfollows the only person behind a notification
 - **THEN** that notification disappears without waiting for the next scheduled check
+
+#### Scenario: Next Episode
+- **WHEN** the bell lists a tracked show's latest episode and the user advances their progress to it
+- **THEN** that item disappears without waiting for the next scheduled check
 
 #### Scenario: Already watched
 - **WHEN** a followed person's new release is a title the user already marked watched

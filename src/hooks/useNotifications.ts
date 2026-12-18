@@ -9,13 +9,16 @@ import type { NewReleaseNotification } from "../api/userApi";
 import { useAuth } from "../context/AuthContext";
 import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
 import { FollowedCompaniesContext } from "../context/FollowedCompaniesContext";
+import { useNewsChanged } from "../utils/newsChanges";
 import { isPageVisible } from "../utils/pageVisibility";
 import { useEpisodeProgressChanged } from "./useEpisodeProgress";
 import { useRegion } from "./useRegion";
 
 const POLL_INTERVAL_MS = 3 * 60 * 1000;
 /** Follow changes this close together cause one refresh (People: follow ten in a row). */
-export const FOLLOW_REFRESH_DEBOUNCE_MS = 1500;
+// Long enough that an import writing batch after batch, with a refresh after
+// each at worst, stays under the server's 30 polls a minute.
+export const NEWS_REFRESH_DEBOUNCE_MS = 2500;
 
 function useNotificationsState() {
   const { isAuthenticated } = useAuth();
@@ -31,7 +34,7 @@ function useNotificationsState() {
   // poll, or the refresh for a previous follow) would replace newer results.
   const requestIdRef = useRef(0);
   // When the last refresh started (0: none this session), and whether an
-  // extra poll (follows or episode progress changed) fell due while the tab was
+  // extra poll (what's news changed) fell due while the tab was
   // hidden. A hidden tab sends nothing; on return it polls once if either says
   // it missed something.
   const lastPollAtRef = useRef(0);
@@ -117,16 +120,19 @@ function useNotificationsState() {
     };
   }, [isAuthenticated, refresh]);
 
-  // A follow or unfollow, or episode progress restored or cleared, changes
+  // A follow or unfollow, a watched, watchlist or episode progress write in this
+  // tab, or progress changed elsewhere (restored, cleared, another tab) changes
   // what's news: refresh soon, not at the next 3-minute tick. Debounced, so a
   // burst of changes is one request and stays under the notifications rate
   // limit. Follows are read straight from the context, because
   // useFollowedPeople() would start that provider's lazy fetch. Studio follows
   // (follow-studios) count too: every counter only grows, so their sum does.
-  const [progressChanges, setProgressChanges] = useState(0);
-  useEpisodeProgressChanged(useCallback(() => setProgressChanges((c) => c + 1), []));
+  const [libraryChanges, setLibraryChanges] = useState(0);
+  const onLibraryChange = useCallback(() => setLibraryChanges((c) => c + 1), []);
+  useEpisodeProgressChanged(onLibraryChange);
+  useNewsChanged(onLibraryChange);
   const newsChanges = (useContext(FollowedPeopleContext)?.changes ?? 0)
-    + (useContext(FollowedCompaniesContext)?.changes ?? 0) + progressChanges;
+    + (useContext(FollowedCompaniesContext)?.changes ?? 0) + libraryChanges;
   const seenNewsChanges = useRef(newsChanges);
   useEffect(() => {
     if (newsChanges === seenNewsChanges.current) return;
@@ -136,7 +142,7 @@ function useNotificationsState() {
       // Hidden: the return to the tab sends it, as one request.
       if (isPageVisible()) refresh();
       else pendingRefreshRef.current = true;
-    }, FOLLOW_REFRESH_DEBOUNCE_MS);
+    }, NEWS_REFRESH_DEBOUNCE_MS);
     // A newer change restarts the wait; sign-out or unmount drops it.
     return () => clearTimeout(timer);
   }, [newsChanges, isAuthenticated, refresh]);
