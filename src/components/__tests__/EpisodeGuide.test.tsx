@@ -180,6 +180,16 @@ it("keeps the episode list while progress reloads (Retry)", async () => {
   expect(screen.queryByText("S1 title 3")).not.toBeInTheDocument();
 });
 
+it("keeps hiding by the last known progress while it reloads, and when that fails", async () => {
+  const { rerender } = render(<EpisodeGuide tvId={1} seasons={seasons} progress={at(1, 1)} />);
+  await openList();
+  rerender(<EpisodeGuide tvId={1} seasons={seasons} progress={at(1, 1)} progressLoading />);
+  expect(screen.queryByText("S1 title 3")).not.toBeInTheDocument();
+  rerender(<EpisodeGuide tvId={1} seasons={seasons} progress={at(1, 1)} progressError />);
+  expect(screen.queryByText("S1 title 3")).not.toBeInTheDocument();
+  expect(screen.queryByText(/spoilers aren't hidden/)).not.toBeInTheDocument();
+});
+
 it("shows episodes unhidden with a note when progress failed to load", async () => {
   render(<EpisodeGuide tvId={1} seasons={seasons} progressError />);
   expect(screen.getByText("Couldn't load your progress, so spoilers aren't hidden.")).toBeInTheDocument();
@@ -221,6 +231,30 @@ describe("a season named in the address (show-news-bell)", () => {
     render(<EpisodeGuide tvId={1} seasons={seasons} progress={at(2, 2)} initialSeason={99} />);
     await screen.findByText("3 episodes");
     expect(mockFetch).toHaveBeenLastCalledWith(1, 2);
+  });
+
+  it("switches when a later navigation names a season, and again for the same one", async () => {
+    const guide = (season: number | undefined, key: string) => (
+      <EpisodeGuide tvId={1} seasons={seasons} initialSeason={season} navigationKey={key} />
+    );
+    const { rerender } = render(guide(undefined, "a"));
+    await openList();
+    expect(await screen.findByText("S1 title 1")).toBeInTheDocument();
+
+    // A season not loaded yet shows the skeleton first, so its list starts closed.
+    rerender(guide(3, "b"));
+    await openList();
+    expect(await screen.findByText("S3 title 1")).toBeInTheDocument();
+
+    await chooseSeason(2);
+    await openList();
+    expect(await screen.findByText("S2 title 1")).toBeInTheDocument();
+    // The same bell item again: the address is equal, the navigation is new.
+    rerender(guide(3, "c"));
+    expect(await screen.findByText("S3 title 1")).toBeInTheDocument();
+    // One that names none leaves the season alone.
+    rerender(guide(undefined, "d"));
+    expect(screen.getByText("S3 title 1")).toBeInTheDocument();
   });
 
   it("opens on it without progress too", async () => {

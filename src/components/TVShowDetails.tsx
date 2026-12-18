@@ -374,6 +374,7 @@ const TVShowDetails = ({ tvShow }: Props) => {
                     progressError={epError}
                     watched={watched}
                     initialSeason={namedSeason}
+                    navigationKey={location.key}
                   />
                 ),
               }]}

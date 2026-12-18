@@ -363,6 +363,9 @@ export type PersonalizedRecSection = {
   key: string;
   label: string;
   items: PersonalizedRecItem[];
+  /** "New from" only: the person couldn't be looked up this time, so `items` is
+   *  empty. Read through `resolveFollowedSections()`. */
+  unavailable?: boolean;
 };
 
 export type RecommendationsResponse = {
@@ -995,6 +998,8 @@ export interface NewReleaseNotification {
   /** "digital" only: the user's region has no digital date, so this is the US one. */
   usDate?: boolean;
   isUnread: boolean;
+  /** Opaque: sent back by mark-seen, so exactly what the bell showed is recorded. */
+  seenKey?: string;
 }
 
 export interface NewReleaseNotificationsResponse {
@@ -1005,9 +1010,9 @@ export interface NewReleaseNotificationsResponse {
 export const fetchNewReleaseNotifications = (region: string) =>
   userApi.get<NewReleaseNotificationsResponse>("/notifications/new-releases/", { params: { region } });
 
-/** `region`: the polled one, so the digital releases the bell showed are the ones recorded. */
-export const markNotificationsSeen = (region: string) =>
-  userApi.post("/notifications/mark-seen/", undefined, { params: { region } });
+/** `keys`: the `seenKey`s of the items the bell showed. */
+export const markNotificationsSeen = (keys: string[]) =>
+  userApi.post("/notifications/mark-seen/", { keys });
 
 // ── Muted titles (mute-notification-items) ──────────────────────────────────
 

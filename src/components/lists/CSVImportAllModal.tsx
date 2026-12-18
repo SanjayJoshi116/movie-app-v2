@@ -19,6 +19,7 @@ import { RewatchesContext } from "../../context/RewatchesContext";
 import { AbandonedContext } from "../../context/AbandonedContext";
 import { MutedTitlesContext } from "../../context/MutedTitlesContext";
 import { notifyDismissedChanged } from "../../hooks/useDismissedRecommendations";
+import { notifyEpisodeProgressChanged } from "../../hooks/useEpisodeProgress";
 import { notifyHiddenPeopleChanged } from "../../hooks/useHiddenSuggestions";
 import { lookupImportPosters } from "../../utils/importPosters";
 import { notAddedParts, type LimitedCollection } from "../../utils/importSummary";
@@ -429,6 +430,9 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
       if (source.rewatches.length > 0) void reloadRewatches?.();
       if (source.dismissed.length > 0) notifyDismissedChanged("restored");
       if (source.hiddenPeople.length > 0) notifyHiddenPeopleChanged();
+      // An open TV page would otherwise still offer to start tracking, and
+      // saving that would overwrite the restored position. The bell listens too.
+      if (source.episodeProgress.length > 0) notifyEpisodeProgressChanged();
 
       setResults(sections);
       const anyFailed = sections.some(sectionFailed);

@@ -3,6 +3,28 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.56.5] - 2026-12-18
+
+Fixes from a `/code-review` of the social and notifications module (backlog 99). `/simplify` ran over them (one leftover, backlog 100), then a second `/code-review` (two findings, fixed) and `/security-review` (nothing found). No migration.
+
+### Fixed
+- **Restored episode progress** shows at once on an open TV page, on Up Next and in the bell. Before, the page still offered to start tracking, and saving that replaced the restored position with S1E1.
+- **The bell marks as seen only what it showed.** The app sends the keys of the items on screen (`seenKey`); the server used to record whatever was cached by then, which could include releases the user never saw, or miss ones they did.
+- News that arrives while the bell is being closed shows at once; it used to be dropped until the next 3-minute check.
+- **Upcoming seasons** can't push released titles out of the bell: only the 5 soonest are shown. Specials are no longer announced as "Season 0".
+- Clicking a season or episode in the bell switches the episode guide when that show is already open.
+- "New from" sections follow a changed scope on the Following page, and an unfollow (or a new follow) on For You when coming back within 5 minutes.
+- "New from" sections stay on For You when TMDB can't be reached for a person; the server now names the people it couldn't look up (`unavailable`).
+- **Spoilers stay hidden** on an open TV page while its episode progress reloads (a restored backup, a cleared library, a change in another tab), and if that reload fails.
+- A followed person saved without a name heads their section as "New from Person 287", not "New from ".
+
+### Changed
+- CI runs the TypeScript e2e suite in 5 shards instead of 4: shard 1 had reached 10.1 of its 12 minutes.
+
+### Tests
+- After `/simplify` and the second review (2026-12-18): 12 related Jest suites (201 tests) and 13 related backend test files (239 tests) pass. The live check below was made before those changes.
+- New tests for each fix. Run 2026-12-18: 11 related Jest suites and 9 related backend test files pass, typecheck, lint and ruff are clean. A live check against the dev servers and TMDB (17 checks: restore with the show's page open, bell keys and read state, season switch, scope change, unfollow then back to For You) passes. The full suites and e2e are left to CI.
+
 ## [0.56.4] - 2026-12-18
 
 React Router 7 (backlog 81) and a slow-page-load fix found while checking it (backlog 97). No migration, frontend only. `/simplify` ran first (reuse and efficiency clean; the 97 fix moved to its cause), then `/code-review` (one finding, 98, fixed).

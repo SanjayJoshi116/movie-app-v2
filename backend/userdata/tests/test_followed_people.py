@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
+import requests
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.utils import timezone
@@ -91,6 +92,9 @@ class FollowedPeopleRecommendationsBudgetTests(APITestCase):
 
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertLess(elapsed, 0.5 + 2)
+        # The ones that didn't arrive are named, not left out.
+        self.assertEqual({s["key"] for s in res.data if s.get("unavailable")}, {f"follow-{i}" for i in range(1, 6)})
+        self.assertEqual([i["title"] for s in res.data for i in s["items"]], ["T6"])
         self.assertIsNotNone(credits_cache().get(social_views._credits_key(6)))  # arrived in time: cached
         self.assertIsNone(credits_cache().get(social_views._credits_key(5)))
 
@@ -236,6 +240,13 @@ class NewFromTests(APITestCase):
         ]}
         res = self.client.get("/api/recommendations/followed-people/")
         self.assertEqual(res.data, [])
+
+    @patch("userdata.tmdb_client._get", side_effect=requests.ConnectionError)
+    def test_failed_lookup_is_said_not_left_out(self, _get):
+        res = self.client.get("/api/recommendations/followed-people/")
+        self.assertEqual(res.data, [
+            {"key": "follow-525", "label": "New from A Director", "items": [], "unavailable": True},
+        ])
 
     @patch("userdata.tmdb_client._get")
     def test_talk_show_appearances_are_left_out(self, mock_get):

@@ -94,7 +94,7 @@ Recommendation sections SHALL NOT include a title the user has rated, whether or
 - **THEN** it doesn't appear in any recommendation section
 
 ### Requirement: Followed-people sections show new and upcoming work
-Each "New from {name}" section SHALL list the followed person's titles (acting or any crew job) released in the last two years or dated in the future, newest first, leaving out titles the user has watched. It SHALL NOT require a minimum rating, so new and upcoming titles with few votes are included. Titles with no release date SHALL be left out.
+Each "New from {name}" section SHALL list the followed person's titles (acting or any crew job) released in the last two years or dated in the future, newest first, leaving out titles the user has watched. It SHALL NOT require a minimum rating, so new and upcoming titles with few votes are included. Titles with no release date SHALL be left out. The sections SHALL follow the current follows and scopes each time the For You or Following page is opened, and on the Following page as soon as a scope changes. When a followed person can't be looked up, For You SHALL keep the section it already has for them.
 
 #### Scenario: Upcoming film
 - **WHEN** a followed director has a film dated next year
@@ -107,6 +107,14 @@ Each "New from {name}" section SHALL list the followed person's titles (acting o
 #### Scenario: Nothing recent
 - **WHEN** a followed person has no titles in the last two years or ahead
 - **THEN** no section is shown for them
+
+#### Scenario: Unfollow, then back to For You
+- **WHEN** a user opens For You, unfollows a person on their page, and returns to For You within 5 minutes
+- **THEN** that person's "New from" section is gone, and the other sections are shown without being computed again
+
+#### Scenario: Lookup fails on the way back to For You
+- **WHEN** a user returns to For You within 5 minutes and TMDB fails for a person they still follow
+- **THEN** that person's saved "New from" section stays
 
 ### Requirement: Talk and news appearances don't drive person-based sections
 Person-based sections ("New from {name}" and "Because you like {actor}") SHALL NOT list talk shows or news programmes a person appeared on.

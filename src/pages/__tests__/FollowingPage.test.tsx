@@ -49,3 +49,15 @@ it("refetches recommendations when the followed set changes at the same size", a
   await new Promise((r) => setTimeout(r, 20));
   expect(mockRecs).toHaveBeenCalledTimes(2);
 });
+
+it("refetches recommendations when a follow's scope changes", async () => {
+  mockRecs.mockResolvedValue({ data: [] });
+  mockFollowed.mockReturnValue(followedState([person(1)]));
+  const ui = () => <TestRouter><FollowingPage /></TestRouter>;
+  const { rerender } = render(ui());
+  await waitFor(() => expect(mockRecs).toHaveBeenCalledTimes(1));
+
+  mockFollowed.mockReturnValue(followedState([{ ...person(1), scope: "acting" }]));
+  rerender(ui());
+  await waitFor(() => expect(mockRecs).toHaveBeenCalledTimes(2));
+});

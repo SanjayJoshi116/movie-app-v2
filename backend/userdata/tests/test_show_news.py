@@ -268,3 +268,51 @@ class ShowItemsTests(APITestCase):
         release.set()
         self.assertEqual(res.status_code, 200)
         self.assertLess(elapsed, 1.5)  # one 0.5 s budget, not one per fetch set
+
+    @patch("userdata.tmdb_client._get")
+    def test_only_the_five_soonest_seasons_are_shown(self, _mock_get):
+        for n in range(1, 41):
+            self._track(n, 1, 9, _facts(f"Show {n}", next_=[2, 1, _day(n)]))
+        self._track(50, 3, 3, _facts("Aired", last=[3, 4, _day(-2)]))
+        items = self._items()
+        self.assertEqual([i["id"] for i in items], [5, 4, 3, 2, 1, 50])
+
+    @patch("userdata.tmdb_client._get")
+    def test_specials_are_no_news(self, _mock_get):
+        self._track(1, 3, 3, _facts(next_=[0, 1, _day(5)]))
+        self._track(2, 0, 1, _facts(last=[0, 2, _day(-1)]))
+        self.assertEqual(self._items(), [])
+
+    @patch("userdata.tmdb_client._get")
+    def test_mark_seen_records_only_the_keys_the_client_showed(self, mock_get):
+        self._track(1, 3, 3, _facts(last=[3, 4, _day(-3)], next_=[4, 1, _day(10)]))
+        shown = [i["seenKey"] for i in self._items()]
+        self.assertEqual(shown, ["1:tv:season:4", "1:tv:ep:3:4"])
+        # Cached by another poll after this client's: never on its screen.
+        self._track(2, 1, 1, _facts("Late", last=[1, 2, _day(-1)]))
+        self.assertEqual(self.client.post(MARK_SEEN, {"keys": shown}, format="json").status_code, 204)
+        mock_get.assert_not_called()
+        self.assertEqual({i["seenKey"]: i["isUnread"] for i in self._items()},
+                         {"1:tv:season:4": False, "1:tv:ep:3:4": False, "2:tv:ep:1:2": True})
+
+    @patch("userdata.tmdb_client._get")
+    def test_a_shown_item_is_seen_though_its_facts_expired_since(self, _mock_get):
+        facts = _facts(last=[3, 4, _day(-3)])
+        self._track(1, 3, 3, facts)
+        shown = [i["seenKey"] for i in self._items()]
+        show_cache().clear()
+        self.client.post(MARK_SEEN, {"keys": shown}, format="json")
+        show_cache().set(_show_key(1), facts, 600)
+        self.assertFalse(self._items()[0]["isUnread"])
+
+    def test_malformed_keys_are_refused(self):
+        for keys in (["0:movie"], ["1:person"], ["1"], ["1:tv:ep:3:4:5"], ["x"], "1:movie", ["1:movie"] * 101, [None]):
+            with self.subTest(keys=keys):
+                res = self.client.post(MARK_SEEN, {"keys": keys}, format="json")
+                self.assertEqual(res.status_code, 400)
+        self.assertEqual(NotificationCheckpoint.objects.get(user=self.user).seen_items, [])
+
+    @patch("userdata.tmdb_client._get")
+    def test_every_kind_of_key_the_poll_sends_is_accepted(self, _mock_get):
+        for key in ("12:movie", "12:tv", "7:tv:ep:3:4", "7:tv:season:4", "9:movie:digital:US"):
+            self.assertEqual(self.client.post(MARK_SEEN, {"keys": [key]}, format="json").status_code, 204, key)

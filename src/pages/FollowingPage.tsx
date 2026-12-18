@@ -16,6 +16,7 @@ import { HiddenPeopleSection } from "../components/HiddenPeopleSection";
 import { useHiddenSuggestions } from "../hooks/useHiddenSuggestions";
 import { pageVariants } from "../constants/ui";
 import { LoadError } from "../components/LoadError";
+import { resolveFollowedSections } from "../utils/followedSections";
 import { personLabel } from "../utils/personLabel";
 import { usePageTitle } from "../hooks/usePageTitle";
 
@@ -48,16 +49,16 @@ function FollowingPage() {
     getTitle: (p) => personLabel(p.name, p.personId), // a blank name is searchable as "Person <id>"
   });
 
-  // Keyed on who is followed, not how many: following one person and
-  // unfollowing another must still refetch.
-  const followedKey = followed.map((p) => p.personId).sort((a, b) => a - b).join(",");
+  // Keyed on who is followed and for what, not how many: following one person
+  // and unfollowing another must still refetch, and so must a scope change.
+  const followedKey = followed.map((p) => `${p.personId}:${p.scope}`).sort().join(",");
 
   useEffect(() => {
     if (!followedKey) { setRecSections([]); setRecError(false); return; }
     let cancelled = false;
     setRecError(false);
     fetchFollowedPeopleRecommendations()
-      .then((res) => { if (!cancelled) setRecSections(res.data); })
+      .then((res) => { if (!cancelled) setRecSections(resolveFollowedSections(res.data)); })
       // Say it failed rather than quietly dropping the section.
       .catch(() => { if (!cancelled) { setRecSections([]); setRecError(true); } });
     return () => { cancelled = true; };

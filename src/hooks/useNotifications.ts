@@ -10,6 +10,7 @@ import { useAuth } from "../context/AuthContext";
 import { FollowedPeopleContext } from "../context/FollowedPeopleContext";
 import { FollowedCompaniesContext } from "../context/FollowedCompaniesContext";
 import { isPageVisible } from "../utils/pageVisibility";
+import { useEpisodeProgressChanged } from "./useEpisodeProgress";
 import { useRegion } from "./useRegion";
 
 const POLL_INTERVAL_MS = 3 * 60 * 1000;
@@ -23,34 +24,37 @@ function useNotificationsState() {
   const [items, setItems] = useState<NewReleaseNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [hasError, setHasError] = useState(false);
-  // Bumped by markSeen. A poll that started before the latest mark-seen would
-  // otherwise bring the badge back with the server's pre-mark answer.
-  const seenEpochRef = useRef(0);
+  // The `seenKey`s marked seen this session: a poll that overlaps a mark-seen
+  // can still answer with them unread, which would bring the badge back.
+  const markedRef = useRef(new Set<string>());
   // Only the latest refresh may apply: an earlier one that answers last (a
   // poll, or the refresh for a previous follow) would replace newer results.
   const requestIdRef = useRef(0);
-  // When the last refresh started (0: none this session), and whether a
-  // follow-change refresh fell due while the tab was hidden. A hidden tab sends
-  // nothing; on return it polls once if either says it missed something.
+  // When the last refresh started (0: none this session), and whether an
+  // extra poll (follows or episode progress changed) fell due while the tab was
+  // hidden. A hidden tab sends nothing; on return it polls once if either says
+  // it missed something.
   const lastPollAtRef = useRef(0);
-  const pendingFollowRefreshRef = useRef(false);
+  const pendingRefreshRef = useRef(false);
 
   const refresh = useCallback(async () => {
     lastPollAtRef.current = Date.now();
-    pendingFollowRefreshRef.current = false;
+    pendingRefreshRef.current = false;
     // A poll still in flight at sign-out answers for the previous account:
     // its items reveal whom that account follows.
     const gen = currentSessionGeneration();
-    const seenEpoch = seenEpochRef.current;
     const requestId = ++requestIdRef.current;
     try {
       const { data } = await fetchNewReleaseNotifications(region);
-      if (!isCurrentSession(gen) || seenEpoch !== seenEpochRef.current || requestId !== requestIdRef.current) return;
+      if (!isCurrentSession(gen) || requestId !== requestIdRef.current) return;
       // Defensive: an unmocked/misconfigured route or unexpected backend
-      // response could return something other than {items, unreadCount} —
+      // response could return something other than {items}:
       // fall back rather than let a downstream .map() throw on undefined.
-      setItems(data.items ?? []);
-      setUnreadCount(data.unreadCount ?? 0);
+      const next = (data.items ?? []).map((i) => (
+        i.seenKey && markedRef.current.has(i.seenKey) ? { ...i, isUnread: false } : i
+      ));
+      setItems(next);
+      setUnreadCount(next.filter((i) => i.isUnread).length);
       setHasError(false);
     } catch {
       if (!isCurrentSession(gen) || requestId !== requestIdRef.current) return;
@@ -66,7 +70,8 @@ function useNotificationsState() {
       setItems([]);
       setUnreadCount(0);
       setHasError(false);
-      pendingFollowRefreshRef.current = false;
+      pendingRefreshRef.current = false;
+      markedRef.current = new Set();
       return;
     }
     lastPollAtRef.current = 0;
@@ -93,7 +98,7 @@ function useNotificationsState() {
         return;
       }
       const elapsed = Date.now() - lastPollAtRef.current;
-      if (pendingFollowRefreshRef.current || elapsed >= POLL_INTERVAL_MS) {
+      if (pendingRefreshRef.current || elapsed >= POLL_INTERVAL_MS) {
         refresh();
         schedule(POLL_INTERVAL_MS);
       } else if (timer === null) {
@@ -112,41 +117,44 @@ function useNotificationsState() {
     };
   }, [isAuthenticated, refresh]);
 
-  // A follow or unfollow (or a restore) changes what's news: refresh soon,
-  // not at the next 3-minute tick. Debounced, so a burst of follows is one
-  // request and stays under the notifications rate limit. Read straight from
-  // the context, because useFollowedPeople() would start that provider's lazy fetch.
-  // Studio follows (follow-studios) count too: both counters only grow, so their sum does.
-  const followChanges = (useContext(FollowedPeopleContext)?.changes ?? 0)
-    + (useContext(FollowedCompaniesContext)?.changes ?? 0);
-  const seenFollowChanges = useRef(followChanges);
+  // A follow or unfollow, or episode progress restored or cleared, changes
+  // what's news: refresh soon, not at the next 3-minute tick. Debounced, so a
+  // burst of changes is one request and stays under the notifications rate
+  // limit. Follows are read straight from the context, because
+  // useFollowedPeople() would start that provider's lazy fetch. Studio follows
+  // (follow-studios) count too: every counter only grows, so their sum does.
+  const [progressChanges, setProgressChanges] = useState(0);
+  useEpisodeProgressChanged(useCallback(() => setProgressChanges((c) => c + 1), []));
+  const newsChanges = (useContext(FollowedPeopleContext)?.changes ?? 0)
+    + (useContext(FollowedCompaniesContext)?.changes ?? 0) + progressChanges;
+  const seenNewsChanges = useRef(newsChanges);
   useEffect(() => {
-    if (followChanges === seenFollowChanges.current) return;
-    seenFollowChanges.current = followChanges;
+    if (newsChanges === seenNewsChanges.current) return;
+    seenNewsChanges.current = newsChanges;
     if (!isAuthenticated) return;
     const timer = setTimeout(() => {
       // Hidden: the return to the tab sends it, as one request.
       if (isPageVisible()) refresh();
-      else pendingFollowRefreshRef.current = true;
+      else pendingRefreshRef.current = true;
     }, FOLLOW_REFRESH_DEBOUNCE_MS);
     // A newer change restarts the wait; sign-out or unmount drops it.
     return () => clearTimeout(timer);
-  }, [followChanges, isAuthenticated, refresh]);
+  }, [newsChanges, isAuthenticated, refresh]);
 
   const markSeen = useCallback(async () => {
-    seenEpochRef.current += 1;
+    const keys = items.flatMap((i) => (i.seenKey ? [i.seenKey] : []));
+    const marked = markedRef.current;
+    const added = keys.filter((key) => !marked.has(key));
+    added.forEach((key) => marked.add(key));
     setUnreadCount(0);
     setItems((prev) => prev.map((i) => ({ ...i, isUnread: false })));
     try {
-      await markNotificationsSeen(region);
+      await markNotificationsSeen(keys);
     } catch {
       // best-effort — a failed mark-seen just means the badge may reappear next poll
-    } finally {
-      // Again once the server has it: a poll that started while the POST was in
-      // flight can still get the pre-mark answer.
-      seenEpochRef.current += 1;
+      added.forEach((key) => marked.delete(key));
     }
-  }, [region]);
+  }, [items]);
 
   // Polls now (a mute or unmute changed what's news); only the latest answer applies.
   const refreshNow = useCallback(() => {

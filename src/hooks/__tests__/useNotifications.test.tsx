@@ -2,6 +2,7 @@ import React from "react";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { fetchNewReleaseNotifications, markNotificationsSeen } from "../../api/userApi";
 import { FOLLOW_REFRESH_DEBOUNCE_MS, NotificationsProvider, useNotifications } from "../useNotifications";
+import { notifyEpisodeProgressChanged } from "../useEpisodeProgress";
 import { AuthContext } from "../../context/AuthContext";
 import { UIContext } from "../../context/UIContext";
 import type { UIContextType } from "../../types";
@@ -30,7 +31,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) =>
   React.createElement(AuthContext.Provider, { value: auth }, React.createElement(NotificationsProvider, null, children));
 
 const unread = {
-  items: [{ id: 1, type: "movie", title: "New One", posterPath: null, releaseDate: "2026-10-01", personName: "P", isUnread: true }],
+  items: [{ id: 1, type: "movie", title: "New One", posterPath: null, releaseDate: "2026-10-01", personName: "P", seenKey: "1:movie", isUnread: true }],
   unreadCount: 1,
 };
 
@@ -40,28 +41,41 @@ describe("useNotifications", () => {
     mockMarkSeen.mockReset().mockResolvedValue({});
   });
 
-  it("ignores a poll that was in flight when the user marked seen", async () => {
-    let resolvePoll!: (v: unknown) => void;
-    mockPoll.mockReturnValueOnce(new Promise((res) => { resolvePoll = res; }));
+  it("keeps marked items read when a poll in flight still answers with them unread, and adds its news", async () => {
+    mockPoll.mockResolvedValueOnce({ data: unread });
     const { result } = renderHook(() => useNotifications(), { wrapper });
-    await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.unreadCount).toBe(1));
 
+    let answerPoll!: (v: unknown) => void;
+    mockPoll.mockReturnValueOnce(new Promise((res) => { answerPoll = res; }));
+    act(() => result.current.refresh());
     await act(async () => { await result.current.markSeen(); });
-    await act(async () => { resolvePoll({ data: unread }); });
+    const late = { ...unread.items[0], id: 2, seenKey: "2:movie" };
+    await act(async () => { answerPoll({ data: { items: [late, ...unread.items], unreadCount: 2 } }); });
 
-    expect(result.current.unreadCount).toBe(0);
-    expect(result.current.items).toEqual([]);
+    expect(result.current.items.map((i) => [i.id, i.isUnread])).toEqual([[2, true], [1, false]]);
+    expect(result.current.unreadCount).toBe(1);
+    expect(mockPoll).toHaveBeenCalledTimes(2);
   });
 
-  it("sends the region with the poll and mark-seen, and polls again when it changes", async () => {
+  it("shows items unread again when marking them failed", async () => {
+    mockPoll.mockResolvedValue({ data: unread });
+    const { result } = renderHook(() => useNotifications(), { wrapper });
+    await waitFor(() => expect(result.current.unreadCount).toBe(1));
+    mockMarkSeen.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => { await result.current.markSeen(); });
+    expect(result.current.unreadCount).toBe(0);
+    act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.unreadCount).toBe(1));
+  });
+
+  it("sends the region with the poll, and polls again when it changes", async () => {
     mockPoll.mockResolvedValue({ data: unread });
     let region = "DE";
     const regionWrapper = ({ children }: { children: React.ReactNode }) =>
       React.createElement(UIContext.Provider, { value: { region } as UIContextType }, wrapper({ children }));
-    const { result, rerender } = renderHook(() => useNotifications(), { wrapper: regionWrapper });
+    const { rerender } = renderHook(() => useNotifications(), { wrapper: regionWrapper });
     await waitFor(() => expect(mockPoll).toHaveBeenCalledWith("DE"));
-    await act(async () => { await result.current.markSeen(); });
-    expect(mockMarkSeen).toHaveBeenCalledWith("DE");
 
     region = "IN";
     rerender();
@@ -69,12 +83,12 @@ describe("useNotifications", () => {
     expect(mockPoll).toHaveBeenCalledTimes(2);
   });
 
-  it("ignores a poll that started while the mark-seen request was in flight", async () => {
+  it("keeps the badge cleared for a poll that started while the mark-seen request was in flight", async () => {
     jest.useFakeTimers();
     try {
-      mockPoll.mockResolvedValueOnce({ data: { items: [], unreadCount: 0 } });
+      mockPoll.mockResolvedValueOnce({ data: unread });
       const { result } = renderHook(() => useNotifications(), { wrapper });
-      await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(result.current.unreadCount).toBe(1));
 
       let finishMark!: (v: unknown) => void;
       mockMarkSeen.mockReturnValueOnce(new Promise((res) => { finishMark = res; }));
@@ -92,6 +106,14 @@ describe("useNotifications", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("sends the keys of the items on screen with mark-seen", async () => {
+    mockPoll.mockResolvedValue({ data: unread });
+    const { result } = renderHook(() => useNotifications(), { wrapper });
+    await waitFor(() => expect(result.current.unreadCount).toBe(1));
+    await act(async () => { await result.current.markSeen(); });
+    expect(mockMarkSeen).toHaveBeenCalledWith(["1:movie"]);
   });
 
   it("applies a poll when nothing was marked seen meanwhile", async () => {
@@ -133,6 +155,14 @@ describe("refresh after a follow change", () => {
     act(() => { jest.advanceTimersByTime(FOLLOW_REFRESH_DEBOUNCE_MS - 1); });
     expect(mockPoll).toHaveBeenCalledTimes(1);
     act(() => { jest.advanceTimersByTime(1); });
+    await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(2));
+  });
+
+  it("polls again shortly after episode progress was restored or cleared", async () => {
+    renderWithFollows();
+    await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(1));
+    act(() => notifyEpisodeProgressChanged());
+    act(() => { jest.advanceTimersByTime(FOLLOW_REFRESH_DEBOUNCE_MS); });
     await waitFor(() => expect(mockPoll).toHaveBeenCalledTimes(2));
   });
 

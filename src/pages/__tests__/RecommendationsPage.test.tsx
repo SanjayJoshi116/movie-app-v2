@@ -220,6 +220,50 @@ describe("seed count from the server", () => {
   });
 });
 
+describe("New from sections on a return visit", () => {
+  const save = () => sessionStorage.setItem("cinedb_recommendations", JSON.stringify({
+    sections: [section("a", "Kept Pick")], personalizedSections: [],
+    followedSections: [section("f", "Unfollowed Film")], seedCount: 3,
+    scrollY: 0, ts: Date.now(), complete: true,
+  }));
+
+  it("are asked again, and the computed groups aren't", async () => {
+    save();
+    mockFollowed.mockResolvedValue({ data: [] });
+    renderPage();
+    await waitFor(() => expect(screen.queryByText("Unfollowed Film")).toBeNull());
+    expect(screen.getByText("Kept Pick")).toBeInTheDocument();
+    expect(mockFollowed).toHaveBeenCalledTimes(1);
+    expect(mockForYou).not.toHaveBeenCalled();
+    expect(mockPersonalized).not.toHaveBeenCalled();
+  });
+
+  it("stay for a person the server couldn't look up, and go for one no longer followed", async () => {
+    sessionStorage.setItem("cinedb_recommendations", JSON.stringify({
+      sections: [section("a", "Kept Pick")], personalizedSections: [],
+      followedSections: [section("follow-1", "Saved Film"), section("follow-2", "Unfollowed Film")], seedCount: 3,
+      scrollY: 0, ts: Date.now(), complete: true,
+    }));
+    mockFollowed.mockResolvedValue({ data: [
+      { key: "follow-1", label: "New from A", items: [], unavailable: true },
+      { key: "follow-3", label: "New from C", items: [], unavailable: true },
+    ] });
+    renderPage();
+    await waitFor(() => expect(screen.queryByText("Unfollowed Film")).toBeNull());
+    expect(screen.getByText("Saved Film")).toBeInTheDocument();
+    expect(screen.queryByText("New from C")).toBeNull();
+  });
+
+  it("stay as saved when asking fails", async () => {
+    save();
+    mockFollowed.mockRejectedValue(new Error("offline"));
+    renderPage();
+    await waitFor(() => expect(mockFollowed).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText("Unfollowed Film")).toBeInTheDocument();
+  });
+});
+
 // write-feedback: card buttons run the action they show, never a toggle.
 describe("card writes", () => {
   const readyWith = (title: string) => {

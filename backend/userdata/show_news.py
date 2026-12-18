@@ -12,6 +12,7 @@ from datetime import datetime
 from . import tmdb_client
 from .deadline_fetch import DeadlineFetcher
 from .models import EpisodeProgress, WatchedEntry
+from .social_views import parse_day
 
 SHOW_STATUS_TTL = 6 * 60 * 60
 # Facts older than that still answer when TMDB can't: as long as the proxy
@@ -37,6 +38,15 @@ def tracked_shows(user):
         user=user, media_type="tv", media_id__in=[r.show_id for r in rows],
     ).values_list("media_id", flat=True))
     return [r for r in rows if r.show_id not in watched]
+
+
+def regular_episode(episode):
+    """A facts episode as (season, episode, day), or None for a missing one or a
+    special. Shared by the bell and Up Next."""
+    if not episode or episode[0] < 1:
+        return None
+    day = parse_day(episode[2])
+    return None if day is None else (episode[0], episode[1], day)
 
 
 # Versioned, so a change to the cleaned shape is never read from an old entry.

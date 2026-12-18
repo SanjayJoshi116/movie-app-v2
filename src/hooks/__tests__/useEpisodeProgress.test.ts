@@ -217,4 +217,33 @@ describe("progress changed elsewhere", () => {
     await waitFor(() => expect(result.current.progress).toBeNull());
     expect(result.current.loading).toBe(false);
   });
+
+  it("keeps the last known progress while it reloads, and when that fails (spoiler-shield)", async () => {
+    mockGet.mockResolvedValueOnce(progress(1396, 2, 3));
+    const seen: unknown[] = [];
+    const { result } = renderHook(() => {
+      const r = useEpisodeProgress(1396);
+      seen.push(r.progress);
+      return r;
+    }, { wrapper });
+    await waitFor(() => expect(result.current.progress).not.toBeNull());
+    seen.length = 0;
+    mockGet.mockRejectedValueOnce(new Error("500"));
+    act(() => notifyEpisodeProgressChanged());
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current.error).toBe(true));
+    expect(seen.every((p) => p !== null)).toBe(true);
+  });
+
+  it("drops the progress at sign-out", async () => {
+    mockGet.mockResolvedValue(progress(1396, 2, 3));
+    let signedIn = true;
+    const authWrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(AuthContext.Provider, { value: { ...auth, isAuthenticated: signedIn } }, children);
+    const { result, rerender } = renderHook(() => useEpisodeProgress(1396), { wrapper: authWrapper });
+    await waitFor(() => expect(result.current.progress).not.toBeNull());
+    signedIn = false;
+    rerender();
+    expect(result.current.progress).toBeNull();
+  });
 });

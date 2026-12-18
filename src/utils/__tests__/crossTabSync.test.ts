@@ -30,7 +30,7 @@ describe("collectionsForWrite", () => {
     ["post", "/my-services/", ["services"]],
     ["delete", "/my-services/8/", ["services"]],
     ["post", "/my-services/bulk/", ["services"]],
-    ["post", "/episode-progress/1396/", ["episodeProgress", "notifications"]],
+    ["post", "/episode-progress/1396/", ["episodeProgress"]],
     ["post", "/notifications/mark-seen/", ["notifications"]],
     ["delete", "/notifications/muted/movie/5/", ["muted", "notifications"]],
     ["post", "/recommendations/dismissed/", ["dismissed"]],

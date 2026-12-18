@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userApi, { bindSessionUser } from "../../api/userApi";
 import CSVUploadModal from "../CSVUploadModal";
 import CSVListImportModal from "../lists/CSVListImportModal";
@@ -7,6 +7,7 @@ import CSVImportAllModal from "../lists/CSVImportAllModal";
 import { lookupImportPosters } from "../../utils/importPosters";
 import type { BackupContents } from "../../utils/backup";
 import type { AccountSnapshot } from "../../utils/backupDiff";
+import { useEpisodeProgressChanged } from "../../hooks/useEpisodeProgress";
 import { personLabel } from "../../utils/personLabel";
 import { parseBackupCSV } from "../../utils/csvParse";
 import { fetchMoviePoster } from "../../api/tmdb";
@@ -421,6 +422,17 @@ describe("backup restore", () => {
       expect.objectContaining({ mediaId: 2, posterPath: "/t.jpg", voteAverage: 6.5 }),
       expect.objectContaining({ mediaId: 3, posterPath: "/own.jpg", voteAverage: 0 }),
     ]);
+  });
+
+  it.each([1, 0])("with %s restored positions, tells episode progress listeners as many times", async (count) => {
+    const changed = jest.fn();
+    renderHook(() => useEpisodeProgressChanged(changed));
+    moviePoster.mockResolvedValue({ data: { poster_path: "/t.jpg", vote_average: 5 } });
+    await restoreWithRealLookup({
+      watchlist: [{ mediaId: 1, type: "movie", title: "A", posterPath: "/p.jpg", voteAverage: 7 }],
+      episodeProgress: [{ showId: 1396, season: 3, episode: 5 }].slice(0, count),
+    } as unknown as Partial<BackupContents>);
+    expect(changed).toHaveBeenCalledTimes(count);
   });
 
   // data-backup: one lookup per title, and the note counts titles.

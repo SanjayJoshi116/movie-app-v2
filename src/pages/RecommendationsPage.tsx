@@ -10,6 +10,7 @@ import { useMuteTitle } from "../hooks/useMuteTitle";
 import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { useMuteActions } from "../context/MutedTitlesContext";
 import type { MediaType } from "../types";
+import { resolveFollowedSections } from "../utils/followedSections";
 import { getApiError } from "../utils/apiError";
 import { RateQueuePrompt } from "../components/RateQueuePrompt";
 import {
@@ -436,7 +437,17 @@ function RecommendationsPage() {
   // Runs once per visit (and per Retry), never on library changes: marking a
   // card watched here must not refetch and reshuffle every group.
   useEffect(() => {
-    if (hasFetched.current) return;
+    if (hasFetched.current) {
+      // A saved snapshot stands for the computed groups only. Follows and their
+      // scopes change on other pages (the cards link there), so "New from" is
+      // asked again on every visit, behind the saved sections; a failure keeps
+      // them, and so does one person's failed lookup for theirs.
+      let left = false;
+      fetchFollowedPeopleRecommendations()
+        .then((res) => { if (!left) setFollowedSections((saved) => resolveFollowedSections(res.data, saved)); })
+        .catch(() => { /* the saved sections stay */ });
+      return () => { left = true; };
+    }
     hasFetched.current = true;
     setFailedGroups(NO_FAILED_GROUPS);
     let cancelled = false;
@@ -498,7 +509,7 @@ function RecommendationsPage() {
     );
 
     fetchFollowedPeopleRecommendations()
-      .then(res => { if (!cancelled) { setFollowedSections(res.data); setFollowedAnswered(true); } })
+      .then(res => { if (!cancelled) { setFollowedSections((saved) => resolveFollowedSections(res.data, saved)); setFollowedAnswered(true); } })
       .catch(() => { if (!cancelled) fail("followed"); })
       .finally(done);
 

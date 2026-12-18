@@ -139,10 +139,9 @@ Every module in the Modules table was reviewed with `/code-review high` (plus `/
 | F4 Components | low | 61 | `fix-components-sweep-f4` | 0.31.12 |
 | F5 Shell & theme | low | 62 | `fix-shell-sweep-f5` | 0.31.13 |
 
-Left over (none is a known open bug; BUG_BACKLOG "Open: none"):
-- **B4 post-fix review** (optional). Social & notifications never got its own post-fix `/code-review`: it was started and stopped, and F2's review covered only part of it.
+Left over (the one open bug is BUG_BACKLOG 100, the bell in the tab that made a change):
+- **B4 post-fix review**: done 2026-12-18, ten findings, and two more from a second review of the fixes, all fixed in 0.56.5 (BUG_BACKLOG 99).
 - **Deploy checks.** I1's Docker parts and gunicorn `gthread` were only checked statically. CI's `docker` job and the first real deploy confirm them (resolver after a backend recreate, healthcheck, background startup steps).
-- **One TMDB fetch per watched title per refresh** (M, BUG_BACKLOG "Deferred"). `_fill_media_cache` and `backfill_entries` each fetch the title and take a budget unit; one appended details call could fill both stores.
 
 ### B1 Auth & account (0.34.0, 0.35.0 and 0.36.0, 2026-12-08 to 2026-12-09)
 

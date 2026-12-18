@@ -18,8 +18,8 @@ from .models import (
     MEDIA_TYPES, FollowedCompany, FollowedPerson, MutedTitle, NotificationCheckpoint,
 )
 from .pagination import DefaultPagination
-from .serializers import BulkMutedTitleSerializer, MutedTitleSerializer, request_region
-from .show_news import FETCHER as SHOW_FETCHER, SHOW_NEWS_MAX_FETCH, tracked_shows
+from .serializers import BulkMutedTitleSerializer, MarkSeenSerializer, MutedTitleSerializer, request_region
+from .show_news import FETCHER as SHOW_FETCHER, SHOW_NEWS_MAX_FETCH, regular_episode, tracked_shows
 from .social_views import (
     _fetch_followed_people_credits, cached_recent_credits, credit_date, credit_ids, credit_item, credits_in_scope,
     muted_keys, parse_day, person_name, watched_keys_for,
@@ -51,6 +51,9 @@ class NotificationsThrottle(UserRateThrottle):
 
 # Releases one followed studio adds to the bell at most (newest first).
 STUDIO_ITEMS_MAX = 3
+# Upcoming seasons the bell shows at most (the soonest). They are dated in the
+# future, so newest first they would push what is already out past MAX_ITEMS.
+SEASON_ITEMS_MAX = 5
 
 
 def _seen_keys(seen_items):
@@ -95,21 +98,21 @@ def _title_base(media_id, media_type, facts):
 
 def _season_item(show_id, facts, today):
     """(item, key) when the show's next episode is a season's first, dated
-    today or later, else None."""
-    upcoming = facts.get("next")
-    starts = parse_day(upcoming[2]) if upcoming and upcoming[1] == 1 else None
-    if starts is None or starts < today:
+    today or later, else None. Specials (season 0) aren't a season start."""
+    upcoming = regular_episode(facts.get("next"))
+    if upcoming is None or upcoming[1] != 1 or upcoming[2] < today:
         return None
+    season, _episode, starts = upcoming
     return ({
-        **_title_base(show_id, "tv", facts), "kind": "season", "releaseDate": upcoming[2], "season": upcoming[0],
-    }, (show_id, f"tv:season:{upcoming[0]}"))
+        **_title_base(show_id, "tv", facts), "kind": "season", "releaseDate": starts.isoformat(), "season": season,
+    }, (show_id, f"tv:season:{season}"))
 
 
 def _show_items(rows, facts, today):
     """[(item, key)] of show news: a new-episode item when the latest aired
     episode is past the user's progress and aired in the window, a season item
     when the next episode is a season's first, dated today or later. Episodes
-    are named by number only (spoilers). Keys carry a string second slot, so
+    are named by number only (spoilers); specials are left out, as on Up Next. Keys carry a string second slot, so
     they never collide with a release's (id, "tv")."""
     cutoff = today - timedelta(days=NEW_RELEASE_WINDOW_DAYS)
     items = []
@@ -118,15 +121,14 @@ def _show_items(rows, facts, today):
         if not f:
             continue
         base = _title_base(row.show_id, "tv", f)
-        last = f.get("last")
-        if last and (last[0], last[1]) > (row.season_number, row.episode_number):
-            aired = parse_day(last[2])
-            if aired is not None and cutoff <= aired <= today:
-                item = {**base, "kind": "episode", "releaseDate": last[2], "season": last[0], "episode": last[1]}
-                items.append((item, (row.show_id, f"tv:ep:{last[0]}:{last[1]}")))
-        season = _season_item(row.show_id, f, today)
-        if season is not None:
-            items.append(season)
+        last = regular_episode(f.get("last"))
+        if last and last[:2] > (row.season_number, row.episode_number) and cutoff <= last[2] <= today:
+            season, episode, aired = last
+            item = {**base, "kind": "episode", "releaseDate": aired.isoformat(), "season": season, "episode": episode}
+            items.append((item, (row.show_id, f"tv:ep:{season}:{episode}")))
+        starting = _season_item(row.show_id, f, today)
+        if starting is not None:
+            items.append(starting)
     return items
 
 
@@ -211,13 +213,18 @@ def _studio_items(studios, news, today, hidden, taken, per_studio=STUDIO_ITEMS_M
 def _all_items(results, today, hidden, show_rows, facts, studios, news, watchlist, limit=MAX_ITEMS):
     """Release items, show news, studio news and the `watchlist` items together, newest first, at
     most `limit`. `hidden`: watched and muted keys; a muted show has no show
-    news either. A tracked show's season start is its watchlist item too: shown once."""
+    news either. A tracked show's season start is its watchlist item too: shown once.
+    Only the SEASON_ITEMS_MAX soonest season starts are kept."""
     show_rows = [r for r in show_rows if (r.show_id, "tv") not in hidden]
     releases = _window_items(results, today, hidden, limit=None)
     taken = {key for _item, key in releases}
     items = releases + _show_items(show_rows, facts, today) + _studio_items(studios, news, today, hidden, taken)
     keys = {key for _item, key in items}
     items += [pair for pair in watchlist if pair[1] not in keys]
+    seasons = sorted((pair for pair in items if pair[0]["kind"] == "season"),
+                     key=lambda pair: (pair[0]["releaseDate"], pair[1]))
+    later = {key for _item, key in seasons[SEASON_ITEMS_MAX:]}
+    items = [pair for pair in items if pair[1] not in later]
     items.sort(key=lambda pair: pair[0]["releaseDate"], reverse=True)
     return items if limit is None else items[:limit]
 
@@ -272,45 +279,53 @@ def new_release_notifications(request):
         def is_unread(_item, key):
             return key not in seen
 
-    items = [{**item, "isUnread": is_unread(item, key)}
+    # `seenKey`: what the client sends back to mark-seen for an item it showed.
+    items = [{**item, "seenKey": f"{key[0]}:{key[1]}", "isUnread": is_unread(item, key)}
              for item, key in _all_items(results, today, hidden, show_rows, facts, studios, news, watchlist)]
     unread_count = sum(1 for i in items if i["isUnread"])
 
     return Response({"items": items, "unreadCount": unread_count})
 
 
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
-def mark_notifications_seen(request):
-    region = request_region(request)
-    # The notifications a poll shows now (cached summaries only, no TMDB call:
-    # a poll shows only cached people anyway), then everything seen before:
-    # a person whose summary isn't cached right now keeps their seen titles.
-    # One not among them later, a title TMDB adds late included, is unread
-    # whatever its date. Titles in the window hidden only because they're
-    # watched are recorded too (after the shown ones), so unmarking one later
-    # doesn't bring it back as unread, studio titles included. Show news is recorded from saved show
-    # facts only, never TMDB.
-    today = local_today(request)
-    followed = list(FollowedPerson.objects.filter(user=request.user))
-    summaries = cached_recent_credits([fp.person_id for fp in followed])
-    results = [(fp, summaries.get(fp.person_id, [])) for fp in followed]
+def _shown_now(request, region, today, results, studios, news):
+    """The keys a poll would show from what is cached now, never TMDB."""
     show_rows = tracked_shows(request.user)
     entries = _watchlist_entries(request.user)
     # One read of each fetcher's cache: a show both tracked and on the watchlist is read once.
     cached = read_cached([(SHOW_FETCHER, r.show_id) for r in show_rows] + fact_keys(entries))
-    facts = cached.get(SHOW_FETCHER, {})
+    watchlist = _watchlist_items(entries, facts_by_title(entries, cached), region, today, request_tz(request))
+    # Muted titles are never shown, so never recorded.
+    hidden = _hidden_keys(request.user, credit_ids(results) | {r.show_id for r in show_rows} | _studio_ids(news))
+    return [key for _item, key in _all_items(
+        results, today, hidden, show_rows, cached.get(SHOW_FETCHER, {}), studios, news, watchlist,
+    )]
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mark_notifications_seen(request):
+    region = request_region(request)
+    body = MarkSeenSerializer(data=request.data)
+    body.is_valid(raise_exception=True)
+    # Recorded: the notifications the client showed (`keys`), since the cache may
+    # have changed since its poll; without them (a tab from before they were
+    # sent), what a poll shows now. Then titles in the window hidden only because
+    # they're watched, studio titles included, so unmarking one later doesn't
+    # bring it back as unread. Then everything seen before: a person whose summary
+    # isn't cached right now keeps their seen titles. Anything else is unread
+    # later, whatever its date.
+    today = local_today(request)
+    # The poll's order: items tied on a date must fall the same side of MAX_ITEMS.
+    followed = list(FollowedPerson.objects.filter(user=request.user).order_by("-followed_at", "-id"))
+    summaries = cached_recent_credits([fp.person_id for fp in followed])
+    results = [(fp, summaries.get(fp.person_id, [])) for fp in followed]
     # Studio news from the cache only, like show facts.
     studios = _studios(request.user)
     news = cached_companies([fc.company_id for fc in studios]) if studios else {}
-    # One watched and one muted query over every source's ids.
-    ids = credit_ids(results) | {r.show_id for r in show_rows} | _studio_ids(news)
-    watched = watched_keys_for(request.user, ids)
-    watchlist = _watchlist_items(entries, facts_by_title(entries, cached), region, today, request_tz(request))
-    # Muted titles are never shown, so never recorded.
-    shown = [key for _item, key in _all_items(
-        results, today, watched | muted_keys(request.user, ids), show_rows, facts, studios, news, watchlist,
-    )]
+    watched = watched_keys_for(request.user, credit_ids(results) | _studio_ids(news))
+    shown = body.validated_data.get("keys")
+    if shown is None:
+        shown = _shown_now(request, region, today, results, studios, news)
     window = _window_items(results, today, set(), limit=None)
     window += _studio_items(studios, news, today, set(), set(), per_studio=None)
     hidden = list(dict.fromkeys(key for _item, key in window if key in watched))

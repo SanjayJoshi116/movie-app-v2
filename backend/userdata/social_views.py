@@ -467,13 +467,18 @@ def muted_keys(user, ids):
     return set(MutedTitle.objects.filter(user=user, media_id__in=ids).values_list("media_id", "media_type"))
 
 
+# The credits of a person whose lookup failed or wasn't made in this call: reads
+# as no credits, and `is NOT_FETCHED` tells it from a person who has none.
+NOT_FETCHED = ()
+
+
 def _fetch_followed_people_credits(user, limit=None, max_fetch=None, budget_seconds=None, summary_only=False,
                                    deadline=None):
     """Fetch TMDB credits (acting and crew) for a user's followed people (all of them, or the
     `limit` most recently followed). Returns [(FollowedPerson, cast_list)];
-    cast_list is [] for a person whose TMDB fetch failed (or wasn't fetched this
-    call), so callers never need to special-case a failure separately from
-    "no credits".
+    cast_list is NOT_FETCHED (empty) for a person whose TMDB fetch failed (or
+    wasn't fetched this call), so only a caller that cares has to tell a failure
+    from "no credits".
 
     Credits are cached per person (shared by every follower) for
     PERSON_CREDITS_TTL, each as soon as it arrives. Failures are never cached,
@@ -549,7 +554,7 @@ def _fetch_followed_people_credits(user, limit=None, max_fetch=None, budget_seco
                     _late_pending.add(future)
                 future.add_done_callback(_keep_late)
 
-    return [(fp, cached.get(key(fp.person_id), [])) for fp in followed]
+    return [(fp, cached.get(key(fp.person_id), NOT_FETCHED)) for fp in followed]
 
 
 class FollowedRecsThrottle(UserRateThrottle):
@@ -574,6 +579,12 @@ def followed_people_recommendations(request):
     today = timezone.now().date()
     sections = []
     for fp, cast in results:
+        # Keyed by TMDB id: two followed people can share a name.
+        section = {"key": f"follow-{fp.person_id}", "label": f"New from {person_name(fp)}", "items": []}
+        if cast is NOT_FETCHED:
+            # Said, not left out: the page keeps the section it has for them.
+            sections.append({**section, "unavailable": True})
+            continue
         dated = []
         # (id, type): a movie and a TV show can share a TMDB id.
         seen = set()
@@ -588,8 +599,7 @@ def followed_people_recommendations(request):
         dated.sort(key=lambda x: x[0], reverse=True)
         items = [item for _, item in dated[:12]]
         if items:
-            # Keyed by TMDB id: two followed people can share a name.
-            sections.append({"key": f"follow-{fp.person_id}", "label": f"New from {fp.name}", "items": items})
+            sections.append({**section, "items": items})
 
     return Response(sections)
 

@@ -97,7 +97,7 @@ The notifications endpoint SHALL respond within a fixed time budget that is shor
 - **THEN** those people's credits are cached, and the next poll doesn't fetch them again
 
 ### Requirement: Marking seen is not undone by an earlier poll
-After notifications are marked seen, a poll response for a request that started before the mark-seen request finished SHALL NOT bring back the unread badge or unread state. A poll that starts after the mark-seen request finished SHALL be shown as usual.
+After notifications are marked seen, a poll response for a request that started before the mark-seen request finished SHALL NOT bring back the unread badge or unread state. A poll that starts after the mark-seen request finished SHALL be shown as usual. Other notifications in such a response SHALL be shown at once, unread if the server says so.
 
 #### Scenario: Poll in flight while closing the dropdown
 - **WHEN** a notifications poll is in flight, the user closes the dropdown (marking items seen), and the poll then responds with those items as unread
@@ -105,7 +105,7 @@ After notifications are marked seen, a poll response for a request that started 
 
 #### Scenario: Poll starts while the mark-seen request is in flight
 - **WHEN** the user closes the dropdown, a poll starts before the mark-seen request has finished, and the server answers that poll with the items still unread
-- **THEN** the badge stays cleared, and the next poll after the mark-seen request finished is shown as usual
+- **THEN** the badge stays cleared, and anything new in that answer is shown as unread
 
 ### Requirement: Notifications follow the user's follows and skip watched titles
 Following or unfollowing a person, or restoring follows from a backup, SHALL update the notifications shortly after the change succeeds, without waiting for the next scheduled check. Several follow changes in quick succession SHALL lead to one update, not one each. An update SHALL NOT be replaced by the answer to an earlier check that arrives after it. Notifications SHALL NOT include titles the user has already marked watched.
@@ -168,7 +168,7 @@ For a follow whose scope is `all`, a followed person's new releases SHALL includ
 - **THEN** the talk show doesn't appear in the notifications
 
 ### Requirement: Unread means not seen at the last mark-seen
-Marking notifications seen SHALL remember the notifications the user was shown at that moment (the ones a poll returns), in addition to every notification remembered by earlier mark-seens. On later polls, a notification SHALL be unread exactly when it isn't remembered, whatever its release date. A notification the user had when they marked seen SHALL stay read, even if that person's credits couldn't be looked up at the time of a later mark-seen. A notification the poll didn't return SHALL NOT be marked seen by it. A user who hasn't marked notifications seen since this rule took effect SHALL keep the previous rule (unread when released after the last mark-seen day) until their next mark-seen. The remembered set SHALL be bounded, keeping the most recently remembered notifications.
+Marking notifications seen SHALL remember the notifications the user was shown (the ones the app had on screen, which it names in the request), in addition to every notification remembered by earlier mark-seens. On later polls, a notification SHALL be unread exactly when it isn't remembered, whatever its release date. A notification the user had when they marked seen SHALL stay read, even if that person's credits couldn't be looked up at the time of a later mark-seen. A notification the app didn't show SHALL NOT be marked seen by it, even when another poll has made it available since. A request that names none (from an app version before this rule) SHALL remember the ones a poll would return at that moment. A user who hasn't marked notifications seen since this rule took effect SHALL keep the previous rule (unread when released after the last mark-seen day) until their next mark-seen. The remembered set SHALL be bounded, keeping the most recently remembered notifications.
 
 #### Scenario: Title added late with a past date
 - **WHEN** a user marks notifications seen, and the next day TMDB adds a followed person's film released five days ago
@@ -185,6 +185,10 @@ Marking notifications seen SHALL remember the notifications the user was shown a
 #### Scenario: Notification beyond the shown list
 - **WHEN** a user has more notifications in the window than a poll returns and marks notifications seen, and a shown notification later leaves the list so an older one moves into it
 - **THEN** the older notification is unread
+
+#### Scenario: News that became available while the list was open
+- **WHEN** another poll looks up a followed person's new film after the list on screen was loaded, and the user closes the dropdown
+- **THEN** that film is unread on the next poll
 
 #### Scenario: New follow
 - **WHEN** a user follows someone whose film came out two weeks ago, after having marked notifications seen
@@ -277,11 +281,19 @@ For each show the user has episode progress on and has not marked watched, the n
 - **THEN** no show item is shown for it
 
 ### Requirement: The bell tells when a tracked show's next season is dated
-For each tracked, unwatched show whose next scheduled episode is the first episode of a season and is dated on or after the device's today, the notifications SHALL include a season item naming the show, the season number and the start date. It SHALL link to the show's page opened on that season. It SHALL disappear once that date has passed.
+For each tracked, unwatched show whose next scheduled episode is the first episode of a season and is dated on or after the device's today, the notifications SHALL include a season item naming the show, the season number and the start date. It SHALL link to the show's page opened on that season, also when that page is already open. It SHALL disappear once that date has passed. At most the 5 season items starting soonest SHALL be shown, watchlist shows' included, so upcoming seasons don't displace titles already out. A special (season 0) SHALL NOT produce a season item or a new-episode item.
 
 #### Scenario: Season announced
 - **WHEN** TMDB lists S04E01 of a tracked show for a date next month
 - **THEN** the bell shows "<Show>: Season 4 starts <date>"
+
+#### Scenario: Many upcoming seasons
+- **WHEN** 40 tracked shows have a dated next season and another show aired a new episode two days ago
+- **THEN** the bell shows the 5 seasons starting soonest and the new episode
+
+#### Scenario: Upcoming special
+- **WHEN** a tracked show's next scheduled episode is S00E01
+- **THEN** no season item is shown
 
 #### Scenario: Mid-season next episode
 - **WHEN** the next scheduled episode is S03E05

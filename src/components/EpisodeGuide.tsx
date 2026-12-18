@@ -23,6 +23,8 @@ interface Props {
   watched?: boolean;
   /** A season named in the address (`?season=n`, show news): opened first when the show has it. */
   initialSeason?: number;
+  /** The navigation that named it (`location.key`): a new one naming a season opens it again. */
+  navigationKey?: string;
 }
 
 const STILL_SIZE = { width: 140, height: 79, borderRadius: 6, flexShrink: 0 } as const;
@@ -39,6 +41,7 @@ function normalizeSeason(raw: unknown, seasonNumber: number): TMDBSeasonDetail {
 
 const EpisodeGuide = ({
   tvId, seasons, progress = null, progressLoading = false, progressError = false, watched = false, initialSeason,
+  navigationKey,
 }: Props) => {
   const regularSeasons = seasons.filter((s) => s.season_number > 0);
   const specials = seasons.find((s) => s.season_number === 0);
@@ -119,12 +122,24 @@ const EpisodeGuide = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progressLoading]);
 
+  // A bell item for the show already on screen changes only `?season=`, so the
+  // page isn't remounted: open the season it names. Before the first choice the
+  // effect above reads the new one itself.
+  const openedKey = useRef(navigationKey);
+  React.useEffect(() => {
+    if (openedKey.current === navigationKey) return;
+    openedKey.current = navigationKey;
+    if (namedSeason !== undefined && initialChosen.current) handleSeasonChange(namedSeason);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigationKey]);
+
   if (orderedSeasons.length === 0) return null;
 
   // The switch shows wherever the shield could apply, on or off.
   // The shield needs a position to measure from, and a watched show has
   // nothing left to spoil.
-  const canShield = !progressLoading && !progressError && !watched && progress != null;
+  // The last known position counts while progress reloads, or if that fails.
+  const canShield = !watched && progress != null;
   const shieldOn = canShield && hideSpoilers;
   const isHidden = (season: number, episode: number, id: number) =>
     shieldOn && !revealed.has(id) && isEpisodeHidden(season, episode, progress);
@@ -152,7 +167,7 @@ const EpisodeGuide = ({
         )}
       </div>
 
-      {progressError && (
+      {progressError && progress == null && (
         <Typography.Paragraph type="secondary" style={{ fontSize: FONT_SIZE.caption, marginTop: -8 }}>
           Couldn't load your progress, so spoilers aren't hidden.
         </Typography.Paragraph>

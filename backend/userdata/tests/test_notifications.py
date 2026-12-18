@@ -107,6 +107,13 @@ class BlankNameNotificationTests(APITestCase):
         self.assertEqual([i["personName"] for i in res.data["items"]], ["Person 287"])
 
     @patch("userdata.tmdb_client._get")
+    def test_blank_name_heads_its_new_from_section_with_the_person_id(self, mock_get):
+        FollowedPerson.objects.create(user=self.user, person_id=287, name="  ")
+        mock_get.return_value = _cast("New One", days_ago=2)
+        res = self.client.get("/api/recommendations/followed-people/")
+        self.assertEqual([s["label"] for s in res.data], ["New from Person 287"])
+
+    @patch("userdata.tmdb_client._get")
     def test_real_name_unchanged(self, mock_get):
         FollowedPerson.objects.create(user=self.user, person_id=287, name="Brad Pitt")
         mock_get.return_value = _cast("New One", days_ago=2)

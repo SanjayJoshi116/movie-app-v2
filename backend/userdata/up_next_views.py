@@ -14,8 +14,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 from .models import AbandonedEntry
-from .show_news import SHOW_NEWS_MAX_SHOWS, fetch_shows, tracked_shows
-from .social_views import parse_day
+from .show_news import SHOW_NEWS_MAX_SHOWS, fetch_shows, regular_episode, tracked_shows
 from .timezones import local_today
 
 # Wall-clock cap on one request's TMDB fetches (at most SHOW_NEWS_MAX_FETCH
@@ -39,14 +38,6 @@ class UpNextQuerySerializer(serializers.Serializer):
     serializers.py, which show_news itself loads (through social_views)."""
 
     limit = serializers.IntegerField(min_value=1, max_value=SHOW_NEWS_MAX_SHOWS, default=SHOW_NEWS_MAX_SHOWS)
-
-
-def _regular(episode):
-    """A facts episode as (season, episode, day), or None for a missing one or a special."""
-    if not episode or episode[0] < 1:
-        return None
-    day = parse_day(episode[2])
-    return None if day is None else (episode[0], episode[1], day)
 
 
 def episodes_after(tracked, last, seasons):
@@ -96,7 +87,7 @@ def show_status(row, facts, today, now):
     if facts is None:
         return {"status": UNCHECKED, "behind": None, "next": None, "ended": False}
     ended = facts.get("status") in ENDED_STATUSES
-    last, upcoming = _regular(facts.get("last")), _regular(facts.get("next"))
+    last, upcoming = regular_episode(facts.get("last")), regular_episode(facts.get("next"))
     if upcoming and upcoming[2] < today:
         # Saved facts a few hours old: it has aired since.
         last, upcoming = upcoming, None

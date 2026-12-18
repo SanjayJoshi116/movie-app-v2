@@ -59,7 +59,7 @@ export function collectionsForWrite(method: string | undefined, url: string | un
   if (has("/follow-suggestions/hidden/")) return ["hiddenPeople"];
   if (has("/followed-companies/")) return ["followedStudios", "notifications"];
   if (has("/my-services/")) return ["services"];
-  if (has("/episode-progress/")) return ["episodeProgress", "notifications"];
+  if (has("/episode-progress/")) return ["episodeProgress"]; // its event refreshes the bell
   if (has("/notifications/mark-seen/")) return ["notifications"];
   if (has("/notifications/muted/")) return ["muted", "notifications"];
   if (has("/recommendations/dismissed/")) return ["dismissed"];

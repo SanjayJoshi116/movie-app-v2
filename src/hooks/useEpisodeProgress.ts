@@ -11,8 +11,8 @@ import { useAuth } from "../context/AuthContext";
 
 const PROGRESS_CHANGED_EVENT = "cinedb:episode-progress-changed";
 
-/** Episode progress changed outside this hook (the library was cleared):
- *  every mounted view of episode progress reloads. */
+/** Episode progress changed outside this hook (the library was cleared, a
+ *  backup restored): every mounted view of episode progress reloads, and the bell refreshes. */
 export function notifyEpisodeProgressChanged() {
   window.dispatchEvent(new Event(PROGRESS_CHANGED_EVENT));
 }
@@ -44,9 +44,15 @@ export function useEpisodeProgress(showId: number) {
   const showIdRef = useRef(showId);
   showIdRef.current = showId;
 
+  const loadedFor = useRef<number | null>(null);
   useEffect(() => {
-    // Never show the previous show's progress (or a logged-out user's).
-    setProgress(null);
+    // Never show the previous show's progress (or a logged-out user's). A
+    // reload of the same show keeps what it had until the answer, and when it
+    // fails: the Episode Guide goes on hiding spoilers by it (spoiler-shield).
+    // Anything that writes or states the position waits for `loading` and `error`.
+    const shown = isAuthenticated && showId ? showId : null;
+    if (loadedFor.current !== shown) setProgress(null);
+    loadedFor.current = shown;
     setError(false);
     if (!isAuthenticated || !showId) { setSettledKey(null); return; }
     let cancelled = false;

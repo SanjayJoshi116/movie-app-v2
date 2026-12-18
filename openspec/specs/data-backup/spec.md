@@ -29,6 +29,10 @@ The backup SHALL identify its format and version.
 - **WHEN** a user who follows two people and is on S02E05 of show 1396 exports a backup, and a new account imports it
 - **THEN** the new account follows the same two people in the same order and is on S02E05 of show 1396
 
+#### Scenario: Show page open during a restore
+- **WHEN** a show's page is open while a backup with that show at S03E05 is restored from the profile dialog
+- **THEN** the page shows S03E05 once the restore ends, without a reload
+
 #### Scenario: Restore never overwrites progress
 - **WHEN** a user who is on S03E01 of show 1396 imports a backup that has S02E05 for that show
 - **THEN** their progress stays S03E01, and the import reports it as skipped

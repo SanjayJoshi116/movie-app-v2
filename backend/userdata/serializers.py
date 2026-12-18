@@ -1,4 +1,5 @@
 import math
+import re
 from datetime import UTC, datetime, timedelta
 
 from django.contrib.auth.hashers import check_password
@@ -606,6 +607,26 @@ def request_region(request):
     query = RegionQuerySerializer(data=request.query_params)
     query.is_valid(raise_exception=True)
     return query.validated_data["region"]
+
+
+_SEEN_KEY = re.compile(r"([1-9][0-9]{0,9}):((?:movie|tv)(?::[A-Za-z0-9]{1,10}){0,3})")
+
+
+class _SeenKeyField(serializers.CharField):
+    """A notification's `seenKey` ("12:movie", "7:tv:ep:3:4") as the (id, slot) it names."""
+
+    def to_internal_value(self, data):
+        match = _SEEN_KEY.fullmatch(super().to_internal_value(data))
+        if match is None:
+            raise serializers.ValidationError("Not a notification key.")
+        return int(match[1]), match[2]
+
+
+class MarkSeenSerializer(serializers.Serializer):
+    """The notifications the bell showed; absent from tabs opened before they were sent."""
+
+    # Well over one poll's items (notifications_views.MAX_ITEMS).
+    keys = serializers.ListField(child=_SeenKeyField(), max_length=100, required=False)
 
 
 class WatchlistFactsQuerySerializer(RegionQuerySerializer):

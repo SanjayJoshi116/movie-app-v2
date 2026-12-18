@@ -77,7 +77,7 @@ The Episode Guide SHALL show a "Hide spoilers" switch whenever the shield applie
 - **THEN** no "Hide spoilers" switch is shown
 
 ### Requirement: The guide never shows spoilers before progress is known
-While the user's episode progress for the show is loading, the Episode Guide SHALL NOT show any episode title, still or overview. If the progress fails to load, the guide SHALL show episodes unhidden and SHALL say that spoilers can't be hidden because progress couldn't be loaded.
+While the user's episode progress for the show is loading, the Episode Guide SHALL NOT show any episode title, still or overview. If the progress fails to load and no position is known, the guide SHALL show episodes unhidden and SHALL say that spoilers can't be hidden because progress couldn't be loaded. While progress loaded earlier on the page is loaded again (a restored backup, a cleared library, a change in another tab), and if that fails, the guide SHALL keep hiding episodes by the last known position.
 
 #### Scenario: Progress still loading
 - **WHEN** the season's episodes arrive before the user's episode progress
@@ -87,8 +87,12 @@ While the user's episode progress for the show is loading, the Episode Guide SHA
 - **WHEN** loading the user's episode progress fails
 - **THEN** the guide shows every episode and a note that spoilers can't be hidden right now
 
+#### Scenario: Backup restored with the show's page open
+- **WHEN** a user tracking a show has its episode list open and restores a backup with episode progress
+- **THEN** later episodes stay hidden until the new progress arrives, and stay hidden if it fails to load
+
 ### Requirement: The guide opens on the user's current season
-When the show page's address names a season (`?season=n`) that the show has, the Episode Guide SHALL open on that season. Otherwise, when the user has episode progress for a show, the Episode Guide SHALL open on the tracked season if the show has it, instead of the first season. Without progress, or when the tracked season isn't in the show's season list, it SHALL open on the first regular season as before. A season value that isn't a whole number or names a season the show doesn't have SHALL be ignored. Changing progress while on the page SHALL NOT switch the season the user is viewing. Opening on a named season SHALL NOT turn the spoiler shield off.
+When the show page's address names a season (`?season=n`) that the show has, the Episode Guide SHALL open on that season. Otherwise, when the user has episode progress for a show, the Episode Guide SHALL open on the tracked season if the show has it, instead of the first season. Without progress, or when the tracked season isn't in the show's season list, it SHALL open on the first regular season as before. A season value that isn't a whole number or names a season the show doesn't have SHALL be ignored. When a link followed while the show's page is already open (a notification) names a season the show has, the guide SHALL switch to that season. Changing progress while on the page SHALL NOT switch the season the user is viewing. Opening on a named season SHALL NOT turn the spoiler shield off.
 
 #### Scenario: Tracked mid-show
 - **WHEN** a user tracking S03E02 opens the show's page
@@ -101,6 +105,10 @@ When the show page's address names a season (`?season=n`) that the show has, the
 #### Scenario: Season in the address
 - **WHEN** a user tracking S03E02 opens `/tv/<id>?season=4` from a season notification
 - **THEN** the Episode Guide shows season 4, with episodes past the user's progress hidden
+
+#### Scenario: Notification for the show on screen
+- **WHEN** the user is on a show's page with the guide on season 3 and clicks "Season 4 starts" for that show in the bell
+- **THEN** the guide switches to season 4
 
 #### Scenario: Unknown season in the address
 - **WHEN** the address says `?season=99` and the show has 5 seasons
