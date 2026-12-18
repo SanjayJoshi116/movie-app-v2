@@ -319,7 +319,10 @@ class RatingConcurrencyTests(APITransactionTestCase):
             finally:
                 connection.close()
 
-        with patch("userdata.tmdb_client.post_rating", side_effect=post_rating):
+        # No recommendations refresh: its background thread outlived the test
+        # and deadlocked with the teardown flush (CI run 50228720056).
+        with patch("userdata.tmdb_client.post_rating", side_effect=post_rating), \
+                patch("userdata.recommendations.request_refresh"):
             first = threading.Thread(target=rate, args=(8,))
             first.start()
             self.assertTrue(first_sync_started.wait(10))
