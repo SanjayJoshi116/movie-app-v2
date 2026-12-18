@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Changed
+- CI only: all seven pinned GitHub actions move to their latest releases, which run on Node 24 (GitHub deprecated Node 20 for actions): checkout 7.0.1, setup-node 7.2.0, setup-python 7.1.0, cache 6.1.0, upload-artifact 7.0.2, build-push-action 7.4.0, setup-buildx-action 4.4.1. No app change.
+
 ## [0.56.5] - 2026-12-18
 
 Fixes from a `/code-review` of the social and notifications module (backlog 99). `/simplify` ran over them (one leftover, backlog 100), then a second `/code-review` (two findings, fixed) and `/security-review` (nothing found). No migration.
