@@ -116,8 +116,7 @@ const CSVImportAllModal = ({ open, onClose, onBusyChange }: Props) => {
   const { reloadWatchlist, reloadWatched, reloadRatings } = useAppContext();
   const { createList, reloadLists } = useListsContext();
   // Straight from the context: useFollowedPeople() would start the provider's
-  // lazy fetch, so every Profile open (this dialog is always rendered there)
-  // fetched /followed-people/.
+  // lazy fetch, so merely opening this dialog fetched /followed-people/.
   const reloadFollowed = useContext(FollowedPeopleContext)?.reload;
   const reloadMuted = useContext(MutedTitlesContext)?.reload;
   const reloadFollowedStudios = useContext(FollowedCompaniesContext)?.reload;

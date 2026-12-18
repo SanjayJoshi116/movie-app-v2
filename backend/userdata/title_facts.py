@@ -26,7 +26,7 @@ DIGITAL_MAX_DAYS = 731
 
 # Versioned, so a change to the cleaned shape is never read from an old entry.
 def _movie_key(movie_id):
-    return f"movie:v2:{movie_id}"
+    return f"movie:v3:{movie_id}"
 
 
 def _release_days(data):
@@ -83,10 +83,10 @@ FETCHER = DeadlineFetcher(
     alias="title_facts", key=_movie_key, ttl=TITLE_FACTS_TTL, fetch_one=_fetch_movie, label="Movie facts",
     not_found={},
     keep=TITLE_FACTS_KEEP,
+    aside=("services",),
 )
 movie_cache = FETCHER.cache
 _late_pending = FETCHER.late_pending
-_take_late_results = FETCHER.take_late_results
 
 
 def digital_release(facts, region):

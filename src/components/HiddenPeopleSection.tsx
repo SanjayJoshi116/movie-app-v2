@@ -1,26 +1,13 @@
 import { Button, List, Typography } from "antd";
-import { SessionEndedError } from "../api/userApi";
 import type { HiddenPeople } from "../hooks/useHiddenSuggestions";
-import { useToast } from "../hooks/useToast";
-import { getApiError } from "../utils/apiError";
+import { useHidePerson } from "../hooks/useHidePerson";
 import { personLabel } from "../utils/personLabel";
 import { LoadError } from "./LoadError";
 
 /** The Following page's "Hidden from suggestions" list (follow-suggestions). */
 export function HiddenPeopleSection({ hiddenPeople }: { hiddenPeople: HiddenPeople }) {
-  const { hidden, error, retry, unhide } = hiddenPeople;
-  const { showError, showSuccess } = useToast();
-
-  const restore = async (personId: number, name: string) => {
-    const label = personLabel(name, personId);
-    try {
-      await unhide(personId);
-      showSuccess(`${label} can be suggested again`);
-    } catch (err) {
-      if (err instanceof SessionEndedError) return;
-      showError(getApiError(err, "Failed to restore this person."));
-    }
-  };
+  const { hidden, error, retry } = hiddenPeople;
+  const { restorePerson } = useHidePerson(hiddenPeople);
 
   // Shown only with someone hidden or a failed load: an empty heading would
   // flash in and out while the list loads.
@@ -48,7 +35,7 @@ export function HiddenPeopleSection({ hiddenPeople }: { hiddenPeople: HiddenPeop
                     key="restore"
                     size="small"
                     aria-label={`Restore: ${label}`}
-                    onClick={() => { void restore(h.personId, h.name); }}
+                    onClick={() => { void restorePerson(h.personId, h.name); }}
                   >
                     Restore
                   </Button>,

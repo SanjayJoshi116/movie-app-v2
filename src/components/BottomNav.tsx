@@ -32,7 +32,7 @@ import { resolveAvatarUrl } from "../constants/media";
 import { useFlashTooltip } from "../hooks/useFlashTooltip";
 import { avatarColor } from "../utils/colors";
 import { getInitials } from "../utils/initials";
-import { RATING_GOLD, ON_GOLD_TEXT, AVATAR_INITIALS_TEXT } from "../constants/ui";
+import { BADGE_STYLES, RATING_GOLD, ON_GOLD_TEXT, AVATAR_INITIALS_TEXT } from "../constants/ui";
 import { navSection } from "../utils/navSection";
 import { isPlainClick } from "./CardLink";
 
@@ -113,7 +113,7 @@ const BottomNav = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props
           );
 
           return item.badge != null && item.badge > 0 ? (
-            <Badge key={item.path} count={item.badge} size="small" color={RATING_GOLD} offset={[4, 0]} overflowCount={Infinity}>
+            <Badge key={item.path} count={item.badge} size="small" color={RATING_GOLD} styles={BADGE_STYLES} offset={[4, 0]} overflowCount={Infinity}>
               {btn}
             </Badge>
           ) : (

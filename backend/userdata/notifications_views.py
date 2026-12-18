@@ -12,20 +12,21 @@ from rest_framework.throttling import UserRateThrottle
 
 from . import library_limits
 from .bulk_import import bulk_import, timestamp_or_now
-from .company_news import cached_companies, fetch_companies
+from .company_news import COMPANY_NEWS_MAX_FETCH, FETCHER as COMPANY_FETCHER, cached_companies
+from .deadline_fetch import fetch_groups
 from .models import (
     MEDIA_TYPES, FollowedCompany, FollowedPerson, MutedTitle, NotificationCheckpoint,
 )
 from .pagination import DefaultPagination
 from .serializers import BulkMutedTitleSerializer, MutedTitleSerializer, request_region
-from .show_news import cached_shows, fetch_shows, tracked_shows
+from .show_news import FETCHER as SHOW_FETCHER, SHOW_NEWS_MAX_FETCH, cached_shows, tracked_shows
 from .social_views import (
     _fetch_followed_people_credits, cached_recent_credits, credit_date, credit_ids, credit_item, credits_in_scope,
     muted_keys, parse_day, person_name, watched_keys_for,
 )
 from .timezones import local_today, request_tz
 from .title_facts import digital_release
-from .watchlist_facts import cached_facts, fetch_facts, watchlist_candidates
+from .watchlist_facts import cached_facts, fact_keys, facts_by_title, watchlist_candidates
 
 NEW_RELEASE_WINDOW_DAYS = 30
 MAX_ITEMS = 30
@@ -33,7 +34,7 @@ MAX_ITEMS = 30
 # list is covered over ceil(n / 40) polls instead of in one request.
 NOTIFICATIONS_MAX_FETCH = 40
 # Wall-clock cap on one poll's TMDB fetches, person credits, then show news,
-# then studio news (follow-studios), then watchlist titles, sharing one
+# studio news (follow-studios) and watchlist titles in one loop, sharing one
 # deadline. Must stay well under gunicorn's --timeout
 # (docker-entrypoint.sh); test_notifications pins the margin.
 NOTIFICATIONS_BUDGET_SECONDS = 15
@@ -129,12 +130,9 @@ def _show_items(rows, facts, today):
     return items
 
 
-def _watchlist_entries(user, show_rows):
-    """The watchlist titles that can be news, in the order their facts are
-    fetched. A tracked show is left to `_show_items`, so it is news once."""
-    tracked = {r.show_id for r in show_rows}
-    return [e for e in watchlist_candidates(user, WATCHLIST_MAX_TITLES, unmuted=True)
-            if e.media_type != "tv" or e.media_id not in tracked]
+def _watchlist_entries(user):
+    """The watchlist titles that can be news, in the order their facts are fetched."""
+    return watchlist_candidates(user, WATCHLIST_MAX_TITLES, unmuted=True)
 
 
 def _watchlist_items(entries, facts, region, today, tz):
@@ -213,12 +211,13 @@ def _studio_items(studios, news, today, hidden, taken, per_studio=STUDIO_ITEMS_M
 def _all_items(results, today, hidden, show_rows, facts, studios, news, watchlist, limit=MAX_ITEMS):
     """Release items, show news, studio news and the `watchlist` items together, newest first, at
     most `limit`. `hidden`: watched and muted keys; a muted show has no show
-    news either."""
+    news either. A tracked show's season start is its watchlist item too: shown once."""
     show_rows = [r for r in show_rows if (r.show_id, "tv") not in hidden]
     releases = _window_items(results, today, hidden, limit=None)
     taken = {key for _item, key in releases}
     items = releases + _show_items(show_rows, facts, today) + _studio_items(studios, news, today, hidden, taken)
-    items += watchlist
+    keys = {key for _item, key in items}
+    items += [pair for pair in watchlist if pair[1] not in keys]
     items.sort(key=lambda pair: pair[0]["releaseDate"], reverse=True)
     return items if limit is None else items[:limit]
 
@@ -246,17 +245,19 @@ def new_release_notifications(request):
     hidden = _hidden_keys(request.user, credit_ids(results) | {r.show_id for r in show_rows})
     # No TMDB fetches for muted shows' news.
     show_rows = [r for r in show_rows if (r.show_id, "tv") not in hidden]
-    facts = fetch_shows([r.show_id for r in show_rows], deadline) if show_rows else {}
-    # Studios, then the watchlist, in what's left of the same deadline.
     studios = _studios(request.user)
-    news = fetch_companies([fc.company_id for fc in studios], deadline) if studios else {}
+    entries = _watchlist_entries(request.user)
+    # One loop in what's left of the deadline: shows first, then studios, then the watchlist.
+    fetched = fetch_groups([
+        ([(SHOW_FETCHER, r.show_id) for r in show_rows], SHOW_NEWS_MAX_FETCH),
+        ([(COMPANY_FETCHER, fc.company_id) for fc in studios], COMPANY_NEWS_MAX_FETCH),
+        (fact_keys(entries), WATCHLIST_MAX_FETCH),
+    ], deadline)
+    facts, news = fetched.get(SHOW_FETCHER, {}), fetched.get(COMPANY_FETCHER, {})
     hidden |= _hidden_keys(request.user, _studio_ids(news))
     # "Today" and the last-check day are the requesting device's, not the server's.
     today = local_today(request)
-    entries = _watchlist_entries(request.user, show_rows)
-    watchlist = _watchlist_items(
-        entries, fetch_facts(entries, deadline, WATCHLIST_MAX_FETCH), region, today, request_tz(request),
-    )
+    watchlist = _watchlist_items(entries, facts_by_title(entries, fetched), region, today, request_tz(request))
 
     if checkpoint.seen_items is None:
         # From before the seen set: unread when released after the last
@@ -302,7 +303,7 @@ def mark_notifications_seen(request):
     # One watched and one muted query over every source's ids.
     ids = credit_ids(results) | {r.show_id for r in show_rows} | _studio_ids(news)
     watched = watched_keys_for(request.user, ids)
-    entries = _watchlist_entries(request.user, show_rows)
+    entries = _watchlist_entries(request.user)
     watchlist = _watchlist_items(entries, cached_facts(entries), region, today, request_tz(request))
     # Muted titles are never shown, so never recorded.
     shown = [key for _item, key in _all_items(

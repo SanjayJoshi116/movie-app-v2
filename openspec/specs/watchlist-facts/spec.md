@@ -41,11 +41,11 @@ A movie's digital release day in a region SHALL be the earliest digital release 
 - **THEN** the US day is used and labelled as the US date
 
 ### Requirement: A user can read the facts of their watchlist
-The system SHALL give a signed-in user the facts of their own watchlist's unwatched titles for a named region: the length of a movie or of one episode of a show, the genres, and the streaming and free services there. The watchlist SHALL be answered in pages of at most 500 titles, pinned and newest first, each naming where the next page starts, so every title can be reached. One request SHALL look up at most 20 of its page's titles that aren't saved, answer within a fixed time, and say how many of the page's titles have no facts yet. A title TMDB doesn't know SHALL be answered as such, not as unchecked. An invalid region or page start SHALL be refused.
+The system SHALL give a signed-in user the facts of their own watchlist's unwatched titles for a named region: the length of a movie or of one episode of a show, the genres, and the streaming and free services there. The watchlist SHALL be answered in pages of at most 500 titles, pinned and newest first, each naming where the next page starts, so every title can be reached. One request SHALL look up at most 60 of its page's titles that aren't saved, answer within a fixed time, and say how many of the page's titles have no facts yet. A title TMDB doesn't know SHALL be answered as such, not as unchecked. An invalid region or page start SHALL be refused.
 
 #### Scenario: Partly saved
-- **WHEN** 50 titles are on the watchlist and 10 have saved facts
-- **THEN** one request answers with those 10 and up to 20 more, and says how many are left
+- **WHEN** 100 titles are on the watchlist and 10 have saved facts
+- **THEN** one request answers with those 10 and up to 60 more, and says how many are left
 
 #### Scenario: More than 500 titles
 - **WHEN** a user has 1,200 unwatched watchlist titles

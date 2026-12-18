@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { Spin } from "antd";
 import { findByImdbId } from "../api/tmdb";
-import { findDestination } from "../utils/titleLink";
+import { findDestination } from "../utils/findAnswer";
 import { isNotFound } from "../utils/settled";
 import { LoadError } from "./LoadError";
 

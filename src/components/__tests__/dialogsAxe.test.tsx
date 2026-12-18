@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { ConfigProvider } from "antd";
 import { expectNoAxeViolations } from "../../testUtils/axe";
 import { RatingModal } from "../watchlist/RatingModal";
 import { MarkWatchedModal } from "../MarkWatchedModal";
@@ -133,7 +134,8 @@ it("Edit Profile's My services picker, open", async () => {
   (fetchProviderList as jest.Mock).mockResolvedValue({ data: { results: [
     { provider_id: 8, provider_name: "Netflix", logo_path: "/n.jpg", display_priority: 1, display_priorities: { US: 1 } },
   ] } });
-  render(<MyServicesPicker />);
+  // As App renders it: virtual lists leave the role off their options.
+  render(<ConfigProvider virtual={false}><MyServicesPicker /></ConfigProvider>);
   await screen.findByText("Hulu (not offered in United States)");
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "My services" }));
   await screen.findByTitle("Netflix");
@@ -169,7 +171,7 @@ it("ViewingsDialog", async () => {
 });
 
 it("NoteDialog", async () => {
-  render(<NoteDialog open label="Dune" note="IMAX if possible" onSave={jest.fn()} onClose={jest.fn()} />);
+  render(<NoteDialog label="Dune" note="IMAX if possible" onSave={jest.fn()} onClose={jest.fn()} />);
   await screen.findByRole("dialog");
   await expectNoAxeViolations();
 });

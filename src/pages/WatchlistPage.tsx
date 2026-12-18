@@ -16,9 +16,7 @@ import { useRateTitle } from "../hooks/useRateTitle";
 import { stashReturnState } from "../utils/browseReturnState";
 import { RatingModal } from "../components/watchlist/RatingModal";
 import { StartEmpty } from "../components/StartEmpty";
-import ImdbImportModal from "../components/ImdbImportModal";
-import TmdbImportModal from "../components/TmdbImportModal";
-import CSVImportAllModal from "../components/lists/CSVImportAllModal";
+import { useImportDialogs } from "../components/useImportDialogs";
 import { useTmdbConnected } from "../hooks/useTmdbConnected";
 import { MarkWatchedModal } from "../components/MarkWatchedModal";
 import { NoteButton, NoteDialog } from "../components/NoteDialog";
@@ -45,7 +43,7 @@ import { FONT_SIZE } from "../constants/typography";
 import type { MediaType, WatchlistEntry } from "../types";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useScrollBehavior } from "../hooks/useScrollBehavior";
-import { pickKey } from "../utils/queryParams";
+import { useSessionChoice } from "../hooks/useSessionState";
 import { PAGE_SIZES, useLibraryPagination } from "../hooks/useLibraryPagination";
 
 const SS_WATCHED_FILTER = "watchlist_watched_filter";
@@ -98,10 +96,10 @@ function WatchlistPage() {
   // item-notes: the title whose note dialog is open; its note is read live.
   const [noteTarget, setNoteTarget] = useState<{ id: number; type: MediaType; label: string } | null>(null);
   const [saveListOpen, setSaveListOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState<"imdb" | "tmdb" | "backup" | null>(null);
+  const imports = useImportDialogs();
   // Asked only while the watchlist is loaded and empty (teaching-empty-states).
   const tmdbConnected = useTmdbConnected(hasLoaded && watchlist.length === 0);
-  const [watchedFilter, setWatchedFilter] = useState<WatchedFilter>(() => pickKey(sessionStorage.getItem(SS_WATCHED_FILTER), WATCHED_FILTERS, "all"));
+  const [watchedFilter, setWatchedFilter] = useSessionChoice<WatchedFilter>(SS_WATCHED_FILTER, WATCHED_FILTERS, "all");
   // tonight-filters: length, genre and "On my services". Only unwatched titles
   // are judged, so while one is on the watched filter reads "Unwatched".
   // Keyed on watchedList too: isWatched is stable (it reads a ref).
@@ -111,7 +109,7 @@ function WatchlistPage() {
   );
   const unwatchedKeys = useMemo(() => unwatched.map((i) => titleKey(i.id, i.type)), [unwatched]);
   const tonight = useTonightFilters(unwatchedKeys);
-  const { active: tonightActive, verdict } = tonight;
+  const { active: tonightActive } = tonight;
   const shownWatchedFilter: WatchedFilter = tonightActive ? "unwatched" : watchedFilter;
   const didRestoreScroll = useRef(false);
 
@@ -133,8 +131,6 @@ function WatchlistPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tonight.state]);
 
-  useEffect(() => { sessionStorage.setItem(SS_WATCHED_FILTER, watchedFilter); }, [watchedFilter]);
-
   // Memoized, so the filter-and-sort pipeline doesn't rerun on every render.
   // Keyed on watchedList too: isWatched is stable (it reads a ref), so without
   // it a title marked watched would stay under "Unwatched".
@@ -145,7 +141,7 @@ function WatchlistPage() {
     [shownWatchedFilter, isWatched, watchedList], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  const { search, setSearch, sortKey, setSortKey, typeFilter, setTypeFilter, filtered: candidates, isDefault, resetFilters } =
+  const { search, setSearch, sortKey, setSortKey, typeFilter, setTypeFilter, filtered, unjudged, isDefault, resetFilters } =
     useLibraryFilters<WatchlistEntry>({
       keyPrefix: "watchlist",
       items: watchlist,
@@ -154,17 +150,10 @@ function WatchlistPage() {
       getType: mediaTypeOf,
       getSearchText: titleAndNote,
       extraFilter,
+      // A title the length, genre or service filter can't judge is left out, and counted.
+      judge: tonight.judge,
     });
 
-  // A title the length, genre or service filter can't judge is left out, and counted.
-  const { filtered, unjudged } = useMemo(() => {
-    if (!tonightActive) return { filtered: candidates, unjudged: 0 };
-    const verdicts = candidates.map(verdict);
-    return {
-      filtered: candidates.filter((_, i) => verdicts[i] === "pass"),
-      unjudged: verdicts.filter((v) => v === "unknown").length,
-    };
-  }, [candidates, tonightActive, verdict]);
   const { genresOf } = tonight;
   const genres = useMemo(() => genresOf(unwatched), [genresOf, unwatched]);
 
@@ -174,8 +163,7 @@ function WatchlistPage() {
   // Save as list keeps the order the page shows: the pinned band, then the grid.
   const shownOrder = useMemo(() => [...pinned, ...rest], [pinned, rest]);
   const filterReady = shownWatchedFilter === "all" || watchedLoaded;
-  const filterSettled = (shownWatchedFilter === "all" || (watchedLoaded && !watchedLoading))
-    && (!tonightActive || (tonight.state === "ready" && !tonight.checking));
+  const filterSettled = (shownWatchedFilter === "all" || (watchedLoaded && !watchedLoading)) && tonight.settled;
   // The page clamp waits, with the watched filter on, for the watched history
   // it reads to load and settle (an import may be adding the titles it needs),
   // and with a length, genre or service filter for every title to be looked up.
@@ -427,7 +415,7 @@ function WatchlistPage() {
         />
       )}
 
-      {watchlist.length > 0 && tonightActive && filterReady && tonight.state === "ready" && unjudged > 0 && (
+      {watchlist.length > 0 && filterReady && tonight.state === "ready" && unjudged > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
           <Typography.Text type="secondary" role="status">
             {tonight.checking
@@ -448,11 +436,11 @@ function WatchlistPage() {
           description="Your watchlist is empty. Add titles as you browse, or bring a list with you."
           actions={[
             { key: "browse", label: "Browse popular", href: "/movies" },
-            { key: "imdb", label: "Import from IMDb", icon: <ImportOutlined />, onClick: () => setImportOpen("imdb") },
+            { key: "imdb", label: "Import from IMDb", icon: <ImportOutlined />, onClick: () => imports.open("imdb") },
             ...(tmdbConnected
-              ? [{ key: "tmdb", label: "Import from TMDB", icon: <CloudDownloadOutlined />, onClick: () => setImportOpen("tmdb") }]
+              ? [{ key: "tmdb", label: "Import from TMDB", icon: <CloudDownloadOutlined />, onClick: () => imports.open("tmdb") }]
               : []),
-            { key: "backup", label: "Restore a backup", icon: <UploadOutlined />, onClick: () => setImportOpen("backup") },
+            { key: "backup", label: "Restore a backup", icon: <UploadOutlined />, onClick: () => imports.open("backup") },
           ]}
         />
       ) : !filterReady && watchedError && !watchedLoading ? (
@@ -468,7 +456,7 @@ function WatchlistPage() {
       ) : filtered.length === 0 ? (
         <Empty
           description={
-            tonightActive && tonight.checking ? "No title checked so far matches your filters."
+            tonight.checking ? "No title checked so far matches your filters."
               : search.trim() ? `No results for "${search}"` : "No items match your filters."
           }
           style={{ padding: "40px 0" }}
@@ -518,17 +506,16 @@ function WatchlistPage() {
         </>
       )}
 
-      {/* teaching-empty-states: the empty page's imports, mounted only while open. */}
-      {importOpen === "imdb" && <ImdbImportModal open onClose={() => setImportOpen(null)} />}
-      {importOpen === "tmdb" && <TmdbImportModal open onClose={() => setImportOpen(null)} />}
-      {importOpen === "backup" && <CSVImportAllModal open onClose={() => setImportOpen(null)} />}
-      <NoteDialog
-        open={noteTarget !== null}
-        label={noteTarget?.label ?? ""}
-        note={(noteTarget && watchlist.find((i) => i.id === noteTarget.id && i.type === noteTarget.type)?.note) || ""}
-        onSave={async (note) => { if (noteTarget) await setNote(noteTarget.id, noteTarget.type, note); }}
-        onClose={() => setNoteTarget(null)}
-      />
+      {/* teaching-empty-states: the empty page's imports. */}
+      {imports.dialog}
+      {noteTarget && (
+        <NoteDialog
+          label={noteTarget.label}
+          note={watchlist.find((i) => i.id === noteTarget.id && i.type === noteTarget.type)?.note ?? ""}
+          onSave={(note) => setNote(noteTarget.id, noteTarget.type, note)}
+          onClose={() => setNoteTarget(null)}
+        />
+      )}
       {ratingTarget && (
         <RatingModal
           title={ratingTarget.title}

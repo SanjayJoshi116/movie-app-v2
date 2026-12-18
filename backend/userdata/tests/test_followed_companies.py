@@ -14,7 +14,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from userdata import company_news, notifications_views
-from userdata.company_news import _company_key, _fetch_company, cached_companies, company_cache, fetch_companies
+from userdata.company_news import (
+    COMPANY_NEWS_MAX_FETCH, FETCHER as COMPANY_FETCHER, _company_key, _fetch_company, cached_companies, company_cache,
+)
 from userdata.models import FollowedCompany, FollowedPerson, MutedTitle, NotificationCheckpoint, WatchedEntry
 from userdata.social_views import _recent_key, credits_cache
 from userdata.tests.waiting import wait_for
@@ -110,7 +112,7 @@ class FetchCompaniesTests(SimpleTestCase):
     @patch("userdata.tmdb_client._get")
     def test_two_discover_calls_cleaned_and_cached(self, mock_get):
         mock_get.side_effect = _discover
-        got = fetch_companies([41077], time.monotonic() + 5)
+        got = COMPANY_FETCHER.fetch([41077], time.monotonic() + 5, COMPANY_NEWS_MAX_FETCH)
         self.assertEqual([(i["id"], i["media_type"], i["title"]) for i in got[41077]],
                          [(70, "movie", "Studio Film"), (80, "tv", "Studio Show")])
         self.assertEqual(got[41077][1]["vote_average"], 0)  # a null score reads as 0
@@ -119,7 +121,7 @@ class FetchCompaniesTests(SimpleTestCase):
         params = mock_get.call_args_list[0].args[1]
         self.assertEqual(params["with_companies"], 41077)
         mock_get.reset_mock()
-        self.assertIn(41077, fetch_companies([41077], time.monotonic() + 5))
+        self.assertIn(41077, COMPANY_FETCHER.fetch([41077], time.monotonic() + 5, COMPANY_NEWS_MAX_FETCH))
         mock_get.assert_not_called()
 
     @patch("userdata.tmdb_client._get")
@@ -136,22 +138,22 @@ class FetchCompaniesTests(SimpleTestCase):
     @patch("userdata.tmdb_client._get")
     def test_failure_isnt_cached_and_404_settles(self, mock_get):
         mock_get.side_effect = requests.ConnectionError("down")
-        self.assertEqual(fetch_companies([1], time.monotonic() + 5), {})
+        self.assertEqual(COMPANY_FETCHER.fetch([1], time.monotonic() + 5, COMPANY_NEWS_MAX_FETCH), {})
         self.assertIsNone(company_cache().get(_company_key(1)))
         mock_get.side_effect = _not_found()
-        self.assertEqual(fetch_companies([1], time.monotonic() + 5), {1: []})
+        self.assertEqual(COMPANY_FETCHER.fetch([1], time.monotonic() + 5, COMPANY_NEWS_MAX_FETCH), {1: []})
         self.assertEqual(cached_companies([1]), {1: []})
 
     @patch("userdata.tmdb_client._get")
     def test_answer_without_results_is_a_failure(self, mock_get):
         mock_get.return_value = {"results": None}
-        self.assertEqual(fetch_companies([1], time.monotonic() + 5), {})
+        self.assertEqual(COMPANY_FETCHER.fetch([1], time.monotonic() + 5, COMPANY_NEWS_MAX_FETCH), {})
 
     @patch("userdata.tmdb_client._get")
     def test_at_most_ten_uncached_per_call(self, mock_get):
         mock_get.side_effect = _discover
-        got = fetch_companies(list(range(1, 51)), time.monotonic() + 10)
-        self.assertEqual(len(got), company_news.COMPANY_NEWS_MAX_FETCH)
+        got = COMPANY_FETCHER.fetch(list(range(1, 51)), time.monotonic() + 10, COMPANY_NEWS_MAX_FETCH)
+        self.assertEqual(len(got), COMPANY_NEWS_MAX_FETCH)
         self.assertEqual(mock_get.call_count, 2 * company_news.COMPANY_NEWS_MAX_FETCH)
 
     @patch("userdata.tmdb_client._get")
@@ -163,13 +165,13 @@ class FetchCompaniesTests(SimpleTestCase):
             return _discover(path)
         mock_get.side_effect = slow
         started = time.monotonic()
-        self.assertEqual(fetch_companies([1], time.monotonic() + 0.2), {})
+        self.assertEqual(COMPANY_FETCHER.fetch([1], time.monotonic() + 0.2, COMPANY_NEWS_MAX_FETCH), {})
         self.assertLess(time.monotonic() - started, 2)
         release.set()
         wait_for(lambda: not company_news._late_pending)
         mock_get.side_effect = None
         mock_get.reset_mock()
-        self.assertIn(1, fetch_companies([1], time.monotonic() + 5))
+        self.assertIn(1, COMPANY_FETCHER.fetch([1], time.monotonic() + 5, COMPANY_NEWS_MAX_FETCH))
         mock_get.assert_not_called()
 
 

@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { MediaType } from "../types";
-import { pickKey } from "../utils/queryParams";
 import { titleKey } from "../utils/titleKey";
-import { ALL_GENRE_NAMES, genreNames, judge, LENGTHS, lengthLabel, type LengthFilter, type Verdict } from "../utils/tonightFilters";
+import { ALL_GENRE_NAMES, genreNames, judge, LENGTHS, lengthLabel, type LengthFilter } from "../utils/tonightFilters";
 import { savedNone } from "../utils/myServices";
 import { useMyServices } from "./useMyServices";
 import { useRegion } from "./useRegion";
+import { useSessionChoice, useSessionFlag } from "./useSessionState";
 import { useWatchlistFacts } from "./useWatchlistFacts";
 
 const SS_LENGTH = "watchlist_length";
 const SS_GENRE = "watchlist_genre";
 const SS_SERVICES = "watchlist_on_services";
+const GENRE_CHOICES = ["", ...ALL_GENRE_NAMES];
 
 interface Title { id: number; type: MediaType }
 
@@ -22,13 +23,10 @@ interface Title { id: number; type: MediaType }
  * joins them is looked up too.
  */
 export function useTonightFilters(unwatched?: readonly string[]) {
-  const [length, setLength] = useState<LengthFilter>(() => pickKey(sessionStorage.getItem(SS_LENGTH), LENGTHS, "any"));
-  const [genre, setGenre] = useState(() => pickKey(sessionStorage.getItem(SS_GENRE), ["", ...ALL_GENRE_NAMES], ""));
-  const [wantServices, setWantServices] = useState(() => sessionStorage.getItem(SS_SERVICES) === "1");
+  const [length, setLength] = useSessionChoice<LengthFilter>(SS_LENGTH, LENGTHS, "any");
+  const [genre, setGenre] = useSessionChoice<string>(SS_GENRE, GENRE_CHOICES, "");
+  const [wantServices, setWantServices] = useSessionFlag(SS_SERVICES);
   const [genresAsked, setGenresAsked] = useState(false);
-  useEffect(() => { sessionStorage.setItem(SS_LENGTH, length); }, [length]);
-  useEffect(() => { sessionStorage.setItem(SS_GENRE, genre); }, [genre]);
-  useEffect(() => { sessionStorage.setItem(SS_SERVICES, wantServices ? "1" : "0"); }, [wantServices]);
 
   const myServices = useMyServices();
   const { services, loading: servicesLoading, error: servicesError, retry: retryServices } = myServices;
@@ -42,9 +40,9 @@ export function useTonightFilters(unwatched?: readonly string[]) {
     () => (onServices ? new Set(services.map((s) => s.providerId)) : null),
     [onServices, services],
   );
-  const verdict = useCallback(
-    (t: Title): Verdict => judge(facts?.get(titleKey(t.id, t.type)), { length, genre, services: serviceIds }),
-    [facts, length, genre, serviceIds],
+  const judgeTitle = useMemo(
+    () => (active ? (t: Title) => judge(facts?.get(titleKey(t.id, t.type)), { length, genre, services: serviceIds }) : undefined),
+    [active, facts, length, genre, serviceIds],
   );
 
   const servicesFailed = onServices && !servicesLoading && servicesError != null;
@@ -55,9 +53,15 @@ export function useTonightFilters(unwatched?: readonly string[]) {
   return {
     length, setLength, genre, setGenre, onServices, setOnServices: setWantServices,
     noServices, servicesLoading,
-    active, verdict, state,
+    active, state,
+    /** What the filters say of a title, for `useLibraryFilters`; undefined while none is on. */
+    judge: judgeTitle,
     /** Titles are still being looked up: what passes so far isn't all of it. */
-    checking: status === "checking",
+    checking: active && status === "checking",
+    /** Titles are being looked up for any reason, the genre list's choices included. */
+    lookingUp: status === "checking",
+    /** No filter is on, or every title it judges has been looked up. */
+    settled: !active || (state === "ready" && status !== "checking"),
     lookupFailed: status === "failed",
     check,
     retry: servicesFailed ? retryServices : check,
@@ -82,6 +86,6 @@ export function useTonightFilters(unwatched?: readonly string[]) {
       setGenre("");
       setWantServices(false);
       setGenresAsked(false);
-    }, []),
+    }, [setLength, setGenre, setWantServices]),
   };
 }

@@ -13,7 +13,7 @@ interface Props {
 /** The Watchlist's length, genre and "On my services" controls (tonight-filters), for the FilterBar's `extra`. */
 export function TonightFilterControls({ filters, genres, onChange }: Props) {
   // Says why the list is short while titles are still being looked up.
-  const genreNote = filters.lookupFailed ? "Couldn't look up more genres" : filters.checking ? "Looking up genres…" : null;
+  const genreNote = filters.lookupFailed ? "Couldn't look up more genres" : filters.lookingUp ? "Looking up genres…" : null;
   return (
     <Space wrap>
       <Select

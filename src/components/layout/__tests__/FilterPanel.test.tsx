@@ -119,3 +119,19 @@ it("applies On my services", async () => {
   fireEvent.click(screen.getByRole("button", { name: /apply/i }));
   expect(onApply.mock.calls[0][0]).toMatchObject({ onMyServices: true });
 });
+
+it("a genre can be picked with the keyboard", async () => {
+  appliedGenres = [];
+  const onApply = jest.fn();
+  renderPanel(true, onApply);
+  const comedy = await screen.findByRole("button", { name: "Comedy" });
+  comedy.focus();
+  expect(comedy).toHaveFocus();
+  fireEvent.keyDown(comedy, { key: "Enter" });
+  expect(comedy).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(comedy, { key: " " });
+  expect(comedy).toHaveAttribute("aria-pressed", "false");
+  fireEvent.keyDown(comedy, { key: " " });
+  fireEvent.click(screen.getByRole("button", { name: /apply/i }));
+  expect(onApply.mock.calls[0][2]).toEqual([COMEDY_BOTH]);
+});

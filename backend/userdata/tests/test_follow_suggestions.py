@@ -8,7 +8,7 @@ from rest_framework.test import APITestCase
 
 from userdata import library_limits
 from userdata.models import FollowedPerson, HiddenSuggestion, RatingEntry, TMDBMediaCache, WatchedEntry
-from userdata.suggestion_views import SUGGEST_MAX, SUGGEST_MIN_TITLES
+from userdata.suggestion_views import SUGGEST_MAX, SUGGEST_MIN_TITLES, _cast_people
 
 URL = "/api/follow-suggestions/"
 HIDDEN = "/api/follow-suggestions/hidden/"
@@ -91,6 +91,26 @@ class SuggestionTests(APITestCase):
         self._title(_cast((10, "Ten", "/new.jpg")))
         self._title([{"id": 10, "name": "Ten"}])  # saved before photo paths were kept
         self.assertEqual(self._get()[0]["profilePath"], "/new.jpg")
+
+    def test_the_cast_is_counted_again_only_when_it_or_the_watched_titles_change(self):
+        for _ in range(SUGGEST_MIN_TITLES):
+            last = self._title(_cast((10, "Ten"), (11, "Eleven")))
+        with patch("userdata.suggestion_views._cast_people", wraps=_cast_people) as counted:
+            self._get()
+            counted.reset_mock()
+            # A hide applies at once, without a recount.
+            HiddenSuggestion.objects.create(user=self.user, person_id=11, name="Eleven")
+            self.assertEqual([s["personId"] for s in self._get()], [10])
+            counted.assert_not_called()
+            # The last title's cast is saved again, without Ten.
+            row = TMDBMediaCache.objects.get(media_id=last)
+            row.top_cast = []
+            row.save()
+            self.assertEqual(self._get(), [])
+            self._title(_cast((10, "Ten")))
+            self.assertEqual([s["count"] for s in self._get()], [SUGGEST_MIN_TITLES])
+            WatchedEntry.objects.filter(media_id=last - 1).delete()
+            self.assertEqual(self._get(), [])
 
     def test_needs_sign_in(self):
         self.client.force_authenticate(user=None)

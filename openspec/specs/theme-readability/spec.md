@@ -97,6 +97,17 @@ Text on a primary (gold) button SHALL be dark and measure at least 4.5:1 against
 - **WHEN** a page shows a text link in dark mode
 - **THEN** the link is gold, not blue, and measures at least 4.5:1 against its background
 
+### Requirement: Controls in the accent color are readable in both themes
+The text of default buttons (at rest, on hover and pressed), tabs, page numbers, radio buttons, picked days in a date picker, gold tags and the navigation's count badges SHALL measure at least 4.5:1 against what is behind it, in both themes.
+
+#### Scenario: Hover in light mode
+- **WHEN** a user in light mode hovers a default button
+- **THEN** its text measures at least 4.5:1 against the button
+
+#### Scenario: Selected tab in light mode
+- **WHEN** a user in light mode opens Edit Profile
+- **THEN** the selected tab's label measures at least 4.5:1 against the dialog
+
 ### Requirement: The page opens in the chosen theme
 The page background and text SHALL be in the theme the device resolves to (the saved Dark or Light, or for System the device's current light/dark setting) from the first paint, before the app has rendered. A device that resolves to dark SHALL NOT see a light page while the app loads, and one that resolves to light SHALL NOT see a dark page.
 

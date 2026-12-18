@@ -1,4 +1,4 @@
-import type { FindMatch } from "./titleLink";
+import type { FindMatch } from "./findAnswer";
 import { normalizeWatchedAt } from "./csvParse";
 import { watchedOn, type ImdbKind, type ImdbTitle } from "./imdbCsv";
 import type { ImportTarget } from "./importRunner";

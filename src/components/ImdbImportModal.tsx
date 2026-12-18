@@ -15,7 +15,7 @@ import {
 import { resultLine } from "../utils/importSummary";
 import { LOOKUPS_PER_MINUTE } from "../utils/pacedLookup";
 import { plural } from "../utils/plural";
-import { pickFindResult, type FindMatch } from "../utils/titleLink";
+import { pickFindResult, type FindMatch } from "../utils/findAnswer";
 
 const { Paragraph, Text } = Typography;
 

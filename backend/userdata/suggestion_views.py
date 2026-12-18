@@ -3,10 +3,16 @@
 Counted from the top-billed cast saved with the user's watched titles
 (`TMDBMediaCache.top_cast`), so a suggestion costs no TMDB call. People the
 user follows or hid ("Not interested", `HiddenSuggestion`) are left out.
+
+The count reads every watched title's cast, so it is saved per user (the
+`follow_suggestions` cache alias) until their watched titles or the cast saved
+with them change; who is left out is read on every request.
 """
 from collections import Counter
+from itertools import islice
 
-from django.db.models import Exists, OuterRef
+from django.core.cache import caches
+from django.db.models import Count, Exists, Max, OuterRef
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
@@ -22,11 +28,11 @@ from .serializers import INT32_MAX, BulkHiddenSuggestionSerializer, HiddenSugges
 # A person is suggested once they're in this many watched titles' top cast.
 SUGGEST_MIN_TITLES = 3
 SUGGEST_MAX = 20
+COUNTS_TTL = 24 * 60 * 60
 
 
 class FollowSuggestionsThrottle(UserRateThrottle):
-    """One indexed read of the user's watched titles' saved cast; the page
-    asks once per load and after a follow or hide."""
+    """The page asks once per load and after a follow or hide."""
 
     scope = "follow_suggestions"
 
@@ -47,16 +53,28 @@ def _cast_people(top_cast):
         yield person_id, name, path if isinstance(path, str) and path else None
 
 
-def suggestions_for(user):
-    """[{personId, name, profilePath, count}], most watched titles first."""
-    watched = WatchedEntry.objects.filter(
-        user=user, media_id=OuterRef("media_id"), media_type=OuterRef("media_type"),
+def _counted_people(user):
+    """[(person id, name, photo path, count)] of everyone in at least
+    SUGGEST_MIN_TITLES of the user's watched titles, most titles first,
+    followed and hidden ones included."""
+    own = WatchedEntry.objects.filter(user=user)
+    titles = TMDBMediaCache.objects.filter(
+        Exists(own.filter(media_id=OuterRef("media_id"), media_type=OuterRef("media_type"))), not_found=False,
     )
+    # Ids only grow, so the same count and highest id are the same watched
+    # titles; `cached_at` moves whenever a title's cast is saved again. Read
+    # before counting: a change meanwhile saves an older stamp, and is counted next time.
+    stamp = (
+        own.aggregate(n=Count("id"), top=Max("id")),
+        titles.aggregate(n=Count("id"), newest=Max("cached_at")),
+    )
+    store, key = caches["follow_suggestions"], f"people:v1:{user.id}"
+    saved = store.get(key)
+    if saved is not None and saved[0] == stamp:
+        return saved[1]
+
     # Oldest first, so a newer row's name and photo win.
-    casts = (
-        TMDBMediaCache.objects.filter(Exists(watched), not_found=False)
-        .order_by("cached_at", "id").values_list("top_cast", flat=True)
-    )
+    casts = titles.order_by("cached_at", "id").values_list("top_cast", flat=True)
     counts = Counter()
     names, photos = {}, {}
     for top_cast in casts.iterator(chunk_size=2_000):
@@ -66,15 +84,23 @@ def suggestions_for(user):
             if path:
                 photos[person_id] = path
 
-    left_out = set(FollowedPerson.objects.filter(user=user).values_list("person_id", flat=True))
-    left_out |= set(HiddenSuggestion.objects.filter(user=user).values_list("person_id", flat=True))
     ranked = sorted(
-        (pid for pid, n in counts.items() if n >= SUGGEST_MIN_TITLES and pid not in left_out),
+        (pid for pid, n in counts.items() if n >= SUGGEST_MIN_TITLES),
         key=lambda pid: (-counts[pid], names[pid].casefold(), pid),
     )
+    people = [(pid, names[pid], photos.get(pid), counts[pid]) for pid in ranked]
+    store.set(key, (stamp, people), COUNTS_TTL)
+    return people
+
+
+def suggestions_for(user):
+    """[{personId, name, profilePath, count}], most watched titles first."""
+    left_out = set(FollowedPerson.objects.filter(user=user).values_list("person_id", flat=True))
+    left_out |= set(HiddenSuggestion.objects.filter(user=user).values_list("person_id", flat=True))
+    shown = (p for p in _counted_people(user) if p[0] not in left_out)
     return [
-        {"personId": pid, "name": names[pid], "profilePath": photos.get(pid), "count": counts[pid]}
-        for pid in ranked[:SUGGEST_MAX]
+        {"personId": pid, "name": name, "profilePath": path, "count": count}
+        for pid, name, path, count in islice(shown, SUGGEST_MAX)
     ]
 
 

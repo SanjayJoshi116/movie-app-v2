@@ -229,8 +229,9 @@ REST_FRAMEWORK = {
         "tmdb_proxy": "120/min",
         "notifications": "30/min",
         "up_next": "30/min",
-        "watchlist_upcoming": "30/min",
-        # A first use of the Watchlist's filters asks until every title is looked up (500 / 20 requests).
+        # Both walk the whole watchlist in pages of 500: 40 requests for a full
+        # one (library_limits), and more while a page's titles are looked up.
+        "watchlist_upcoming": "60/min",
         "watchlist_facts": "60/min",
         "followed_recs": "30/min",
         "follow_suggestions": "30/min",
@@ -299,18 +300,19 @@ PERSON_CREDITS_CACHE_PRODUCTION = {
     "LOCATION": "person_credits_cache",
     "OPTIONS": {"MAX_ENTRIES": 10_000},
 }
-# Tracked shows' TMDB facts for the bell's show news (show_news.py): one small
-# row per show, shared by every user tracking it. Its own alias, since it grows
-# with how many shows users track.
+# Tracked shows' TMDB facts for the bell's show news (show_news.py): up to four
+# rows per show (its facts, its services, and a fallback copy of each), shared
+# by every user tracking it. Its own alias, since it grows with how many shows
+# users track.
 SHOW_STATUS_CACHE_DEV = {
     "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
     "LOCATION": "show-status",
-    "OPTIONS": {"MAX_ENTRIES": 5000},
+    "OPTIONS": {"MAX_ENTRIES": 10_000},
 }
 SHOW_STATUS_CACHE_PRODUCTION = {
     "BACKEND": "django.core.cache.backends.db.DatabaseCache",
     "LOCATION": "show_status_cache",
-    "OPTIONS": {"MAX_ENTRIES": 20_000},
+    "OPTIONS": {"MAX_ENTRIES": 40_000},
 }
 # Followed studios' recent releases for the bell (company_news.py): one small
 # row per studio, shared by every user following it.
@@ -325,16 +327,28 @@ COMPANY_NEWS_CACHE_PRODUCTION = {
     "OPTIONS": {"MAX_ENTRIES": 10_000},
 }
 # Release days, runtime, genres and services of watchlist movies (title_facts.py):
-# one row per movie plus its fallback copy, shared by every user who saved it.
+# up to four rows per movie, like a show's, shared by every user who saved it.
 TITLE_FACTS_CACHE_DEV = {
     "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
     "LOCATION": "title-facts",
-    "OPTIONS": {"MAX_ENTRIES": 5000},
+    "OPTIONS": {"MAX_ENTRIES": 10_000},
 }
 TITLE_FACTS_CACHE_PRODUCTION = {
     "BACKEND": "django.core.cache.backends.db.DatabaseCache",
     "LOCATION": "title_facts_cache",
-    "OPTIONS": {"MAX_ENTRIES": 20_000},
+    "OPTIONS": {"MAX_ENTRIES": 40_000},
+}
+# The people each user keeps watching, counted from their watched titles' cast
+# (suggestion_views.py): one row per user, up to a few thousand people each.
+FOLLOW_SUGGESTIONS_CACHE_DEV = {
+    "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    "LOCATION": "follow-suggestions",
+    "OPTIONS": {"MAX_ENTRIES": 100},
+}
+FOLLOW_SUGGESTIONS_CACHE_PRODUCTION = {
+    "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+    "LOCATION": "follow_suggestions_cache",
+    "OPTIONS": {"MAX_ENTRIES": 1000},
 }
 if DEBUG:
     CACHES = {
@@ -344,6 +358,7 @@ if DEBUG:
         "show_status": SHOW_STATUS_CACHE_DEV,
         "company_news": COMPANY_NEWS_CACHE_DEV,
         "title_facts": TITLE_FACTS_CACHE_DEV,
+        "follow_suggestions": FOLLOW_SUGGESTIONS_CACHE_DEV,
     }
 else:
     CACHES = {
@@ -353,6 +368,7 @@ else:
         "show_status": SHOW_STATUS_CACHE_PRODUCTION,
         "company_news": COMPANY_NEWS_CACHE_PRODUCTION,
         "title_facts": TITLE_FACTS_CACHE_PRODUCTION,
+        "follow_suggestions": FOLLOW_SUGGESTIONS_CACHE_PRODUCTION,
     }
 
 SIMPLE_JWT = {

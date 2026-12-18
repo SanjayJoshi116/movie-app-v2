@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Col, Row, Spin, Tooltip, Typography } from "antd";
 import { EyeInvisibleOutlined } from "@ant-design/icons";
-import { getFollowSuggestions, isCurrentSession, currentSessionGeneration, SessionEndedError } from "../api/userApi";
+import { getFollowSuggestions, isCurrentSession, currentSessionGeneration } from "../api/userApi";
 import type { FollowSuggestionDTO } from "../types/domain";
 import { useFollowedPeople } from "../hooks/useFollowedPeople";
 import type { HiddenPeople } from "../hooks/useHiddenSuggestions";
-import { useToast } from "../hooks/useToast";
-import { getApiError } from "../utils/apiError";
+import { useHidePerson } from "../hooks/useHidePerson";
 import { personLabel } from "../utils/personLabel";
 import { plural } from "../utils/plural";
 import PersonCard from "./PersonCard";
@@ -21,19 +20,19 @@ import { LoadError } from "./LoadError";
 export function FollowSuggestions({ hiddenPeople }: { hiddenPeople: HiddenPeople }) {
   const navigate = useNavigate();
   const { followed, isFollowing, loading: followsLoading } = useFollowedPeople();
-  const { hide, unhide, hidden, loading: hiddenLoading } = hiddenPeople;
+  const { hidden, loading: hiddenLoading } = hiddenPeople;
   // Both lists start empty and load after mount: asking before they land
   // would cost a recount whose answer is thrown away.
   const ready = !followsLoading && !hiddenLoading;
-  const { showError, showUndo } = useToast();
+  const { hidePerson } = useHidePerson(hiddenPeople);
   const [suggestions, setSuggestions] = useState<FollowSuggestionDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
 
   // Refetched when who is followed or hidden changes (here, in another tab,
-  // or by a restore): the server leaves both out, and an unfollow or a
-  // restore can bring someone back.
+  // or by a restore): the server leaves both out, and the next person in line
+  // takes a freed place. Cheap: it counts again only when the titles changed.
   const followedKey = useMemo(() => followed.map((p) => p.personId).sort((a, b) => a - b).join(","), [followed]);
   const hiddenKey = useMemo(() => hidden.map((h) => h.personId).sort((a, b) => a - b).join(","), [hidden]);
 
@@ -52,23 +51,6 @@ export function FollowSuggestions({ hiddenPeople }: { hiddenPeople: HiddenPeople
   // A follow or hide made here leaves at once, before the refetch lands.
   const hiddenIds = useMemo(() => new Set(hidden.map((h) => h.personId)), [hidden]);
   const shown = suggestions.filter((s) => !isFollowing(s.personId) && !hiddenIds.has(s.personId));
-
-  const onHide = useCallback(async (s: FollowSuggestionDTO) => {
-    const label = personLabel(s.name, s.personId);
-    try {
-      const gen = currentSessionGeneration();
-      await hide(s.personId, s.name);
-      showUndo(`Won't suggest ${label} again`, `person-${s.personId}`, () => {
-        if (!isCurrentSession(gen)) return;
-        unhide(s.personId).catch((err) => {
-          if (!(err instanceof SessionEndedError)) showError(getApiError(err, "Failed to undo."));
-        });
-      });
-    } catch (err) {
-      if (err instanceof SessionEndedError) return;
-      showError(getApiError(err, "Failed to hide this suggestion."));
-    }
-  }, [hide, unhide, showError, showUndo]);
 
   if (shown.length === 0 && !error) {
     return loading ? <div aria-label="Loading suggestions" style={{ marginTop: 32 }}><Spin /></div> : null;
@@ -102,7 +84,7 @@ export function FollowSuggestions({ hiddenPeople }: { hiddenPeople: HiddenPeople
                           size="small"
                           icon={<EyeInvisibleOutlined />}
                           aria-label={`Not interested in ${label}`}
-                          onClick={(e) => { e.stopPropagation(); void onHide(s); }}
+                          onClick={(e) => { e.stopPropagation(); void hidePerson(s.personId, s.name); }}
                         />
                       </Tooltip>
                     }

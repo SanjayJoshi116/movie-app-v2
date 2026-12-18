@@ -1,14 +1,20 @@
 import time
 
 import pytest
+from django.conf import settings
 from django.core.cache import caches
 
 
 def _clear():
-    from userdata import company_news, show_news, social_views, title_facts, tmdb_client, tmdb_proxy_views
+    # Imported for the fetchers they register (DeadlineFetcher.instances).
+    from userdata import company_news, show_news, title_facts  # noqa: F401
+    from userdata import social_views, tmdb_client, tmdb_proxy_views
+    from userdata.deadline_fetch import DeadlineFetcher
 
-    for alias in ("tmdb", "person_credits", "show_status", "company_news", "title_facts"):
-        caches[alias].clear()
+    # Every dedicated alias; `default` holds the throttle counters.
+    for alias in settings.CACHES:
+        if alias != "default":
+            caches[alias].clear()
     # Genre names cached in process memory (Stats and recommendations).
     tmdb_client.clear_genre_cache()
     # The proxy's circuit breaker: one test's failures must not pause the next.
@@ -16,15 +22,13 @@ def _clear():
     # Followed-people fetches still running from a test that gave up on them:
     # waited out, so none lands in the next test's late results.
     deadline = time.monotonic() + 10
-    pending = (social_views._late_pending, show_news._late_pending, company_news._late_pending,
-               title_facts._late_pending)
+    pending = (social_views._late_pending, *(f.late_pending for f in DeadlineFetcher.instances))
     while any(pending) and time.monotonic() < deadline:
         time.sleep(0.01)
     # Followed-people credits and show facts that arrived after their test's request gave up.
     social_views._take_late_results()
-    show_news._take_late_results()
-    company_news._take_late_results()
-    title_facts._take_late_results()
+    for fetcher in DeadlineFetcher.instances:
+        fetcher.take_late_results()
 
 
 @pytest.fixture(autouse=True)

@@ -351,3 +351,13 @@ Pressing `/` outside a text field, dialog, popover, drawer or menu SHALL move fo
 - **WHEN** the search box is hidden and the user presses `/`
 - **THEN** focus doesn't move
 
+### Requirement: Choices in selects and filter chips work with assistive technology
+The options of an open select SHALL be exposed as options with their selected state. The genre chips in the filter drawer SHALL be buttons that say whether they are pressed, reachable with Tab and switched with Enter or Space.
+
+#### Scenario: Open select
+- **WHEN** a screen reader user opens any select
+- **THEN** each choice is announced as an option, and the chosen one as selected
+
+#### Scenario: Genre by keyboard
+- **WHEN** a keyboard user tabs to a genre chip and presses Space
+- **THEN** the genre is picked and announced as pressed

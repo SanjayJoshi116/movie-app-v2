@@ -151,7 +151,9 @@ function AppInner() {
   };
 
   return (
-    <ConfigProvider theme={theme === "dark" ? darkThemeConfig : lightThemeConfig}>
+    // `virtual` off: antd's virtual list gives a select's options aria-selected
+    // but no role (axe: aria-allowed-attr). No select here has over a few hundred.
+    <ConfigProvider theme={theme === "dark" ? darkThemeConfig : lightThemeConfig} virtual={false}>
       <AntApp>
       <div className="app-shell">
         <RouteAnnouncer />

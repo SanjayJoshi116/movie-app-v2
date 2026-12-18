@@ -16,7 +16,9 @@ from .watchlist_facts import fetch_facts, watchlist_candidates
 # Wall-clock cap on one request's TMDB fetches. Must stay well under gunicorn's
 # --timeout (docker-entrypoint.sh); test_watchlist_facts pins it.
 WATCHLIST_FACTS_BUDGET_SECONDS = 10
-WATCHLIST_FACTS_MAX_FETCH = 20
+# A first use asks until a page of 500 is looked up, and each answer repeats the
+# page: 60 keeps that under ten requests of a few seconds each.
+WATCHLIST_FACTS_MAX_FETCH = 60
 WATCHLIST_FACTS_MAX_TITLES = 500  # one page
 
 
@@ -28,13 +30,15 @@ class WatchlistFactsThrottle(UserRateThrottle):
     scope = "watchlist_facts"
 
 
-def _candidates_with_facts(user, offset):
+def _candidates_with_facts(user, offset, *, services=False):
     """(entries, facts, how many of the entries have no facts yet, the next
     page's offset or None) for the page of the watchlist at `offset`."""
     rows = watchlist_candidates(user, WATCHLIST_FACTS_MAX_TITLES + 1, offset=offset)
     entries = rows[:WATCHLIST_FACTS_MAX_TITLES]
     after = offset + WATCHLIST_FACTS_MAX_TITLES if len(rows) > WATCHLIST_FACTS_MAX_TITLES else None
-    facts = fetch_facts(entries, time.monotonic() + WATCHLIST_FACTS_BUDGET_SECONDS, WATCHLIST_FACTS_MAX_FETCH)
+    facts = fetch_facts(
+        entries, time.monotonic() + WATCHLIST_FACTS_BUDGET_SECONDS, WATCHLIST_FACTS_MAX_FETCH, services=services,
+    )
     return entries, facts, len(entries) - len(facts), after
 
 
@@ -103,7 +107,7 @@ def watchlist_facts(request):
     query = WatchlistFactsQuerySerializer(data=request.query_params)
     query.is_valid(raise_exception=True)
     region, offset = query.validated_data["region"], query.validated_data["offset"]
-    entries, facts, unchecked, after = _candidates_with_facts(request.user, offset)
+    entries, facts, unchecked, after = _candidates_with_facts(request.user, offset, services=True)
     items = []
     for entry in entries:
         f = facts.get((entry.media_id, entry.media_type))

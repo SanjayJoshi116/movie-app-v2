@@ -1,6 +1,7 @@
 """watchlist-releases: movie facts and the digital-date rules, the watchlist's
 items in the bell, and the calendar's releases from the watchlist.
 tonight-filters: the facts the Watchlist page's filters judge by."""
+import math
 import re
 import threading
 import time
@@ -9,14 +10,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 import requests
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import SimpleTestCase
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from userdata import notifications_views, show_news, title_facts, watchlist_facts_views
+from userdata import library_limits, notifications_views, show_news, title_facts, watchlist_facts_views
 from userdata.models import EpisodeProgress, MutedTitle, NotificationCheckpoint, WatchedEntry, WatchlistEntry
-from userdata.show_news import _show_key, show_cache
 from userdata.tests.waiting import wait_for
 from userdata.title_facts import _fetch_movie, _movie_key, digital_release, movie_cache
 from userdata.watchlist_facts import watchlist_candidates
@@ -171,8 +172,7 @@ class _WatchlistCase(APITestCase):
             added_at=timezone.now() - timedelta(days=days_ago), **extra,
         )
         if facts is not None:
-            cache, key = (movie_cache(), _movie_key) if media_type == "movie" else (show_cache(), _show_key)
-            cache.set(key(media_id), facts, 600)
+            (title_facts if media_type == "movie" else show_news).FETCHER.save({media_id: facts})
         return entry
 
 
@@ -290,6 +290,14 @@ class BellTests(_WatchlistCase):
         self.assertEqual(res.status_code, 200)
         self.assertLess(elapsed, 1.5)
 
+    def test_a_show_tracked_and_on_the_watchlist_is_fetched_and_shown_once(self, mock_get):
+        mock_get.return_value = {"name": "Both", "next_episode_to_air": {
+            "season_number": 2, "episode_number": 1, "air_date": _day(5)}}
+        EpisodeProgress.objects.create(user=self.user, show_id=7, season_number=1, episode_number=1)
+        self._add(7, media_type="tv")
+        self.assertEqual([(i["id"], i["kind"]) for i in self._items()], [(7, "season")])
+        mock_get.assert_called_once()
+
     def test_tmdb_down_doesnt_fail_the_poll(self, mock_get):
         mock_get.side_effect = requests.ConnectionError("down")
         self._add(1)
@@ -363,12 +371,13 @@ class UpcomingTests(_WatchlistCase):
         self.assertEqual(self.client.get(UPCOMING).status_code, 400)
         self.assertEqual(self.client.get(UPCOMING, {"from": _day(0), "to": _day(7)}).status_code, 200)
 
-    def test_checks_twenty_at_a_time(self, mock_get):
+    @patch("userdata.watchlist_facts_views.WATCHLIST_FACTS_MAX_FETCH", 20)
+    def test_checks_a_limited_number_at_a_time(self, mock_get):
         mock_get.return_value = _movie()
         for media_id in range(1, 61):
             self._add(media_id)
         self.assertEqual(self._get().json()["unchecked"], 40)
-        self.assertEqual(mock_get.call_count, watchlist_facts_views.WATCHLIST_FACTS_MAX_FETCH)
+        self.assertEqual(mock_get.call_count, 20)
         self.assertEqual(self._get().json()["unchecked"], 20)
 
     @patch("userdata.watchlist_facts_views.WATCHLIST_FACTS_BUDGET_SECONDS", 0.3)
@@ -407,7 +416,7 @@ class FactsTests(_WatchlistCase):
         WatchedEntry.objects.create(user=self.user, media_id=4, media_type="movie", title="W")
         other = User.objects.create_user(username="other", password=PASSWORD)
         WatchlistEntry.objects.create(user=other, media_id=9, media_type="movie", title="O")
-        movie_cache().set(_movie_key(9), _movie_facts(), 600)
+        title_facts.FETCHER.save({9: _movie_facts()})
         body = self._get("DE").json()
         mock_get.assert_not_called()
         self.assertEqual(body["unchecked"], 0)
@@ -420,6 +429,7 @@ class FactsTests(_WatchlistCase):
         services = {i["id"]: i["services"] for i in self._get("FR").json()["items"]}
         self.assertEqual(services[1], [])
 
+    @patch("userdata.watchlist_facts_views.WATCHLIST_FACTS_MAX_FETCH", 20)
     def test_partly_saved(self, mock_get):
         mock_get.return_value = _movie()
         for media_id in range(1, 51):
@@ -442,6 +452,18 @@ class FactsTests(_WatchlistCase):
         mock_get.assert_called_once()
         self.assertEqual(self.client.get(FACTS, {"offset": -1}).status_code, 400)
 
+    def test_services_are_saved_apart_and_a_lost_row_is_fetched_again(self, mock_get):
+        mock_get.return_value = _movie(**{"watch/providers": {"results": {"US": {"flatrate": [{"provider_id": 8}]}}}})
+        self._add(1)
+        self.assertEqual(self._get().json()["items"][0]["services"], [8])
+        # What the bell and Up Next read holds no services.
+        self.assertNotIn("services", title_facts.FETCHER.cached([1])[1])
+        self.assertEqual(self._get().json()["items"][0]["services"], [8])
+        mock_get.assert_called_once()
+        movie_cache().delete(f"{_movie_key(1)}:aside")
+        self.assertEqual(self._get().json()["items"][0]["services"], [8])
+        self.assertEqual(mock_get.call_count, 2)
+
     def test_tmdb_down_answers_with_the_saved_facts(self, mock_get):
         mock_get.side_effect = requests.ConnectionError("down")
         self._add(1, _movie_facts())
@@ -457,5 +479,12 @@ class FactsTests(_WatchlistCase):
 
 
 class BudgetTests(SimpleTestCase):
+    def test_a_full_watchlist_can_be_walked_within_a_minute(self):
+        pages = math.ceil(library_limits.LIMITS["watchlist"][0] / watchlist_facts_views.WATCHLIST_FACTS_MAX_TITLES)
+        for scope in ("watchlist_upcoming", "watchlist_facts"):
+            count, period = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"][scope].split("/")
+            self.assertEqual(period, "min")
+            self.assertGreaterEqual(int(count), pages)
+
     def test_budget_fits_under_gunicorn_timeout(self):
         self.assertLessEqual(watchlist_facts_views.WATCHLIST_FACTS_BUDGET_SECONDS + 10, _gunicorn_timeout())

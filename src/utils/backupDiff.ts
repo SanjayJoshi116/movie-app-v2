@@ -5,14 +5,11 @@
  * A restore is create-only, so only rows the account lacks can come back;
  * rows in both whose values differ ("changed") are shown for information.
  */
-import userApi, {
-  getAllEpisodeProgress, getDismissedRecommendations, getFollowedCompanies, getFollowedPeople, getHiddenSuggestions, getMutedTitles,
-  getMyServices, getRewatches,
-  type EpisodeProgressData,
-} from "../api/userApi";
+import userApi, { type EpisodeProgressData } from "../api/userApi";
 import type { MediaType, RatingEntryDTO, UserListDTO, WatchlistEntryDTO } from "../types";
 import type { BackupContents, BackupRewatch } from "./backup";
 import { formatWatchedDate } from "./formatDate";
+import { readAccountParts } from "./accountParts";
 import { cutChars, type BackupRow } from "./csvParse";
 import { fetchAllPages, LIBRARY_PAGE_SIZE } from "./fetchAllPages";
 import { orderForImport } from "./listImport";
@@ -50,29 +47,15 @@ export interface AccountSnapshot {
  *  because a partial one would show titles the account has as missing. */
 export async function readAccountSnapshot(): Promise<AccountSnapshot> {
   const page = { pageSize: LIBRARY_PAGE_SIZE };
-  const [
-    watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, hiddenPeople, followedStudios,
-    services, rewatches,
-  ] =
-    await Promise.all([
-      fetchAllPages<TitleRef>(userApi, "/watchlist/", page),
-      fetchAllPages<TitleRef>(userApi, "/watched/", page),
-      fetchAllPages<AccountRating>(userApi, "/ratings/", page),
-      fetchAllPages<TitleRef>(userApi, "/abandoned/", page),
-      fetchAllPages<UserListDTO>(userApi, "/lists/"),
-      getFollowedPeople(),
-      getAllEpisodeProgress(),
-      getMutedTitles(),
-      getDismissedRecommendations(),
-      getHiddenSuggestions(),
-      getFollowedCompanies(),
-      getMyServices(),
-      getRewatches(),
-    ]);
-  return {
-    watchlist, watched, ratings, didntFinish, lists, followed, episodeProgress, muted, dismissed, hiddenPeople,
-    followedStudios, services: services.data, rewatches,
-  };
+  const [watchlist, watched, ratings, didntFinish, lists, parts] = await Promise.all([
+    fetchAllPages<TitleRef>(userApi, "/watchlist/", page),
+    fetchAllPages<TitleRef>(userApi, "/watched/", page),
+    fetchAllPages<AccountRating>(userApi, "/ratings/", page),
+    fetchAllPages<TitleRef>(userApi, "/abandoned/", page),
+    fetchAllPages<UserListDTO>(userApi, "/lists/"),
+    readAccountParts(),
+  ]);
+  return { watchlist, watched, ratings, didntFinish, lists, ...parts };
 }
 
 interface ExistingList {

@@ -436,12 +436,11 @@ function ListDetailPage() {
         )}
       </div>
 
-      {list && (
+      {noteTarget && (
         <NoteDialog
-          open={noteTarget !== null}
-          label={noteTarget?.label ?? ""}
-          note={(noteTarget && list.items.find((i) => i.id === noteTarget.id && i.type === noteTarget.type)?.note) || ""}
-          onSave={async (note) => { if (noteTarget) await setItemNote(list.id, noteTarget.id, noteTarget.type, note); }}
+          label={noteTarget.label}
+          note={list.items.find((i) => i.id === noteTarget.id && i.type === noteTarget.type)?.note ?? ""}
+          onSave={(note) => setItemNote(list.id, noteTarget.id, noteTarget.type, note)}
           onClose={() => setNoteTarget(null)}
         />
       )}

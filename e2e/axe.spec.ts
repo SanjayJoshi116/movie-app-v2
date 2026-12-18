@@ -290,6 +290,22 @@ test("the profile's data tab has no accessibility violations", async ({ page, is
   expect([...(await scan(page)).values()]).toEqual([]);
 });
 
+// Backlog 92: antd's virtual lists leave the role off a select's options; the
+// app's ConfigProvider turns them off for every select.
+test("an open select has no accessibility violations", async ({ page }) => {
+  await seedAuth(page);
+  await mockAppApi(page);
+  await page.goto("/movies");
+  await page.getByRole("button", { name: "Toggle filters" }).click();
+  await page.getByRole("combobox", { name: "Language" }).click();
+  await expect(page.getByRole("option", { name: "Japanese" })).toBeVisible();
+  const found = [...(await scan(page)).entries()]
+    // Not a fault: the arrow keys scroll the list. axe exempts a combobox's
+    // listbox, but antd scrolls a box inside it.
+    .filter(([key]) => !(key.startsWith("scrollable-region-focusable ") && key.includes("rc-virtual-list-holder")));
+  expect(found.map(([, text]) => text)).toEqual([]);
+});
+
 for (const p of PAGES) {
   for (const theme of ["dark", "light"] as Theme[]) {
     test(`${p.name} in ${theme} mode has no new accessibility violations`, async ({ page, isMobile }, testInfo) => {

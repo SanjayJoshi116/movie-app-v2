@@ -32,7 +32,8 @@ import { MarkWatchedModal } from "../components/MarkWatchedModal";
 import { PosterPlaceholder } from "../components/PosterPlaceholder";
 import { LoadError } from "../components/LoadError";
 import FilterBar from "../components/FilterBar";
-import type { LibraryTypeFilter } from "../hooks/useLibraryFilters";
+import { TYPE_FILTERS, type LibraryTypeFilter } from "../hooks/useLibraryFilters";
+import { useSessionChoice, useSessionText } from "../hooks/useSessionState";
 import { FONT_SIZE } from "../constants/typography";
 import CardLink from "../components/CardLink";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -321,11 +322,8 @@ function RecommendationsPage() {
   const { token } = theme.useToken();
   const navigate = useNavigate();
 
-  const [search, setSearch] = useState(() => sessionStorage.getItem(SS_SEARCH) ?? "");
-  const [typeFilter, setTypeFilter] = useState<LibraryTypeFilter>(() => (sessionStorage.getItem(SS_TYPE_FILTER) as LibraryTypeFilter) ?? "all");
-
-  useEffect(() => { sessionStorage.setItem(SS_SEARCH, search); }, [search]);
-  useEffect(() => { sessionStorage.setItem(SS_TYPE_FILTER, typeFilter); }, [typeFilter]);
+  const [search, setSearch] = useSessionText(SS_SEARCH);
+  const [typeFilter, setTypeFilter] = useSessionChoice<LibraryTypeFilter>(SS_TYPE_FILTER, TYPE_FILTERS, "all");
 
   const filterItems = useMemo(() => {
     return (items: PersonalizedRecItem[]) =>

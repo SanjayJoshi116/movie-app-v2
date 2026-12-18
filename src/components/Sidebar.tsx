@@ -37,7 +37,7 @@ import { useLocalStorage } from "../hooks/useLocalStorage";
 import { avatarColor } from "../utils/colors";
 import { getInitials } from "../utils/initials";
 import { navSection } from "../utils/navSection";
-import { RATING_GOLD, WATCHED_GREEN, AVATAR_INITIALS_TEXT } from "../constants/ui";
+import { BADGE_STYLES, RATING_GOLD, WATCHED_GREEN, AVATAR_INITIALS_TEXT } from "../constants/ui";
 
 interface Props {
   isBrowsePage: boolean;
@@ -68,7 +68,7 @@ const Sidebar = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props) 
     {
       key: "/watchlist",
       icon: (
-        <Badge count={watchlist.length} size="small" color={RATING_GOLD}>
+        <Badge count={watchlist.length} size="small" color={RATING_GOLD} styles={BADGE_STYLES}>
           <BookOutlined />
         </Badge>
       ),
@@ -77,7 +77,7 @@ const Sidebar = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props) 
     {
       key: "/watched",
       icon: (
-        <Badge count={watchedList.length} size="small" color={WATCHED_GREEN} overflowCount={Infinity}>
+        <Badge count={watchedList.length} size="small" color={WATCHED_GREEN} styles={BADGE_STYLES} overflowCount={Infinity}>
           <EyeOutlined />
         </Badge>
       ),

@@ -22,6 +22,7 @@ import { RELEASE_WINDOW_DAYS, releaseWindow } from "../utils/releaseWindow";
 import { useWatchlistReleases } from "../hooks/useWatchlistReleases";
 import { downloadBlob } from "../utils/export";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { useSessionFlag, useSessionText } from "../hooks/useSessionState";
 import { useScrollBehavior } from "../hooks/useScrollBehavior";
 import { matchesQuery } from "../utils/foldText";
 
@@ -129,9 +130,9 @@ function CalendarPage() {
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>(
     (isReturning && savedMediaFilter) ? savedMediaFilter : "both"
   );
-  const [search, setSearch] = useState(() => sessionStorage.getItem(SS_SEARCH) ?? "");
-  const [showFollowed, setShowFollowed] = useState(() => sessionStorage.getItem(SS_FOLLOWED) === "1");
-  const [showWatchlist, setShowWatchlist] = useState(() => sessionStorage.getItem(SS_WATCHLIST) === "1");
+  const [search, setSearch] = useSessionText(SS_SEARCH);
+  const [showFollowed, setShowFollowed] = useSessionFlag(SS_FOLLOWED);
+  const [showWatchlist, setShowWatchlist] = useSessionFlag(SS_WATCHLIST);
   // Like the followed part, it loads and fails on its own.
   const fromWatchlist = useWatchlistReleases(showWatchlist);
   const [popular, setPopular] = useState<CalendarItem[]>([]);
@@ -147,10 +148,6 @@ function CalendarPage() {
   // so it can finish after a later "TV Shows" pick and overwrite it.
   const requestIdRef = useRef(0);
   const didRestoreRef = useRef(false);
-
-  useEffect(() => { sessionStorage.setItem(SS_SEARCH, search); }, [search]);
-  useEffect(() => { sessionStorage.setItem(SS_FOLLOWED, showFollowed ? "1" : "0"); }, [showFollowed]);
-  useEffect(() => { sessionStorage.setItem(SS_WATCHLIST, showWatchlist ? "1" : "0"); }, [showWatchlist]);
 
   useEffect(() => {
     const requestId = ++followedRequestRef.current;

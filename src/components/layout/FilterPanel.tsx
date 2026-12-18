@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type HTMLAttributes } from "react";
 import { SORT_OPTIONS } from "../../constants/discover";
 import {
   Drawer,
@@ -23,6 +23,18 @@ import { FONT_SIZE } from "../../constants/typography";
 import { RATING_GOLD } from "../../constants/ui";
 
 const { CheckableTag } = Tag;
+
+/** Makes a CheckableTag a button: antd renders a plain span, which the keyboard
+ *  never reached (and its types don't list these props, hence the spread). */
+const buttonProps = (toggle: () => void): Omit<HTMLAttributes<HTMLSpanElement>, "onChange"> => ({
+  role: "button",
+  tabIndex: 0,
+  onKeyDown: (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault(); // Space would scroll the drawer
+    if (!e.repeat) toggle();
+  },
+});
 
 // TMDB lists announced titles a few years out; nothing is dated further.
 const MAX_YEAR = new Date().getFullYear() + 5;
@@ -259,6 +271,7 @@ export function FilterPanel({ open, onClose, isMovie, appliedFilters, appliedSor
                 key={genre.id}
                 checked={selected}
                 onChange={() => toggleDraftGenre(genre.id)}
+                {...buttonProps(() => toggleDraftGenre(genre.id))}
                 aria-pressed={selected}
                 style={{
                   fontSize: FONT_SIZE.caption,

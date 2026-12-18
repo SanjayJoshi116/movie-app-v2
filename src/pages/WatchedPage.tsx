@@ -30,9 +30,7 @@ import { LogRewatchDialog } from "../components/LogRewatchDialog";
 import { ViewingsDialog } from "../components/ViewingsDialog";
 import { RewatchesLoadError } from "../components/RewatchControls";
 import { StartEmpty } from "../components/StartEmpty";
-import CSVUploadModal from "../components/CSVUploadModal";
-import ImdbImportModal from "../components/ImdbImportModal";
-import TmdbImportModal from "../components/TmdbImportModal";
+import { useImportDialogs } from "../components/useImportDialogs";
 import { useTmdbConnected } from "../hooks/useTmdbConnected";
 import MediaGrid from "../components/MediaGrid";
 import { ConfirmIconButton } from "../components/ConfirmIconButton";
@@ -71,7 +69,7 @@ function WatchedPage() {
   const { showSuccess, showError } = useToast();
   const [clearing, setClearing] = useState(false);
   const [saveListOpen, setSaveListOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState<"csv" | "imdb" | "tmdb" | null>(null);
+  const imports = useImportDialogs();
   // Asked only while the history is loaded and empty (teaching-empty-states).
   const tmdbConnected = useTmdbConnected(hasLoaded && watchedList.length === 0);
   // Read directly: page tests render without the shelf's provider.
@@ -266,10 +264,10 @@ function WatchedPage() {
           description="Nothing marked as watched yet. Mark titles as you browse, or bring your history with you."
           actions={[
             { key: "browse", label: "Browse movies", href: "/movies" },
-            { key: "csv", label: "Import from CSV", icon: <UploadOutlined />, onClick: () => setImportOpen("csv") },
-            { key: "imdb", label: "Import from IMDb", icon: <ImportOutlined />, onClick: () => setImportOpen("imdb") },
+            { key: "csv", label: "Import from CSV", icon: <UploadOutlined />, onClick: () => imports.open("csv") },
+            { key: "imdb", label: "Import from IMDb", icon: <ImportOutlined />, onClick: () => imports.open("imdb") },
             ...(tmdbConnected
-              ? [{ key: "tmdb", label: "Import from TMDB", icon: <CloudDownloadOutlined />, onClick: () => setImportOpen("tmdb") }]
+              ? [{ key: "tmdb", label: "Import from TMDB", icon: <CloudDownloadOutlined />, onClick: () => imports.open("tmdb") }]
               : []),
           ]}
         />
@@ -394,10 +392,8 @@ function WatchedPage() {
           )}
         </>
       )}
-      {/* teaching-empty-states: the empty page's imports, mounted only while open. */}
-      {importOpen === "csv" && <CSVUploadModal open onClose={() => setImportOpen(null)} />}
-      {importOpen === "imdb" && <ImdbImportModal open onClose={() => setImportOpen(null)} />}
-      {importOpen === "tmdb" && <TmdbImportModal open onClose={() => setImportOpen(null)} />}
+      {/* teaching-empty-states: the empty page's imports. */}
+      {imports.dialog}
       {rewatching?.dialog === "log" && (
         <LogRewatchDialog mediaId={rewatching.watch.id} mediaType={rewatching.watch.type} onClose={() => setRewatching(null)} />
       )}

@@ -45,6 +45,36 @@ describe.each([
     expect(contrast(color, theme.getDesignToken(config).controlItemBgActive)).toBeGreaterThanOrEqual(TEXT_AA);
   });
 
+  // Backlog 91: antd writes these with the primary color unless told otherwise.
+  it("default buttons, tabs, page numbers, radio buttons and picked days are at least 4.5:1", () => {
+    const derived = theme.getDesignToken(config);
+    const { Button, Tabs, Pagination, Radio, DatePicker } = config.components ?? {};
+    const primary = (own: { colorPrimary?: string; colorPrimaryHover?: string; colorPrimaryActive?: string } | undefined) =>
+      [own?.colorPrimary ?? derived.colorPrimary, own?.colorPrimaryHover ?? derived.colorPrimaryHover,
+        own?.colorPrimaryActive ?? derived.colorPrimaryActive];
+    const texts = [
+      Button?.defaultHoverColor ?? derived.colorPrimaryHover,
+      Button?.defaultActiveColor ?? derived.colorPrimaryActive,
+      Tabs?.itemSelectedColor ?? derived.colorPrimary,
+      Tabs?.itemHoverColor ?? derived.colorPrimaryHover,
+      Tabs?.itemActiveColor ?? derived.colorPrimaryActive,
+      ...primary(Pagination), ...primary(Radio),
+    ];
+    for (const bg of backgrounds) {
+      for (const text of texts) expect(contrast(text, bg ?? "")).toBeGreaterThanOrEqual(TEXT_AA);
+    }
+    for (const fill of primary(Radio)) {
+      expect(contrast(Radio?.buttonSolidCheckedColor ?? derived.colorTextLightSolid, fill)).toBeGreaterThanOrEqual(TEXT_AA);
+    }
+    expect(contrast(DatePicker?.colorTextLightSolid ?? derived.colorTextLightSolid, primary(DatePicker)[0] ?? ""))
+      .toBeGreaterThanOrEqual(TEXT_AA);
+  });
+
+  it("a gold tag's text is at least 4.5:1 on the tag", () => {
+    const derived = theme.getDesignToken(config);
+    expect(contrast(config.components?.Tag?.gold7 ?? derived.gold7, derived.gold1)).toBeGreaterThanOrEqual(TEXT_AA);
+  });
+
   it("danger text is at least 4.5:1 on every background", () => {
     const { colorError } = theme.getDesignToken(config);
     for (const bg of backgrounds) {

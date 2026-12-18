@@ -26,10 +26,7 @@ import { MyServicesContext } from "../context/MyServicesContext";
 import { RewatchesContext } from "../context/RewatchesContext";
 import { plural } from "../utils/plural";
 import { AbandonedContext } from "../context/AbandonedContext";
-import CSVUploadModal from "./CSVUploadModal";
-import CSVImportAllModal from "./lists/CSVImportAllModal";
-import ImdbImportModal from "./ImdbImportModal";
-import TmdbImportModal from "./TmdbImportModal";
+import { useImportDialogs } from "./useImportDialogs";
 import TmdbPushModal from "./TmdbPushModal";
 import PasswordStrengthMeter from "./PasswordStrengthMeter";
 import { InfoTooltip } from "./InfoTooltip";
@@ -44,11 +41,12 @@ import { MutedTitlesContext } from "../context/MutedTitlesContext";
 import { downloadAllAsZip } from "../utils/export";
 import {
   getTMDBAuthStatus, type TMDBAuthStatus, getTMDBRequestToken, disconnectTMDB, uploadAvatar, removeAvatar,
-  getFollowedPeople, getRewatches, getFollowedCompanies, getAllEpisodeProgress, getMutedTitles, getDismissedRecommendations, getHiddenSuggestions, getMyServices, clearLibrary, deleteAccount, currentSessionGeneration, isCurrentSession,
+  clearLibrary, deleteAccount, currentSessionGeneration, isCurrentSession,
   sendVerificationEmail,
   type ClearLibraryResult,
 } from "../api/userApi";
 import { SessionEndedError } from "../api/userApi";
+import { AccountPartsError, isAccountPartLabel, readAccountParts } from "../utils/accountParts";
 import { getApiError } from "../utils/apiError";
 import { FONT_SIZE } from "../constants/typography";
 import { AVATAR_INITIALS_TEXT } from "../constants/ui";
@@ -69,13 +67,6 @@ const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
  * starts from the saved profile: no typed password, unsaved edit or form-store
  * value survives (rc-field-form merges a kept store over initialValues).
  */
-/** Backup parts read at export time, named in the "couldn't load" message. */
-const SOCIAL_PARTS = {
-  followed: "followed people", progress: "episode progress", muted: "titles hidden from notifications",
-  dismissed: "titles hidden from For You", studios: "followed studios", services: "streaming services",
-  hiddenPeople: "people hidden from suggestions", rewatches: "rewatches",
-};
-
 /** "Removed 120 watched, 3 lists (14 items)…" from a clear's counts. */
 function clearSummary(r: ClearLibraryResult): string {
   const parts = [
@@ -118,10 +109,6 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   const reloadMuted = useContext(MutedTitlesContext)?.reload;
   // Read directly: this dialog's tests render without the shelf's provider.
   const abandonedCtx = useContext(AbandonedContext);
-  const [csvOpen, setCsvOpen] = useState(false);
-  const [importAllOpen, setImportAllOpen] = useState(false);
-  const [imdbOpen, setImdbOpen] = useState(false);
-  const [tmdbImportOpen, setTmdbImportOpen] = useState(false);
   const [tmdbPushOpen, setTmdbPushOpen] = useState(false);
   const [verifySending, setVerifySending] = useState(false);
   // undefined = still checking, null = the check failed: until it answers,
@@ -133,6 +120,11 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
   const [avatarLoading, setAvatarLoading] = useState(false);
   // An import opened from here holds this dialog too (fix-components-sweep-f4).
   const [importBusy, setImportBusy] = useState(false);
+  const imports = useImportDialogs({
+    onBusyChange: setImportBusy,
+    // A refused read marked the connection: show "Needs reconnecting" here.
+    onConnectionRefused: () => setTmdbStatusRetry((n) => n + 1),
+  });
   // A device sign-out holds it as well (signed-in-devices).
   const [devicesBusy, setDevicesBusy] = useState(false);
   // And a library repair (library-repair).
@@ -179,63 +171,24 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
       // Follows and episode progress have no always-loaded context (the
       // followed-people provider is lazy on purpose): read them now, and
       // refuse to write a backup without them, like the parts above.
-      const [followed, progress, muted, dismissed, studios, services, hiddenPeople, rewatches] = await Promise.allSettled([
-        getFollowedPeople(), getAllEpisodeProgress(), getMutedTitles(), getDismissedRecommendations(),
-        getFollowedCompanies(), getMyServices(), getHiddenSuggestions(), getRewatches(),
-      ]);
-      const socialFailed = [
-        ...(followed.status === "rejected" ? [SOCIAL_PARTS.followed] : []),
-        ...(progress.status === "rejected" ? [SOCIAL_PARTS.progress] : []),
-        ...(muted.status === "rejected" ? [SOCIAL_PARTS.muted] : []),
-        ...(dismissed.status === "rejected" ? [SOCIAL_PARTS.dismissed] : []),
-        ...(studios.status === "rejected" ? [SOCIAL_PARTS.studios] : []),
-        ...(services.status === "rejected" ? [SOCIAL_PARTS.services] : []),
-        ...(hiddenPeople.status === "rejected" ? [SOCIAL_PARTS.hiddenPeople] : []),
-        ...(rewatches.status === "rejected" ? [SOCIAL_PARTS.rewatches] : []),
-      ];
-      // Spelled out per part (not socialFailed.length) so TS narrows each to fulfilled.
-      if (
-        followed.status === "rejected" || progress.status === "rejected" || muted.status === "rejected"
-        || dismissed.status === "rejected" || studios.status === "rejected" || services.status === "rejected"
-        || hiddenPeople.status === "rejected" || rewatches.status === "rejected"
-      ) {
-        setExportBlocked(socialFailed);
-        return;
-      }
+      const parts = await readAccountParts();
       await downloadAllAsZip(
         watchlistCtx.watchlist,
         watchedCtx.watchedList,
         Object.values(ratingsCtx.ratings),
         listsCtx.lists,
-        {
-          followed: followed.value.map((p) => ({
-            personId: p.personId, name: p.name, profilePath: p.profilePath, followedAt: p.followedAt, scope: p.scope,
-          })),
-          episodeProgress: progress.value,
-          abandoned: abandonedCtx?.abandoned ?? [],
-          muted: muted.value.map((m) => ({
-            mediaId: m.mediaId, mediaType: m.mediaType, title: m.title, mutedAt: m.mutedAt,
-          })),
-          dismissed: dismissed.value.map((d) => ({
-            mediaId: d.mediaId, mediaType: d.mediaType, title: d.title, dismissedAt: d.dismissedAt,
-          })),
-          followedStudios: studios.value.map((c) => ({
-            companyId: c.companyId, name: c.name, logoPath: c.logoPath, followedAt: c.followedAt,
-          })),
-          services: services.value.data,
-          hiddenPeople: hiddenPeople.value.map((h) => ({ personId: h.personId, name: h.name, hiddenAt: h.hiddenAt })),
-          rewatches: rewatches.value,
-        },
+        { ...parts, abandoned: abandonedCtx?.abandoned ?? [] },
       );
-    } catch {
-      showError("Couldn't create the backup file.");
+    } catch (err) {
+      if (err instanceof AccountPartsError) setExportBlocked(err.labels);
+      else showError("Couldn't create the backup file.");
     } finally {
       setExporting(false);
     }
   };
 
   const retryFailedParts = () => {
-    const blockedOnSocial = exportBlocked?.some((name) => Object.values(SOCIAL_PARTS).includes(name));
+    const blockedOnSocial = exportBlocked?.some(isAccountPartLabel);
     setExportBlocked(null);
     const failedParts = libraryParts.filter((p) => p.ctx.error != null);
     failedParts.forEach((p) => p.reload().catch(() => { /* recorded in that context's `error` */ }));
@@ -592,17 +545,17 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
       </Form>
       {sectionHeader(<DatabaseOutlined />, "Data")}
       <Space direction="vertical" style={{ width: "100%" }}>
-        <Button block icon={<UploadOutlined />} onClick={() => setCsvOpen(true)}>
+        <Button block icon={<UploadOutlined />} onClick={() => imports.open("csv")}>
           Import Watched from CSV
         </Button>
-        <Button block icon={<ImportOutlined />} onClick={() => setImdbOpen(true)}>
+        <Button block icon={<ImportOutlined />} onClick={() => imports.open("imdb")}>
           Import from IMDb
         </Button>
         <Button block icon={<DownloadOutlined />} loading={libraryLoading || exporting} onClick={handleExportAll}>
           {libraryLoading ? "Loading library…" : "Export All Data (ZIP)"}
         </Button>
         {exportBlockedAlert}
-        <Button block icon={<UploadOutlined />} onClick={() => setImportAllOpen(true)}>
+        <Button block icon={<UploadOutlined />} onClick={() => imports.open("backup")}>
           Import All from Backup
         </Button>
       </Space>
@@ -653,7 +606,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
             </Button>
           </div>
           {/* Only for a healthy connection: a marked one would be refused. */}
-          <Button block icon={<ImportOutlined />} disabled={tmdbLoading} onClick={() => setTmdbImportOpen(true)}>
+          <Button block icon={<ImportOutlined />} disabled={tmdbLoading} onClick={() => imports.open("tmdb")}>
             Import from TMDB
           </Button>
           {/* tmdb-rating-push: ratings made before connecting, or while it needed reconnecting. */}
@@ -761,16 +714,7 @@ function ProfileModalBody({ onClose, onBusyChange }: { onClose: () => void; onBu
         ]}
       />
 
-      <CSVUploadModal open={csvOpen} onClose={() => setCsvOpen(false)} onBusyChange={setImportBusy} />
-      <ImdbImportModal open={imdbOpen} onClose={() => setImdbOpen(false)} onBusyChange={setImportBusy} />
-      <CSVImportAllModal open={importAllOpen} onClose={() => setImportAllOpen(false)} onBusyChange={setImportBusy} />
-      <TmdbImportModal
-        open={tmdbImportOpen}
-        onClose={() => setTmdbImportOpen(false)}
-        onBusyChange={setImportBusy}
-        // A refused read marked the connection: show "Needs reconnecting" here.
-        onConnectionRefused={() => setTmdbStatusRetry((n) => n + 1)}
-      />
+      {imports.dialog}
       <TmdbPushModal
         open={tmdbPushOpen}
         onClose={() => setTmdbPushOpen(false)}

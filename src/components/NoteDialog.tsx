@@ -10,7 +10,6 @@ import { getApiError } from "../utils/apiError";
 import { EntryGoneError, entryGoneMessage } from "../utils/entryGone";
 
 interface Props {
-  open: boolean;
   /** The title the note belongs to, as shown (`mediaLabel`). */
   label: string;
   /** The saved note; "" for none. */
@@ -22,24 +21,21 @@ interface Props {
 
 /**
  * Adds, changes or removes a watchlist entry's or list item's note
- * (item-notes). Holds while saving; a failed save keeps what was typed.
+ * (item-notes). Holds while saving; a failed save keeps what was typed. Mount it
+ * only while open: each opening starts from the saved note.
  */
-export function NoteDialog({ open, label, note, onSave, onClose }: Props) {
+export function NoteDialog({ label, note, onSave, onClose }: Props) {
   const { showError, showSuccess } = useToast();
   const [text, setText] = useState(note);
+  // The note this dialog opened on: Save with nothing typed only closes, even
+  // if another tab changed the note meanwhile.
+  const [opened] = useState(note);
   const [saving, setSaving] = useState(false);
-  // Each opening starts from the saved note: reset during render, not in an effect.
-  const [openedFor, setOpenedFor] = useState<string | null>(null);
-  const opening = open ? `${label}\n${note}` : null;
-  if (opening !== openedFor) {
-    setOpenedFor(opening);
-    if (open) setText(note);
-  }
 
   const save = async () => {
     if (saving) return;
     const next = text.trim();
-    if (next === note) { onClose(); return; }
+    if (next === note || text === opened) { onClose(); return; }
     setSaving(true);
     try {
       await onSave(next);
@@ -56,7 +52,7 @@ export function NoteDialog({ open, label, note, onSave, onClose }: Props) {
   return (
     <Modal
       title={`Note for ${label}`}
-      open={open}
+      open
       onOk={save}
       okText={text.trim() || !note ? "Save note" : "Remove note"}
       confirmLoading={saving}

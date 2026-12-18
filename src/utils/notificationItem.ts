@@ -1,4 +1,5 @@
 import type { NewReleaseNotification } from "../api/userApi";
+import { formatDateDMY } from "./formatDate";
 
 type Source = Pick<NewReleaseNotification, "personName" | "studioName">;
 
@@ -29,4 +30,12 @@ export function newsNote(item: NewReleaseNotification): string {
     case "season": return `Season ${item.season}`;
     case "digital": return digitalNote(item);
   }
+}
+
+/** A bell item's second line. Show news names episodes by number only, never by title. */
+export function itemLine(item: NewReleaseNotification): string {
+  if (item.kind === "episode") return `S${item.season}E${item.episode} is out · ${formatDateDMY(item.releaseDate)}`;
+  if (item.kind === "season") return `Season ${item.season} starts ${formatDateDMY(item.releaseDate)}`;
+  if (item.kind === "digital") return `${digitalNote(item)} · ${formatDateDMY(item.releaseDate)}`;
+  return `${releaseSource(item)}${item.role ? ` · ${item.role}` : ""} · ${formatDateDMY(item.releaseDate)}`;
 }

@@ -91,8 +91,6 @@ export function MyServicesPicker() {
       <Select<number[]>
         id="profile-services"
         mode="multiple"
-        // antd's virtual list gives its options aria-selected but no role (axe: aria-allowed-attr).
-        virtual={false}
         showSearch
         optionFilterProp="label"
         // Saved services only: a pick shows here once the server accepted it.

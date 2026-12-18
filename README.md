@@ -88,7 +88,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Recent Searches** — Search history dropdown (last 5 queries)
 - **Paste a Link** — A TMDB link to a movie, show, season, person or collection pasted into the search opens its page; an IMDb link or bare id (`tt0137523`) is looked up on TMDB and opens the match, an episode's at its season; Letterboxd and JustWatch links hold no id, so the title in them is searched. No other site is contacted, and links aren't kept in recent searches. `/` moves to the search box from anywhere on a page
 - **Advanced Filters** — Filter by year range, TMDB rating, language, runtime, and sort order; year and release-date sort correctly use `first_air_date` for TV and `primary_release_date` for movies. Drawer edits, "Include Adult Content" included, are a draft: closing without Apply discards them, and reopening shows what's applied. Every drawer field is labelled for screen readers, and category buttons are disabled while a filter decides the results. The Rating, Release Date and Title sorts carry a minimum vote count (`src/constants/discover.ts`), and Newest stops at today, so they never lead with one-vote 10.0 titles or placeholders dated years ahead
-- **Genre Tags** — Pick genres in the filter drawer; they apply with the other filters on Apply, in one request
+- **Genre Tags** — Pick genres in the filter drawer, by mouse or keyboard; they apply with the other filters on Apply, in one request
 - **Infinite Scroll** — Home, TV, and Anime pages load more as you scroll (capped at TMDB's 500-page limit); a failed next page shows "Couldn't load more" with Retry and stops auto-loading until you retry
 - **Year and Your Score on Cards** — Every browse and search poster card shows the release year under its title, so same-named titles are told apart, and "You 8" when you've rated it (read by screen readers as "Your rating: 8"); cards in a row keep the same height, and nothing extra is requested
 - **Recently Watched Strip** — Quick-access thumbnails at the top of Movies and TV pages, filtered by media type
@@ -259,12 +259,12 @@ backend/
 │   │                            #   late results cached next call; followed-people/upcoming (cache only)
 │   ├── notifications_views.py   # New-release + show-news poll (one shared deadline), mark-seen, muted titles
 │   ├── dismissed_views.py       # Titles hidden from For You: list, add, remove, bulk restore
-│   ├── suggestion_views.py      # Follow suggestions (cast of watched titles, cache rows only) + hidden people CRUD/bulk
+│   ├── suggestion_views.py      # Follow suggestions (cast of watched titles, cache rows only; counts saved per user) + hidden people CRUD/bulk
 │   ├── rewatch_views.py         # Later viewings of watched titles: list, log, remove, bulk restore; removed with the watch
 │   ├── show_news.py             # Tracked shows' status/last/next episode and season sizes, show_status cache, ≤20 fetches per request
 │   ├── up_next_views.py         # Up Next: each in-progress show as behind, stalled, on the latest episode, unplaced or not checked
 │   ├── deadline_fetch.py        # DeadlineFetcher: per-id TMDB fetches under a deadline, late results kept, a 404 saved as settled,
-│   │                            #   failures logged by type only; show facts also keep a 7-day fallback copy
+│   │                            #   failures logged by type only; show facts also keep a 7-day fallback copy; fetch_groups(): several sources in one loop
 │   ├── company_news.py          # Followed studios' releases (two discover calls), company_news cache, ≤10 per poll
 │   ├── title_facts.py           # Watchlist movies' release days, runtime, genres and services per region, title_facts cache; digital_release()
 │   ├── watchlist_facts.py       # Watchlist titles to look up (pinned, then newest) and their movie and show facts together
@@ -401,6 +401,7 @@ src/
 │   ├── LogRewatchDialog.tsx     # MarkWatchedModal in its rewatch mode
 │   ├── ViewingsDialog.tsx       # Every viewing by day, Remove per rewatch
 │   ├── HiddenPeopleSection.tsx  # Following page: people hidden from suggestions, Restore each
+│   ├── useImportDialogs.tsx     # The CSV, IMDb, TMDB and backup import dialogs for every page that offers them
 │   ├── NoteDialog.tsx           # Edit a watchlist or list entry's note (200 characters)
 │   ├── lists/MoveToPositionDialog.tsx # Type the place a ranked list's title moves to
 │   ├── HiddenRecommendations.tsx # For You: collapsed "Hidden from For You" list, Show again
@@ -455,6 +456,8 @@ src/
 │   ├── useTmdbConnected.ts      # One TMDB status read for an empty page's import offer; false until known
 │   ├── useNotifications.ts      # NotificationsProvider (single poller, visible tabs only) + reader hook
 │   ├── useMuteTitle.ts          # "Not interested" / unmute with their toasts (Undo)
+│   ├── useHidePerson.ts         # The same for a suggested person: hide/restore with their toasts
+│   ├── useSessionState.ts       # State kept in sessionStorage: text, switch, choice
 │   ├── useUndoableRemoval.ts    # unwatch/unlist: the instant removals, with Undo
 │   ├── useRewatchLoss.ts        # Asks before an unmark that takes rewatches with it
 │   ├── useDismissedRecommendations.ts # For You's dismissals: lazy list, dismiss/undismiss, clear/restore events
@@ -523,6 +526,7 @@ src/
 │   ├── documentTheme.ts         # applyDocumentTheme(): body/html class, color-scheme, theme-color (before render + on change);
 │   │                            #   readStoredThemePreference/resolveTheme (System follows prefers-color-scheme)
 │   ├── backup.ts                # Backup ZIP v3 build/parse (manifest, ratings, lists, follows, episode progress); v1/v2-compatible import
+│   ├── accountParts.ts          # readAccountParts(): the collections no context holds, for the backup and a restore's comparison
 │   ├── backupDiff.ts            # Backup vs library before a restore: account read, diff, picked subset, list pairing
 │   ├── csvParse.ts              # RFC 4180 CSV parser (quoted newlines, BOM, delimiter detection),
 │   │                            #   strips export.ts's formula-neutralizing `'`; per-column parsers (strict
@@ -550,14 +554,15 @@ src/
 │   ├── tonightFilters.ts        # Judges a title by length, genre and services: pass, fail or not known
 │   ├── releaseWindow.ts         # The Release Calendar's window in device days
 │   ├── tmdbId.ts                # parseTmdbId()/isTmdbId(): a whole number from 1 to INT32_MAX
-│   ├── titleLink.ts             # parseTitleLink(): TMDB/IMDb/Letterboxd/JustWatch links; findDestination() and pickFindResult() read TMDB's /find
+│   ├── titleLink.ts             # parseTitleLink(): TMDB/IMDb/Letterboxd/JustWatch links
+│   ├── findAnswer.ts            # findDestination() and pickFindResult(): what TMDB's /find answered for an IMDb id
 │   ├── queryParams.ts           # parseIntParam()/pickKey(): address values with safe fallbacks
 │   ├── foldText.ts              # foldText()/matchesQuery(): accent- and case-insensitive text filters
 │   ├── keyTargets.ts            # isForeignTarget()/hasCommandModifier(): page keys skip fields, dialogs, menus, drawers
 │   ├── onThisDay.ts             # Home's "On this day": earlier years' watches on today's date, by logged day
 │   ├── detailLinks.ts           # A detail answer's studios and keywords, checked and capped
 │   ├── companyLabel.ts          # Studio name for display, "Studio <id>" when blank
-│   ├── notificationItem.ts      # A bell release's source ("New from <person>" / "From <studio>") and link
+│   ├── notificationItem.ts      # A bell item's line, source ("New from <person>" / "From <studio>") and link
 │   ├── watchlistPins.ts         # Pinned titles first (newest pin first): Watchlist's Pinned band and Home
 │   ├── userScore.ts             # A 0.5–10 score as shown (halves with one decimal); its gap from TMDB's in words
 │   ├── region.ts                # deviceRegion(), toRegion(), regionName(), pickRegion(): region data with a labelled US fallback
@@ -964,6 +969,7 @@ src/hooks/__tests__/
 ├── useInfiniteScroll.test.tsx    # A failed page is requested once, not in a loop, until Retry
 ├── sessionGeneration.test.tsx    # Library/notification responses from a signed-out session are dropped
 ├── useNotifications.test.tsx     # A poll in flight can't bring back a badge just marked seen; follow change refreshes
+├── useSessionState.test.ts       # Text, switch and choice kept; an unknown choice falls back; null removes the key
 ├── useMuteTitle.test.tsx         # Undo unmutes only in the session that muted
 ├── useUndoableRemoval.test.tsx   # Undo's messages, session check, dropped pin, failures
 ├── useDismissedRecommendations.test.ts # A restore keeps this visit's dismissals, a clear empties them
@@ -1017,6 +1023,8 @@ src/utils/__tests__/
 ├── csvBom.test.ts                # Exports start with a UTF-8 BOM and still round-trip
 ├── downloadBlob.test.ts          # Anchor attached, object URL revoked only after a tick
 ├── upNext.test.ts                # Status wording, full and short
+├── findAnswer.test.ts            # TMDB's /find answers: which page or title an IMDb id is, malformed answers
+├── accountParts.test.ts          # Each part under its backup name; every failed part named
 ├── titleLink.test.ts             # Links from other sites: every host and form, lookalike hosts, ids out of range, plain text
 ├── manifest.test.ts              # Manifest: required fields, icon files at their declared sizes, shortcut and share paths are real routes
 ├── queryParams.test.ts           # Malformed/out-of-range page, pageSize and tab values fall back
@@ -1137,7 +1145,7 @@ src/theme/__tests__/
                                   #   (contrast math shared through src/testUtils/contrast.ts)
 
 src/components/layout/__tests__/
-└── FilterPanel.test.tsx          # Genres of the current type only; adult switch is a draft; labelled fields
+└── FilterPanel.test.tsx          # Genres of the current type only; adult switch is a draft; labelled fields; genres from the keyboard
 
 src/pages/__tests__/
 ├── countUp.test.tsx              # Stats numbers final at once under reduced motion

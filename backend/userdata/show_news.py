@@ -41,7 +41,7 @@ def tracked_shows(user):
 
 # Versioned, so a change to the cleaned shape is never read from an old entry.
 def _show_key(show_id):
-    return f"show:v3:{show_id}"
+    return f"show:v4:{show_id}"
 
 
 def _episode(value):
@@ -98,10 +98,10 @@ FETCHER = DeadlineFetcher(
     alias="show_status", key=_show_key, ttl=SHOW_STATUS_TTL, fetch_one=_fetch_show, label="Show news",
     not_found={},
     keep=SHOW_STATUS_KEEP,
+    aside=("services",),
 )
 show_cache = FETCHER.cache
 _late_pending = FETCHER.late_pending
-_take_late_results = FETCHER.take_late_results
 
 
 def cached_shows(show_ids):

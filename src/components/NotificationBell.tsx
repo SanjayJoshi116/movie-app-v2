@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { digitalNote, notificationPath, releaseSource } from "../utils/notificationItem";
+import { itemLine, notificationPath } from "../utils/notificationItem";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Dropdown, Typography, Empty, Tooltip } from "antd";
 import type { DropdownProps } from "antd";
@@ -8,20 +8,10 @@ import { useNotifications } from "../hooks/useNotifications";
 import { useMuteActions } from "../context/MutedTitlesContext";
 import { useMuteTitle } from "../hooks/useMuteTitle";
 import { mediaLabel } from "../utils/mediaLabel";
-import type { NewReleaseNotification } from "../api/userApi";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import CardLink from "./CardLink";
 import { POSTER_THUMB_URL } from "../constants/ui";
-import { formatDateDMY } from "../utils/formatDate";
 import { FONT_SIZE } from "../constants/typography";
-
-/** The item's second line. Show news names episodes by number only, never by title. */
-function itemLine(item: NewReleaseNotification): string {
-  if (item.kind === "episode") return `S${item.season}E${item.episode} is out · ${formatDateDMY(item.releaseDate)}`;
-  if (item.kind === "season") return `Season ${item.season} starts ${formatDateDMY(item.releaseDate)}`;
-  if (item.kind === "digital") return `${digitalNote(item)} · ${formatDateDMY(item.releaseDate)}`;
-  return `${releaseSource(item)}${item.role ? ` · ${item.role}` : ""} · ${formatDateDMY(item.releaseDate)}`;
-}
 
 const THUMB_STYLE = { width: 32, height: 48, aspectRatio: "2 / 3", borderRadius: 4, flexShrink: 0, objectFit: "cover" as const };
 

@@ -3,6 +3,47 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.56.2] - 2026-12-18
+
+Review fixes on top of 0.56.1, and the e2e specs that failed CI on 0.56.0. No migration.
+
+### Fixed
+- On the Watchlist, opening the Genre list with no filter on shows "Looking up genres…" again while titles are looked up (`lookingUp` beside `checking` in `useTonightFilters`).
+- Saving a note dialog without typing only closes it: it no longer writes back the old note over a newer one saved in another tab.
+
+### Changed
+- The Watchlist's filters judge titles in a second pass over the sorted list, so each facts answer reruns only that pass, not the search and sort.
+- Cleanup with no visible change: `fetch_companies()` and three unused `_take_late_results` aliases removed, `useHidePerson` returns a plain object, and `backend/conftest.py` clears every cache alias but `default` instead of a list kept by hand.
+
+### Tests
+- e2e: `teaching-empty-states` clicks the IMDb result step's own Close, not the dialog's corner X (two buttons are named Close); `watchlist` opens the Length select by its wrapper, since the shown value covers the input. Both failed CI run 50030073163 on chromium and mobile-chrome. That run's axe failures (gold tags in the light theme) are fixed by 0.56.1, and its visual failures need the `update-visual-baselines` refresh.
+- Run 2026-12-18: `NoteDialog`, `useLibraryFilters` and `dialogsAxe` (Jest, 35 tests), `test_followed_companies`, `test_watchlist_facts` and `test_follow_suggestions` (pytest, 69 tests) pass. Typecheck, lint and ruff are clean. e2e left to CI.
+- `/simplify`, `/code-review` (two findings, fixed above) and `/security-review` (nothing found) ran over 0.56.1 and these fixes together.
+
+## [0.56.1] - 2026-12-17
+
+Backlog items 91 to 94. No migration; production creates one new cache table (`follow_suggestions_cache`) at startup.
+
+### Fixed
+- **Light theme readability** (91): default buttons on hover and press, the selected tab and page number, radio buttons, picked days and gold tags wrote gold on near-white (1.2 to 2.8:1). They use the links' brass now. Picked days and solid radio buttons in the dark theme, and the nav's count badges in both, had white on gold; the text is black. All reach 4.5:1.
+- **Selects and screen readers** (92): the options of every open select had `aria-selected` but no role.
+- **Genre chips in the filter drawer** can be reached and picked from the keyboard, and are announced as buttons.
+- A Calendar with releases from a very long watchlist (past about 15,000 unwatched titles) no longer runs into its request limit: `watchlist_upcoming` is 60 a minute, up from 30.
+
+### Changed
+- The Watchlist's length, genre and services filters look up 60 titles a request instead of 20, so a 500-title first use takes about 9 requests instead of 25.
+- One bell poll fetches shows, studios and watchlist titles in one loop instead of one after another, and neither the bell nor Up Next loads every region's streaming services any more (93).
+- Follow suggestions save the count of a user's cast until their watched titles change, instead of recounting on every load, follow and hide (94).
+- Refactoring with no visible change: `fetch_groups()`, `useImportDialogs`, `useSessionState`, `useHidePerson`, `accountParts.ts`, `findAnswer.ts`, the tonight filters judged inside `useLibraryFilters`, `NoteDialog` mounted only while open.
+
+### Tests
+- New: `accountParts`, `findAnswer`, `useSessionState`, and cases for services saved apart, a show tracked and on the watchlist, the saved suggestion counts, the watchlist limits, theme contrast and genre chips from the keyboard. `e2e/axe.spec.ts` scans an open select.
+- Run 2026-12-17: the changed and direct pytest files (184 tests) and the Jest suite pass; timeouts under load and one stale test passed on a rerun. Typecheck, lint and ruff are clean. The nav badge colors were measured in a browser after that Jest run. e2e left to CI, and the visual baselines need their `update-visual-baselines` refresh.
+
+### Docs
+- `README.md`, `features.txt`, `CLAUDE.md` and `CLAUDE_HISTORY.md`, `ideas.md`, `docs/BUG_BACKLOG.md` (91 to 94 done, 95 new, both owner decisions closed as kept). Specs updated: `watchlist-facts`, `theme-readability`, `accessibility`.
+- The Letterboxd export's `Rewatch` column follows Letterboxd's import guide and stays unverified.
+
 ## [0.56.0] - 2026-12-17
 
 Lists you can rank, and rewatches of watched titles. Migrations `0051_ranked_lists` and `0052_rewatches`. The review fixes were made before the bump, so they are part of this version.

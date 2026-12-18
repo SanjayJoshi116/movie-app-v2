@@ -69,22 +69,17 @@ def _fetch_company(company_id):
     return items
 
 
-_FETCHER = DeadlineFetcher(
+FETCHER = DeadlineFetcher(
     alias="company_news", key=_company_key, ttl=COMPANY_NEWS_TTL, fetch_one=_fetch_company, label="Studio news",
     not_found=[], errors=(KeyError,),
 )
-company_cache = _FETCHER.cache
-_late_pending = _FETCHER.late_pending
-_take_late_results = _FETCHER.take_late_results
+company_cache = FETCHER.cache
+_late_pending = FETCHER.late_pending
 
 
 def cached_companies(company_ids):
     """{company_id: items} for the studios whose releases are cached. Cache
     only, no TMDB call."""
-    return _FETCHER.cached(company_ids)
+    return FETCHER.cached(company_ids)
 
 
-def fetch_companies(company_ids, deadline, max_fetch=None):
-    """{company_id: items}: cached ones, plus at most `max_fetch` (default
-    COMPANY_NEWS_MAX_FETCH) uncached ones fetched until `deadline`."""
-    return _FETCHER.fetch(company_ids, deadline, COMPANY_NEWS_MAX_FETCH if max_fetch is None else max_fetch)

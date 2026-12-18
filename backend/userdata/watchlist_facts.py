@@ -3,6 +3,7 @@ and show facts (show_news.py) behind one interface, keyed (media_id, media_type)
 from django.db.models import Exists, F, OuterRef
 
 from . import show_news, title_facts
+from .deadline_fetch import fetch_groups
 from .models import MutedTitle, WatchedEntry, WatchlistEntry
 
 _FETCHERS = {"movie": title_facts.FETCHER, "tv": show_news.FETCHER}
@@ -26,35 +27,33 @@ def watchlist_candidates(user, limit, *, unmuted=False, offset=0):
     return list(rows.order_by(F("pinned_at").desc(nulls_last=True), "-added_at", "-id")[offset:offset + limit])
 
 
-def _ids(entries, media_type):
-    return [e.media_id for e in entries if e.media_type == media_type]
+def fact_keys(entries):
+    """The entries as `fetch_groups` names them, in their order."""
+    return [(_FETCHERS[e.media_type], e.media_id) for e in entries]
 
 
-def _by_type(entries):
-    """{media_type: [media_id]} of the entry types that have entries."""
-    return {t: ids for t in _FETCHERS if (ids := _ids(entries, t))}
-
-
-def _joined(per_type):
-    """{media_type: {media_id: facts}} as {(media_id, media_type): facts}."""
-    return {(media_id, t): facts for t, by_id in per_type.items() for media_id, facts in by_id.items()}
+def facts_by_title(entries, by_fetcher):
+    """{(media_id, media_type): facts} of the entries, from {fetcher: {id: facts}}."""
+    facts = {}
+    for e in entries:
+        found = by_fetcher.get(_FETCHERS[e.media_type], {})
+        if e.media_id in found:
+            facts[_key(e)] = found[e.media_id]
+    return facts
 
 
 def cached_facts(entries):
     """{(media_id, media_type): facts} of the entries whose facts are saved,
-    expired ones included. Cache only, no TMDB call. {} for a title TMDB doesn't know."""
-    return _joined({t: _FETCHERS[t].cached(ids) for t, ids in _by_type(entries).items()})
+    expired ones included, without the services. Cache only, no TMDB call. {}
+    for a title TMDB doesn't know."""
+    ids = {}
+    for fetcher, media_id in fact_keys(entries):
+        ids.setdefault(fetcher, []).append(media_id)
+    return facts_by_title(entries, {fetcher: fetcher.cached(wanted) for fetcher, wanted in ids.items()})
 
 
-def fetch_facts(entries, deadline, max_fetch):
+def fetch_facts(entries, deadline, max_fetch, *, services=False):
     """Like `cached_facts`, after fetching at most `max_fetch` titles without
-    current facts, movies and shows together in the entries' order, until `deadline`."""
-    by_type = _by_type(entries)
-    if not by_type:
-        return {}
-    found = {t: _FETCHERS[t].read_fresh(ids) for t, ids in by_type.items()}
-    missing = [e for e in entries if e.media_id not in found[e.media_type]][:max_fetch]
-    return _joined({
-        t: _FETCHERS[t].fetch_missing(ids, found[t], _ids(missing, t), deadline)
-        for t, ids in by_type.items()
-    })
+    current facts, movies and shows together in the entries' order, until
+    `deadline`. Only `services=True` surely gives each title's services."""
+    return facts_by_title(entries, fetch_groups([(fact_keys(entries), max_fetch)], deadline, whole=services))

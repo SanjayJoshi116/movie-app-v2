@@ -110,7 +110,9 @@ it("holds while an import opened from it is running", async () => {
   render(<ProfileModal open onClose={onClose} />);
   const dialog = await screen.findByRole("dialog");
 
-  fireEvent.click(screen.getByRole("button", { name: "start mock restore" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Data & TMDB" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Import All from Backup/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "start mock restore" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: /close/i })).toBeNull());
   fireEvent.keyDown(dialog, { key: "Escape", code: "Escape", keyCode: 27 });
   expect(onClose).not.toHaveBeenCalled();

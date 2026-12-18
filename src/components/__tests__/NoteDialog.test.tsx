@@ -19,7 +19,7 @@ beforeAll(() => {
 function renderDialog(props: Partial<Parameters<typeof NoteDialog>[0]> = {}) {
   const onSave = jest.fn().mockResolvedValue(undefined);
   const onClose = jest.fn();
-  const utils = render(<NoteDialog open label="Dune" note="" onSave={onSave} onClose={onClose} {...props} />);
+  const utils = render(<NoteDialog label="Dune" note="" onSave={onSave} onClose={onClose} {...props} />);
   return { ...utils, onSave, onClose };
 }
 
@@ -76,11 +76,9 @@ it("closes without a write when nothing changed", async () => {
   expect(onSave).not.toHaveBeenCalled();
 });
 
-it("starts from the saved note on each opening", () => {
+it("keeps what was typed when the saved note changes meanwhile", () => {
   const { rerender } = renderDialog({ note: "first" });
   fireEvent.change(field(), { target: { value: "typed, not saved" } });
-  const props = { label: "Dune", onSave: jest.fn(), onClose: jest.fn() };
-  rerender(<NoteDialog open={false} note="first" {...props} />);
-  rerender(<NoteDialog open note="first" {...props} />);
-  expect(field()).toHaveValue("first");
+  rerender(<NoteDialog label="Dune" note="from another tab" onSave={jest.fn()} onClose={jest.fn()} />);
+  expect(field()).toHaveValue("typed, not saved");
 });

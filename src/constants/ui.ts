@@ -38,5 +38,7 @@ export const ON_SCORE_TEXT = "#000";
 export const IN_WATCHLIST_BLUE = "#1677ff";
 /** Text on a RATING_GOLD (or Stats' blue) badge, whose fill is the same in both themes. */
 export const ON_GOLD_TEXT = "#000";
+/** The same for a nav count `Badge`, gold or green: antd's white digits were 1.6:1 and 2.3:1. */
+export const BADGE_STYLES = { indicator: { color: ON_GOLD_TEXT } };
 /** Initials on an `avatarColor()` background, which doesn't change with the theme. */
 export const AVATAR_INITIALS_TEXT = "#fff";
