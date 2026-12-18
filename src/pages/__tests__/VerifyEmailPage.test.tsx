@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import VerifyEmailPage from "../VerifyEmailPage";
 import { confirmEmail, getProfile } from "../../api/userApi";
 import type { AuthUser } from "../../types/domain";
@@ -38,13 +39,13 @@ function httpError(status: number, detail: string): AxiosError {
 
 function openLink(path = "/verify-email/tok:en") {
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <TestRouter initialEntries={[path]}>
       <Routes>
         <Route path="/verify-email/:token" element={<VerifyEmailPage />} />
         <Route path="/login" element={<div>sign-in page</div>} />
         <Route path="/movies" element={<div>movies page</div>} />
       </Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 

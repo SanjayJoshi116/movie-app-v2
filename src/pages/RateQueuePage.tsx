@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { motion } from "framer-motion";
 import { Button, Card, Result, Skeleton, Space, Typography, theme } from "antd";
 import { StarFilled, UndoOutlined } from "@ant-design/icons";

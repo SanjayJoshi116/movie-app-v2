@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { Button, Col, Row, Spin, Tooltip, Typography } from "antd";
 import { EyeInvisibleOutlined } from "@ant-design/icons";
 import { getFollowSuggestions, isCurrentSession, currentSessionGeneration } from "../api/userApi";

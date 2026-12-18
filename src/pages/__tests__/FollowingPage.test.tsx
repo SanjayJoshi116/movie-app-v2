@@ -1,6 +1,6 @@
 import React from "react";
 import { render, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { fetchFollowedPeopleRecommendations, type FollowedPersonEntry } from "../../api/userApi";
 import { useFollowedPeople } from "../../hooks/useFollowedPeople";
 import FollowingPage from "../FollowingPage";
@@ -34,7 +34,7 @@ beforeAll(() => {
 it("refetches recommendations when the followed set changes at the same size", async () => {
   mockRecs.mockResolvedValue({ data: [] });
   mockFollowed.mockReturnValue(followedState([person(1)]));
-  const ui = () => <MemoryRouter><FollowingPage /></MemoryRouter>;
+  const ui = () => <TestRouter><FollowingPage /></TestRouter>;
   const { rerender } = render(ui());
   await waitFor(() => expect(mockRecs).toHaveBeenCalledTimes(1));
 

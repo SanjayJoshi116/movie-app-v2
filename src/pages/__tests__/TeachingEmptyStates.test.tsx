@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { useAppContext } from "../../context/useAppContext";
 import { useWatchedContext } from "../../context/WatchedContext";
 import { useWatchlistContext } from "../../context/WatchlistContext";
@@ -64,7 +64,7 @@ beforeEach(() => {
 afterEach(() => { jest.clearAllMocks(); sessionStorage.clear(); });
 
 const renderAt = (path: string, page: React.ReactElement) =>
-  render(<MemoryRouter initialEntries={[path]}>{page}</MemoryRouter>);
+  render(<TestRouter initialEntries={[path]}>{page}</TestRouter>);
 
 describe("Watched", () => {
   it("offers browsing and a CSV import, and no TMDB import while not connected", () => {

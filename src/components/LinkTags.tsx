@@ -1,5 +1,5 @@
 import { Space, Tag } from "antd";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import type { NamedLink } from "../utils/detailLinks";
 
 /** Named links as tags (company-keyword-pages): studios and keywords on both detail pages. */

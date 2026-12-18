@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Input, Dropdown, Typography } from "antd";
 import type { InputRef, MenuProps } from "antd";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { useUIContext } from "../context/UIContext";
 import { useRecentSearches } from "../hooks/useRecentSearches";
 import { hasCommandModifier, isForeignTarget } from "../utils/keyTargets";

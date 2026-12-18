@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { fetchStats, type StatsData } from "../../api/userApi";
 import StatsPage from "../StatsPage";
 
@@ -24,7 +24,7 @@ beforeAll(() => {
 
 async function renderWith(runtimeMissing: number | undefined) {
   (fetchStats as jest.Mock).mockResolvedValue({ data: { ...stats, runtimeMissing } });
-  render(<MemoryRouter><StatsPage /></MemoryRouter>);
+  render(<TestRouter><StatsPage /></TestRouter>);
   await screen.findByText("Hours Watched");
 }
 
@@ -42,7 +42,7 @@ it.each([0, undefined])("says nothing when %s are missing", async (missing) => {
 
 it("shows rewatches beside the titles, and counts viewings left out", async () => {
   (fetchStats as jest.Mock).mockResolvedValue({ data: { ...stats, rewatchCount: 4, runtimeMissing: 2 } });
-  render(<MemoryRouter><StatsPage /></MemoryRouter>);
+  render(<TestRouter><StatsPage /></TestRouter>);
   expect(await screen.findByText("plus 4 rewatches")).toBeInTheDocument();
   expect(screen.getByText("2 viewings not counted")).toBeInTheDocument();
 });

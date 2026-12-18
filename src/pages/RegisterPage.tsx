@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Form, Input, Button, Typography, App, Alert } from "antd";
 import axios from "axios";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { getApiError } from "../utils/apiError";
 import { usePageTitle } from "../hooks/usePageTitle";

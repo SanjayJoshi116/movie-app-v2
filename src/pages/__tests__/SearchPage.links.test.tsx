@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigate } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { findByImdbId, searchMovies, searchPeople, searchTV } from "../../api/tmdb";
 import { UIProvider } from "../../context/UIContext";
 import SearchBox from "../../components/SearchBox";
@@ -48,14 +49,14 @@ function Where() {
 const renderApp = (entry = "/stats") =>
   render(
     <UIProvider>
-      <MemoryRouter initialEntries={[entry]}>
+      <TestRouter initialEntries={[entry]}>
         <SearchBox slashKey />
         <Where />
         <Routes>
           <Route path="/search" element={<SearchPage />} />
           <Route path="*" element={<div>Another page</div>} />
         </Routes>
-      </MemoryRouter>
+      </TestRouter>
     </UIProvider>,
   );
 

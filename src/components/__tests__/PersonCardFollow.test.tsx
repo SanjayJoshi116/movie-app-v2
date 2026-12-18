@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import PersonCard from "../PersonCard";
 import { FollowedPeopleContext, type FollowedPeopleContextType } from "../../context/FollowedPeopleContext";
 
@@ -17,11 +17,11 @@ function renderCard(state: Partial<FollowedPeopleContextType>) {
     ...state,
   } as FollowedPeopleContextType;
   return render(
-    <MemoryRouter>
+    <TestRouter>
       <FollowedPeopleContext.Provider value={value}>
         <PersonCard person={BRAD} onClick={() => undefined} />
       </FollowedPeopleContext.Provider>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 

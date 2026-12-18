@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { AbandonedContext } from "../../context/AbandonedContext";
 import DidNotFinishPage from "../DidNotFinishPage";
 
@@ -20,9 +20,9 @@ beforeEach(() => sessionStorage.clear());
 
 const base = { abandoned: [], isLoading: false, hasLoaded: true, error: null, reload: jest.fn(), remove: jest.fn(), add: jest.fn() };
 const renderPage = (value: object) => render(
-  <MemoryRouter>
+  <TestRouter>
     <AbandonedContext.Provider value={{ ...base, ...value } as never}><DidNotFinishPage /></AbandonedContext.Provider>
-  </MemoryRouter>,
+  </TestRouter>,
 );
 
 it("shows a skeleton while loading", () => {

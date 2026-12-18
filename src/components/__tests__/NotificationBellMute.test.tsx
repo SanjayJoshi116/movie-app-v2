@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import NotificationBell from "../NotificationBell";
 import type { NewReleaseNotification } from "../../api/userApi";
 
@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 
 function openBell() {
-  const view = render(<MemoryRouter><NotificationBell /></MemoryRouter>);
+  const view = render(<TestRouter><NotificationBell /></TestRouter>);
   fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
   return view;
 }

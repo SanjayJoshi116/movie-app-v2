@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { LinkTags } from "./LinkTags";
 import { keywordLinks, studioLinks } from "../utils/detailLinks";
-import { useLocation } from "react-router-dom";
+import { useLocation } from "react-router";
 import EpisodeGuide from "./EpisodeGuide";
 import {
   Row, Col, Button, Tag, Typography, Descriptions,

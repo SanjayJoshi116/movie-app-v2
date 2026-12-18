@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router";
 import { Spin } from "antd";
 import { createTMDBSession } from "../api/userApi";
 import { useToast } from "../hooks/useToast";

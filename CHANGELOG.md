@@ -3,6 +3,28 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.56.4] - 2026-12-18
+
+React Router 7 (backlog 81) and a slow-page-load fix found while checking it (backlog 97). No migration, frontend only. `/simplify` ran first (reuse and efficiency clean; the 97 fix moved to its cause), then `/code-review` (one finding, 98, fixed).
+
+### Security
+- **React Router 7** (81): `react-router-dom` 6.30 is replaced by `react-router` ^7.18.8, which fixes GHSA-x8j4-g9rr-8j87 (a ReDoS in `matchPath`/`matchRoutes`). Its entry is gone from `security/allowlist.json`, which is now empty. The caret stays on 7.x: npm's `latest` is 8, which needs React 19.
+- **Return after sign-in stays on this site** (98): a crafted link such as `https://<site>//evil.example/x` became the page to return to after signing in. On v6 that left for the other site (an open redirect); on v7 the router refuses it with an error, which showed a failed login and then crashed the app. `postLoginPath()` now keeps a return path only if it resolves to this site, else goes to Home.
+
+### Fixed
+- **Slow page loads** (97): when a page's code took over a second to arrive, the previous page stayed mounted (hidden): its title stayed on the tab under the new address, and screen readers heard it, then nothing when the new page came. Each address now gets its own loading boundary (`<Suspense>` keyed on the path in `App.tsx`), so the previous page goes away and the new one is announced once it loads. Older than this release.
+
+### Changed
+- Navigation keeps v6's timing: `BrowserRouter useTransitions={false}`, so a page that is still loading shows the loading state, not the previous page. No visible change.
+- 106 files import from `react-router`; lint bans `react-router-dom`, and a bare `MemoryRouter` in tests.
+- Bundle: gzipped entry 525.1 KB (+6.8 KB), all JS + CSS 897.1 KB (+6.7 KB), both inside the budget.
+
+### Tests
+- `src/testUtils/TestRouter.tsx` (`MemoryRouter` with the app's timing) is used by all 52 tests that rendered a `MemoryRouter`.
+- `src/setupTests.ts` adds Node's `TextEncoder`: React Router 7 builds one when imported, and Jest 27's jsdom has none.
+- `RouteAnnouncer.test.tsx`'s shell mirrors `App.tsx` with a real `React.lazy` page instead of a stand-in; its slow-load test checks the tab title and the announcement, and fails with the boundary outside the key.
+- Run 2026-12-18: the 58 Jest suites that use the router or a router-reading module (490 tests), plus `RouteAnnouncer`, `detailTitles`, `AppShell` and `lazyPage` again after 97 (57 tests), pass; under a full parallel run 6 suites timed out and passed one at a time. `test_vuln_gate` (17) passes with the empty allowlist. Typecheck and lint are clean; the production build is inside the bundle budget. A live check in both themes at desktop and phone width (42 checks: sign-in redirect, Back and scroll restore, new-tab Back, not-found, forced logout, slow lazy page) passes. After `/simplify` moved the 97 fix into `App.tsx`: typecheck and lint clean, 8 suites (83 tests) pass; that change isn't yet seen in a browser. The 98 fix: typecheck and lint clean. Final run after both reviews (3 workers): 57 of the 58 router suites pass (496 of 498 tests), `postLoginPath` and `RouteAnnouncer` included; `ListDetailRanked` failed a different test on each run on a slow machine (20 s test timeouts, once a 1 s `waitFor`; 77 s alone earlier the same day with all 10 passing, 49 s on CI with v6), so CI decides whether v7 made it slower. Full Jest and e2e left to CI.
+
 ## [0.56.3] - 2026-12-18
 
 Backlog items 95 and 96. No migration. Show and movie facts are fetched again after deploy (keys `show:v5:` and `movie:v4:`).

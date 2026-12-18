@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { useAppContext } from "../../context/useAppContext";
 import { useWatchlistContext } from "../../context/WatchlistContext";
 import { useWatchedContext } from "../../context/WatchedContext";
@@ -57,7 +57,7 @@ beforeEach(() => {
   (useWatchedContext as jest.Mock).mockReturnValue({ isLoading: false, hasLoaded: true, error: null, add: jest.fn(), remove: jest.fn() });
 });
 
-const renderPage = () => render(<MemoryRouter initialEntries={["/watchlist"]}><WatchlistPage /></MemoryRouter>);
+const renderPage = () => render(<TestRouter initialEntries={["/watchlist"]}><WatchlistPage /></TestRouter>);
 const band = () => screen.getByRole("region", { name: "Pinned" });
 const titlesIn = (el: HTMLElement) => within(el).getAllByText(/^(Zodiac|Alien|Heat|Brazil|Severance)$/).map((n) => n.textContent);
 

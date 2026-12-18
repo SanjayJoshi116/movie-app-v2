@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { formatUserScore } from "../utils/userScore";
 import { Col, Row, Typography, theme } from "antd";
 import CardLink from "./CardLink";

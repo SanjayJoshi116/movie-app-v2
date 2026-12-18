@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import MediaCard from "../MediaCard";
 import type { MediaSummary } from "../../utils/mediaSummary";
 import { RatingsContext } from "../../context/RatingsContext";
@@ -41,9 +41,9 @@ const SHOW: MediaSummary = { id: 1396, type: "tv", title: "Breaking Bad", poster
 
 function renderCard(item: MediaSummary, onKnowMore = jest.fn()) {
   render(
-    <MemoryRouter>
+    <TestRouter>
       <MediaCard {...item} onKnowMore={onKnowMore} />
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 
@@ -133,11 +133,11 @@ describe("year and your score", () => {
     }),
   }) as unknown as RatingsValue;
   const card = (item: MediaSummary, score: number | null) => (
-    <MemoryRouter>
+    <TestRouter>
       <RatingsContext.Provider value={ratingsWith(score)}>
         <MediaCard {...item} onKnowMore={jest.fn()} />
       </RatingsContext.Provider>
-    </MemoryRouter>
+    </TestRouter>
   );
 
   it("shows the year, and the user's score named as theirs", () => {

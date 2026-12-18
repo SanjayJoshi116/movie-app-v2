@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter } from "react-router";
 import { MotionConfig } from "framer-motion";
 import { AuthProvider } from "./context/AuthContext";
 import { AppProvider } from "./context/AppContext";
@@ -38,7 +38,11 @@ root.render(
       {/* framer-motion skips transform/layout animations when the OS asks
           for reduced motion; App.css covers CSS ones (accessibility spec). */}
       <MotionConfig reducedMotion="user">
-      <BrowserRouter>
+      {/* No transitions: React Router 7 would wrap each navigation in
+          startTransition, keeping the old page up while a lazy page loads.
+          Off keeps v6's timing (react-router-7 design, decision 2);
+          tests render through TestRouter, which matches it. */}
+      <BrowserRouter useTransitions={false}>
         <AuthProvider>
           <AppProvider>
             <ListsProvider>

@@ -1,5 +1,5 @@
 import { useState, useMemo, useContext } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router";
 import { AbandonedContext } from "../context/AbandonedContext";
 import { RatingsContext } from "../context/RatingsContext";
 import { motion } from "framer-motion";

@@ -8,7 +8,7 @@ Rules for working in this repo that the code doesn't show at once. Rules only; t
 Keep this file lean: a new rule is one or two sentences here, its story goes in `CLAUDE_HISTORY.md` or `docs/ARCHITECTURE.md`.
 
 ## Stack
-- Frontend: React 18 + TypeScript (strict) + Ant Design 5, CRA, React Router v6, Framer Motion, Recharts. Node 22.
+- Frontend: React 18 + TypeScript (strict) + Ant Design 5, CRA, React Router 7 (`react-router`, transitions off; tests render through `TestRouter`), Framer Motion, Recharts. Node 22.
 - Backend: Django 5.2 LTS + DRF + PostgreSQL, JWT auth (simplejwt).
 - **Running**: `npm run dev` starts React (3000) and Django (8000). `scripts/run-django.js` takes the interpreter from `DJANGO_PYTHON` (shell, then root `.env`). Use that same interpreter for any `manage.py` command, with `DEBUG=True` set, never base Conda (it has Django 6.0). Never put a machine path in `package.json`.
 - **Startup order** (`backend/start.py`, mirrored in `docker-entrypoint.sh`): the server starts first, then the bounded best-effort steps. Change both lists together (`test_startup_warmup`), and never let a TMDB call block boot.
@@ -40,9 +40,9 @@ Keep this file lean: a new rule is one or two sentences here, its story goes in 
 ## Frontend conventions
 
 ### Pages, routes and navigation
-- **Page titles and announcements**: every page calls `usePageTitle(name, { loading })`; detail and person pages use `detailPageTitle()`. Keep `<Routes>` keyed on the pathname.
+- **Page titles and announcements**: every page calls `usePageTitle(name, { loading })`; detail and person pages use `detailPageTitle()`. Keep `<Routes>` and its `<Suspense>` keyed on the pathname, inside `AnimatePresence`: a boundary outside the key keeps the previous page mounted (titling the tab) while a lazy page loads.
 - **Route pages load through `lazyPage`**, never bare `React.lazy`.
-- **Route guard and boundaries**: each route element has its own `ErrorBoundary`. Use `isAuthOnlyPath()` / `isPublicLinkPath()`, never a pathname compare; a new token route joins `PUBLIC_LINK_PATHS`. Type-check `location.state` in shell render. Crash text comes only from `crashReport()`.
+- **Route guard and boundaries**: each route element has its own `ErrorBoundary`. Use `isAuthOnlyPath()` / `isPublicLinkPath()`, never a pathname compare; a new token route joins `PUBLIC_LINK_PATHS`. Return-after-sign-in paths are read only through `postLoginPath()`, which keeps them on this site. Type-check `location.state` in shell render. Crash text comes only from `crashReport()`.
 - **Back**: `goBack(navigate, …)`, never `navigate(-1)`.
 - **Values read from the address**: `parseIntParam` / `pickKey` (`src/utils/queryParams.ts`). Links from other sites are read only through `parseTitleLink()` (**Links from other sites**).
 - **Cards that open a page are `CardLink`s**: never a clickable `div`. The whole card is the link only when it has no buttons; otherwise only the poster is. Click-time state goes in `onNavigate`. Other links follow suit with `href` + `isPlainClick()`. A whole-card link takes no `label`: its text names it (image `alt=""`, placeholder `aria-hidden`).

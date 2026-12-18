@@ -2,7 +2,8 @@ import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "antd";
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from "axios";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import LoginPage from "../LoginPage";
 
 const mockLogin = jest.fn();
@@ -28,9 +29,9 @@ const limited = (headers: Record<string, string>) =>
 function renderLogin() {
   render(
     <App>
-      <MemoryRouter initialEntries={["/login"]}>
+      <TestRouter initialEntries={["/login"]}>
         <Routes><Route path="/login" element={<LoginPage />} /></Routes>
-      </MemoryRouter>
+      </TestRouter>
     </App>,
   );
 }

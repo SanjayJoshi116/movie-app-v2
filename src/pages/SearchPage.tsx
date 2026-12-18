@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { motion } from "framer-motion";
 import { Typography, Tabs, Empty, theme } from "antd";
 import { SearchOutlined } from "@ant-design/icons";

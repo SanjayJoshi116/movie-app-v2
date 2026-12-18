@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import MovieDetails from "../MovieDetails";
 import TVShowDetails from "../TVShowDetails";
 import type { TMDBMovieDetail, TMDBTVDetail } from "../../types";
@@ -72,7 +72,7 @@ const show = {
   ],
 } as unknown as TMDBTVDetail;
 
-const renderIn = (ui: JSX.Element) => render(<MemoryRouter>{ui}</MemoryRouter>);
+const renderIn = (ui: JSX.Element) => render(<TestRouter>{ui}</TestRouter>);
 
 describe("watchlist button", () => {
   it.each([

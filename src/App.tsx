@@ -1,5 +1,5 @@
 import { useState, Suspense } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router";
 import { AnimatePresence } from "framer-motion";
 import { ConfigProvider, App as AntApp } from "antd";
 import Sidebar from "./components/Sidebar";
@@ -183,12 +183,15 @@ function AppInner() {
 
           <TmdbStatusNotice />
 
-          <Suspense fallback={<div />}>
           <AnimatePresence mode="wait">
             {/* Keyed on the path: besides the page transition, this mounts a
                 fresh detail/person page for each id, so the previous subject
-                never shows (or titles the tab) under the new address. */}
-            <Routes location={location} key={location.pathname}>
+                never shows (or titles the tab) under the new address. The
+                Suspense boundary is keyed too: one outside would keep the
+                previous page mounted (hidden, still titling the tab and read
+                out by RouteAnnouncer) while a lazy page's code loads. */}
+            <Suspense key={location.pathname} fallback={<div />}>
+            <Routes location={location}>
               <Route path="/" element={<Navigate to="/home" replace />} />
               <Route path="/home" element={<ErrorBoundary><PersonalHomePage /></ErrorBoundary>} />
               <Route path="/up-next" element={<ErrorBoundary><UpNextPage /></ErrorBoundary>} />
@@ -251,8 +254,8 @@ function AppInner() {
               <Route path="/following" element={<ErrorBoundary><FollowingPage /></ErrorBoundary>} />
               <Route path="*" element={<ErrorBoundary><NotFoundPage /></ErrorBoundary>} />
             </Routes>
+            </Suspense>
           </AnimatePresence>
-          </Suspense>
         </main>
 
         <UpdateNotice />

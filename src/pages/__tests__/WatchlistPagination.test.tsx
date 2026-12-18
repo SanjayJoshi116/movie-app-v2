@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useReducedMotion } from "framer-motion";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { useAppContext } from "../../context/useAppContext";
 import { useWatchlistContext } from "../../context/WatchlistContext";
 import { useWatchedContext } from "../../context/WatchedContext";
@@ -58,11 +59,11 @@ function Probe() {
 
 // A fresh element per render: rerendering the same one would be skipped.
 const tree = () => (
-  <MemoryRouter initialEntries={["/watchlist?page=3&pageSize=12"]}>
+  <TestRouter initialEntries={["/watchlist?page=3&pageSize=12"]}>
     <Routes>
       <Route path="/watchlist" element={<><WatchlistPage /><Probe /></>} />
     </Routes>
-  </MemoryRouter>
+  </TestRouter>
 );
 
 beforeAll(() => {
@@ -206,9 +207,9 @@ it("labels a blank-titled entry by its id, on the card and its buttons", () => {
     isWatched: () => false,
   });
   render(
-    <MemoryRouter initialEntries={["/watchlist"]}>
+    <TestRouter initialEntries={["/watchlist"]}>
       <WatchlistPage />
-    </MemoryRouter>,
+    </TestRouter>,
   );
   expect(screen.getByText("Untitled (#603)")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Open Untitled (#603)" })).toBeInTheDocument();
@@ -226,9 +227,9 @@ it("Unmark removes the title, never toggles", async () => {
     isWatched: () => true,
   });
   render(
-    <MemoryRouter initialEntries={["/watchlist"]}>
+    <TestRouter initialEntries={["/watchlist"]}>
       <WatchlistPage />
-    </MemoryRouter>,
+    </TestRouter>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Mark unwatched: Untitled (#603)" }));
   await waitFor(() => expect(removeWatched).toHaveBeenCalledWith(603, "movie"));
@@ -244,9 +245,9 @@ it("confirming Mark watched adds with the fallback label, never unmarks", async 
     isWatched: () => false,
   });
   render(
-    <MemoryRouter initialEntries={["/watchlist"]}>
+    <TestRouter initialEntries={["/watchlist"]}>
       <WatchlistPage />
-    </MemoryRouter>,
+    </TestRouter>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Mark watched: Untitled (#603)" }));
   fireEvent.click(await screen.findByRole("button", { name: "Confirm watched" }));
@@ -260,11 +261,11 @@ it("moves off an empty page after a failed reload that kept the list", () => {
   setWatched(true);
   mockWatchlist.mockReturnValue({ isLoading: false, hasLoaded: true, error: new Error("502"), reload: jest.fn() });
   render(
-    <MemoryRouter initialEntries={["/watchlist?page=5&pageSize=12"]}>
+    <TestRouter initialEntries={["/watchlist?page=5&pageSize=12"]}>
       <Routes>
         <Route path="/watchlist" element={<><WatchlistPage /><Probe /></>} />
       </Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
   expect(screen.getByTestId("search")).toHaveTextContent("page=3");
 });
@@ -275,9 +276,9 @@ it("ignores an unknown saved watched filter", () => {
   setWatched(true);
   mockApp.mockReturnValue({ ...mockApp(), isWatched: () => false });
   render(
-    <MemoryRouter initialEntries={["/watchlist?pageSize=48"]}>
+    <TestRouter initialEntries={["/watchlist?pageSize=48"]}>
       <WatchlistPage />
-    </MemoryRouter>,
+    </TestRouter>,
   );
   expect(screen.getAllByText(/^Title \d+$/)).toHaveLength(30);
 });
@@ -293,9 +294,9 @@ it("drops a title from Unwatched once it becomes watched", () => {
   const view = (list: object[]) => {
     mockWatched.mockReturnValue({ isLoading: false, hasLoaded: true, error: null, add: addWatched, remove: removeWatched, watchedList: list });
     return (
-      <MemoryRouter initialEntries={["/watchlist?pageSize=48"]}>
+      <TestRouter initialEntries={["/watchlist?pageSize=48"]}>
         <WatchlistPage />
-      </MemoryRouter>
+      </TestRouter>
     );
   };
   const { rerender } = render(view([]));

@@ -1,6 +1,7 @@
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
-import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Route, Routes, useLocation } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { fireEvent } from "@testing-library/react";
 import { fetchMovieDetails, fetchPerson, fetchPersonImages, fetchPersonMovieCredits, fetchPersonTVCredits, fetchTVDetails } from "../../api/tmdb";
 import { subscribePageTitle } from "../../hooks/usePageTitle";
@@ -69,9 +70,9 @@ afterEach(() => {
 
 const renderAt = (kind: string, Page: React.ComponentType, id: string) =>
   render(
-    <MemoryRouter initialEntries={[`/${kind}/${id}`]}>
+    <TestRouter initialEntries={[`/${kind}/${id}`]}>
       <Routes><Route path={`/${kind}/:id`} element={<Page />} /></Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 
 const settled = () => events.filter((e) => e && !e.loading).map((e) => e!.title);
@@ -142,7 +143,7 @@ function KeyedRoutes() {
 it("never reports or shows the previous person under the new id", async () => {
   (fetchPerson as jest.Mock).mockImplementation(async (id: number) =>
     id === 1 ? { data: { id: 1, name: "Brad Pitt", biography: "" } } : new Promise(() => {}));
-  render(<MemoryRouter initialEntries={["/person/1"]}><KeyedRoutes /></MemoryRouter>);
+  render(<TestRouter initialEntries={["/person/1"]}><KeyedRoutes /></TestRouter>);
   await waitFor(() => expect(document.title).toBe("Brad Pitt · CINE DB"));
 
   events = [];

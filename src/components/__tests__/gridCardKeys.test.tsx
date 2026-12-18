@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import MediaCard from "../MediaCard";
 import { useGridKeys } from "../../hooks/useGridKeys";
 import type { MediaSummary } from "../../utils/mediaSummary";
@@ -50,7 +50,7 @@ function Grid() {
 }
 
 function renderGrid() {
-  return render(<MemoryRouter><Grid /></MemoryRouter>);
+  return render(<TestRouter><Grid /></TestRouter>);
 }
 
 const poster = () => screen.getByRole("link", { name: "Fight Club" });

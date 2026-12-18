@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, renderHook } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { StartEmpty } from "../StartEmpty";
 import { useTmdbConnected } from "../../hooks/useTmdbConnected";
 import { getTMDBAuthStatus } from "../../api/userApi";
@@ -19,7 +20,7 @@ describe("StartEmpty", () => {
   it("renders the actions, the first as primary, and opens a route in the app", () => {
     const onImport = jest.fn();
     render(
-      <MemoryRouter initialEntries={["/watched"]}>
+      <TestRouter initialEntries={["/watched"]}>
         <Routes>
           <Route
             path="/watched"
@@ -37,7 +38,7 @@ describe("StartEmpty", () => {
           />
           <Route path="/movies" element={<p>Movies page</p>} />
         </Routes>
-      </MemoryRouter>,
+      </TestRouter>,
     );
     expect(screen.getByText("Nothing yet.")).toBeInTheDocument();
     expect(screen.getByText("A hint.")).toBeInTheDocument();

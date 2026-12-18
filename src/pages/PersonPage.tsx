@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
-import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { useNavigate, useLocation, useSearchParams } from "react-router";
 import { motion } from "framer-motion";
 import {
   Alert, Row, Col, Button, Typography, Descriptions, Spin, Tabs, Image, Empty,

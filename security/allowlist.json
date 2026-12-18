@@ -1,11 +1,4 @@
 {
   "_comment": "Accepted vulnerability findings (vulnerability-scans). Each entry: id (the advisory id the scan summary shows), package, reason, review_by (YYYY-MM-DD, at most 90 days out). A passed review date fails CI in enforce mode: re-read the entry, then renew or remove it. Filled from the first CI report.",
-  "entries": [
-    {
-      "id": "GHSA-x8j4-g9rr-8j87",
-      "package": "react-router",
-      "reason": "ReDoS in matchPath/matchRoutes trailing-slash handling. Fixed only in react-router 7.18.3+ (a major migration from react-router-dom 6, backlog item 81). Here route matching runs only in the browser (a static SPA, no server rendering), so a crafted path can at worst hang the tab of whoever opens it. Remove with the v7 upgrade.",
-      "review_by": "2027-03-10"
-    }
-  ]
+  "entries": []
 }

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { useWatchedContext } from "../../context/WatchedContext";
 import { useRatingsContext } from "../../context/RatingsContext";
 import type { RatingEntry, WatchedEntry } from "../../types";
@@ -49,7 +49,7 @@ function setup({
   });
 }
 
-const tree = () => <MemoryRouter><RateQueuePage /></MemoryRouter>;
+const tree = () => <TestRouter><RateQueuePage /></TestRouter>;
 const currentTitle = () => screen.getByRole("heading", { level: 3 });
 const rateButton = (title: string, n: number) => screen.getByRole("button", { name: `Rate ${title} ${n} out of 10` });
 
@@ -127,10 +127,10 @@ it("undo is offered only after a save, and removes the last rating", async () =>
 it("rates, skips and undoes from the keyboard, but not while typing", async () => {
   setup();
   render(
-    <MemoryRouter>
+    <TestRouter>
       <input aria-label="other field" />
       <RateQueuePage />
-    </MemoryRouter>,
+    </TestRouter>,
   );
   fireEvent.keyDown(screen.getByLabelText("other field"), { key: "7" });
   expect(set).not.toHaveBeenCalled();
@@ -194,10 +194,10 @@ it("ignores a held key's repeats", () => {
 it("ignores keys pressed inside a dialog open over the page", () => {
   setup();
   render(
-    <MemoryRouter>
+    <TestRouter>
       <div role="dialog"><button type="button">Dialog button</button></div>
       <RateQueuePage />
-    </MemoryRouter>,
+    </TestRouter>,
   );
   fireEvent.keyDown(screen.getByRole("button", { name: "Dialog button" }), { key: "3" });
   fireEvent.keyDown(screen.getByRole("button", { name: "Dialog button" }), { key: "s" });

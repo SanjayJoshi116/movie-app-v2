@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { motion } from "framer-motion";
 import { Button, Col, Row, Space, Typography } from "antd";
 import {

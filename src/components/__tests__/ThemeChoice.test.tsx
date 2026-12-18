@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { UIProvider, useUIContext } from "../../context/UIContext";
 import { ThemeSegmented } from "../ThemeChoice";
 import Sidebar from "../Sidebar";
@@ -55,12 +55,12 @@ function Probe() {
 
 function renderWith(ui: JSX.Element) {
   return render(
-    <MemoryRouter>
+    <TestRouter>
       <UIProvider>
         {ui}
         <Probe />
       </UIProvider>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 

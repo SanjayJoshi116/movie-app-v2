@@ -1,5 +1,6 @@
 import { configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { discoverMovies, discoverTV, fetchCompany, fetchKeyword } from "../../api/tmdb";
 import DiscoverByPage from "../DiscoverByPage";
 
@@ -70,12 +71,12 @@ afterEach(() => {
 });
 
 const renderAt = (path: string, kind: "company" | "keyword") => render(
-  <MemoryRouter initialEntries={[path]}>
+  <TestRouter initialEntries={[path]}>
     <Routes>
       <Route path={`/${kind}/:id`} element={<DiscoverByPage kind={kind} />} />
       <Route path="/movie/:id" element={<p>Movie page</p>} />
     </Routes>
-  </MemoryRouter>,
+  </TestRouter>,
 );
 
 it("lists a company's movies by popularity through discover", async () => {

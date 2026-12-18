@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { motion } from "framer-motion";
 import { Alert, Row, Col, Card, Button, Typography, Empty, Spin, Divider, Tooltip, theme } from "antd";
 import { StarFilled, BulbOutlined, SearchOutlined, EyeOutlined, InfoCircleOutlined, EyeFilled, EyeInvisibleOutlined, BookOutlined, BookFilled, StopOutlined, SwapOutlined } from "@ant-design/icons";

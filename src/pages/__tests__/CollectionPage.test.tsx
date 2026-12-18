@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { fetchCollection } from "../../api/tmdb";
 import { bulkImport } from "../../api/userApi";
 import { useAppContext } from "../../context/useAppContext";
@@ -47,9 +48,9 @@ function setup({ watched = [] as number[], listed = [] as number[], path = "/col
   });
   (useWatchedContext as jest.Mock).mockReturnValue({ isWatched: (id: number) => watched.includes(id), hasLoaded: watchedLoaded, isLoading: false });
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <TestRouter initialEntries={[path]}>
       <Routes><Route path="/collection/:id" element={<CollectionPage />} /></Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 

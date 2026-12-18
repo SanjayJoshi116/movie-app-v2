@@ -1,5 +1,5 @@
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 interface CardLinkProps {
   /** Real href: Tab/Enter, new-tab clicks and the browser's link preview use it. */

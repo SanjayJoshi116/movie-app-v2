@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { useListsContext } from "../../context/useListsContext";
 import type { UserList } from "../../types";
 import ListsPage from "../ListsPage";
@@ -31,12 +32,12 @@ beforeAll(() => {
 
 const renderPage = () =>
   render(
-    <MemoryRouter initialEntries={["/lists"]}>
+    <TestRouter initialEntries={["/lists"]}>
       <Routes>
         <Route path="/lists" element={<ListsPage />} />
         <Route path="/lists/:id" element={<div>List detail page</div>} />
       </Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 
 it("keeps the cards during a background reload", () => {

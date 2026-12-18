@@ -1,5 +1,5 @@
 import { Alert, Button, Result, Typography } from "antd";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 import { confirmEmail, currentSessionGeneration, getProfile, isCurrentSession } from "../api/userApi";
 import { AuthStage } from "../components/AuthStage";
 import { LinkButton } from "../components/LinkButton";

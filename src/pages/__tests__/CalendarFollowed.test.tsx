@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import CalendarPage from "../CalendarPage";
 import { discoverMovies, discoverTV } from "../../api/tmdb";
 import { fetchFollowedUpcoming } from "../../api/userApi";
@@ -48,7 +48,7 @@ beforeEach(() => {
   } });
 });
 
-const renderPage = () => render(<MemoryRouter><CalendarPage /></MemoryRouter>);
+const renderPage = () => render(<TestRouter><CalendarPage /></TestRouter>);
 const toggle = () => fireEvent.click(screen.getByRole("switch", { name: "From people you follow" }));
 
 it("is off by default and makes no followed request", async () => {

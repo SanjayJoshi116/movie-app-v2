@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import ErrorBoundary from "../ErrorBoundary";
 import { expectNoAxeViolations } from "../../testUtils/axe";
 
@@ -23,12 +24,12 @@ function Where() {
 
 function renderRoute(path: string, state?: unknown, pattern = "/reset-password/:uid/:token") {
   return render(
-    <MemoryRouter initialEntries={[{ pathname: path, state }]}>
+    <TestRouter initialEntries={[{ pathname: path, state }]}>
       <Routes>
         <Route path={pattern} element={<ErrorBoundary><Boom /></ErrorBoundary>} />
         <Route path="*" element={<Where />} />
       </Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 
@@ -120,12 +121,12 @@ test("a navigation that keeps the pathname clears the error screen", () => {
     return <p>search page</p>;
   }
   render(
-    <MemoryRouter initialEntries={["/search?q=b"]}>
+    <TestRouter initialEntries={["/search?q=b"]}>
       <Nav />
       <Routes>
         <Route path="/search" element={<ErrorBoundary><FailsOnB /></ErrorBoundary>} />
       </Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
   expect(screen.getByText("Something went wrong")).toBeInTheDocument();
   act(() => go("/search?q=a"));

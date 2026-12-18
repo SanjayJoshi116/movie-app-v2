@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import {
   fetchFollowedPeopleRecommendations,
   fetchForYouRecommendations,
@@ -87,7 +87,7 @@ beforeEach(() => {
   mockDismissed.dismissed = [];
 });
 
-const renderPage = () => render(<MemoryRouter><RecommendationsPage /></MemoryRouter>);
+const renderPage = () => render(<TestRouter><RecommendationsPage /></TestRouter>);
 
 it("keeps loaded groups and shows an inline error when another group fails", async () => {
   mockForYou.mockResolvedValue({ data: { seedCount: 1, status: "ready", sections: [section("a", "Se7en")] } });

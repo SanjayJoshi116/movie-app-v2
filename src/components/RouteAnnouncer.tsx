@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation } from "react-router";
 import { subscribePageTitle, type PageTitleEvent } from "../hooks/usePageTitle";
 
 /** How long a page's final title must stay put before it's announced: a
@@ -25,7 +25,8 @@ export default function RouteAnnouncer() {
   const [message, setMessage] = useState("");
   const shown = useRef("");
   // What the page on screen last reported: null after a page unmounted (the
-  // next one's code may still be loading), `loading` while its name isn't in.
+  // next one's code may still be loading; App.tsx keys its Suspense on the
+  // path so the previous page does unmount), `loading` while its name isn't in.
   const latest = useRef<PageTitleEvent>(null);
   const pending = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();

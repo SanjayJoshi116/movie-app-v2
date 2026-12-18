@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { fetchWatchlistFacts } from "../../api/userApi";
 import { useAppContext } from "../../context/useAppContext";
 import { useWatchlistContext } from "../../context/WatchlistContext";
@@ -77,12 +78,12 @@ beforeEach(() => {
 
 const Opened = () => <div data-testid="opened">{useLocation().pathname}</div>;
 const renderPage = (url = "/watchlist") => render(
-  <MemoryRouter initialEntries={[url]}>
+  <TestRouter initialEntries={[url]}>
     <Routes>
       <Route path="/watchlist" element={<WatchlistPage />} />
       <Route path="*" element={<Opened />} />
     </Routes>
-  </MemoryRouter>,
+  </TestRouter>,
 );
 const shown = () => ENTRIES.map((e) => e.title).filter((t) => screen.queryByText(t) !== null);
 async function pick(select: string, option: string) {
@@ -142,11 +143,11 @@ it("looks up a title that joins the unwatched ones while a filter is on", async 
   mockFacts.mockResolvedValue(answer([...FACTS, fact(7, 30)]));
   setup([...ENTRIES, entry(7, "New Short")]);
   rerender(
-    <MemoryRouter initialEntries={["/watchlist"]}>
+    <TestRouter initialEntries={["/watchlist"]}>
       <Routes>
         <Route path="/watchlist" element={<WatchlistPage />} />
       </Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
   expect(await screen.findByText("New Short")).toBeInTheDocument();
   expect(mockFacts).toHaveBeenCalledTimes(2);

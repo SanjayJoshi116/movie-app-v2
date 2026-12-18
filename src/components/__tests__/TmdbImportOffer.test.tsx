@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { useLocation } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { TmdbImportOffer } from "../TmdbImportOffer";
 import { TMDB_IMPORT_OFFER_STATE, offersTmdbImport, withoutTmdbImportOffer } from "../../utils/tmdbImportOffer";
 
@@ -17,10 +18,10 @@ function StateProbe() {
 
 function renderAt(state: unknown) {
   render(
-    <MemoryRouter initialEntries={[{ pathname: "/movies", state }]}>
+    <TestRouter initialEntries={[{ pathname: "/movies", state }]}>
       <TmdbImportOffer />
       <StateProbe />
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 

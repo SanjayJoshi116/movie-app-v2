@@ -1,4 +1,4 @@
-import type { NavigateFunction } from "react-router-dom";
+import type { NavigateFunction } from "react-router";
 
 /**
  * A detail or person page's Back. Returns to `from` when the app opened the

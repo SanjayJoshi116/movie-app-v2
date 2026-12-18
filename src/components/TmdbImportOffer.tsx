@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { offersTmdbImport, withoutTmdbImportOffer } from "../utils/tmdbImportOffer";
 // Not lazy: Edit Profile, in every signed-in page's nav, bundles it already.
 import TmdbImportModal from "./TmdbImportModal";

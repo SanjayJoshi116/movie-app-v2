@@ -1,7 +1,7 @@
 import React, { Component, ReactNode, useEffect, useRef, useState } from "react";
 import { Result, Button, Typography, Input, Space } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
-import { useInRouterContext, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useInRouterContext, useLocation, useNavigate, useParams } from "react-router";
 import { useToast } from "../hooks/useToast";
 import { goBack } from "../utils/goBack";
 import { crashReport } from "../utils/crashReport";

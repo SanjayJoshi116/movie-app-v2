@@ -1,6 +1,7 @@
 import React from "react";
 import { act, render, screen } from "@testing-library/react";
-import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router-dom";
+import { useNavigate, type NavigateFunction } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { fetchPopularPeople, searchPeople } from "../../api/tmdb";
 import { useUIContext } from "../../context/UIContext";
 import PeoplePage from "../PeoplePage";
@@ -25,7 +26,7 @@ it("says no one matches a search with no results", async () => {
   // The page's own term comes from its URL, never the app-wide search term.
   (useUIContext as jest.Mock).mockReturnValue({ searchTerm: "ignored", includeAdult: false });
   (searchPeople as jest.Mock).mockResolvedValue({ data: { results: [], total_pages: 0 } });
-  render(<MemoryRouter initialEntries={["/people?q=zzqx"]}><PeoplePage /></MemoryRouter>);
+  render(<TestRouter initialEntries={["/people?q=zzqx"]}><PeoplePage /></TestRouter>);
   expect(await screen.findByText('No people match "zzqx".')).toBeInTheDocument();
   expect(fetchPopularPeople).not.toHaveBeenCalled();
 });
@@ -33,7 +34,7 @@ it("says no one matches a search with no results", async () => {
 it("shows popular people when only the app-wide search term is set", async () => {
   (useUIContext as jest.Mock).mockReturnValue({ searchTerm: "batman", includeAdult: false });
   (fetchPopularPeople as jest.Mock).mockResolvedValue({ data: { results: [], total_pages: 0 } });
-  render(<MemoryRouter initialEntries={["/people"]}><PeoplePage /></MemoryRouter>);
+  render(<TestRouter initialEntries={["/people"]}><PeoplePage /></TestRouter>);
   expect(await screen.findByText("Popular People")).toBeInTheDocument();
   expect(searchPeople).not.toHaveBeenCalledWith("batman", expect.anything(), expect.anything());
 });
@@ -45,7 +46,7 @@ it("empties the field when the address drops the term", async () => {
   (fetchPopularPeople as jest.Mock).mockResolvedValue({ data: { results: [], total_pages: 0 } });
   let navigate!: NavigateFunction;
   function Grab() { navigate = useNavigate(); return null; }
-  render(<MemoryRouter initialEntries={["/people?q=nolan"]}><Grab /><PeoplePage /></MemoryRouter>);
+  render(<TestRouter initialEntries={["/people?q=nolan"]}><Grab /><PeoplePage /></TestRouter>);
   const field = screen.getByRole("searchbox", { name: "Search for people" });
   expect(field).toHaveValue("nolan");
   act(() => navigate("/people"));

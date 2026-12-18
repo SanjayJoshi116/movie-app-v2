@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { useAuth } from "../../context/AuthContext";
 import { useAppContext } from "../../context/useAppContext";
 import { useWatchedContext } from "../../context/WatchedContext";
@@ -76,7 +76,7 @@ function setup({
   (useWatchlistContext as jest.Mock).mockReturnValue(state);
   (useRatingsContext as jest.Mock).mockReturnValue({ ...state, ratings });
   (useNotifications as jest.Mock).mockReturnValue({ items: news });
-  return render(<MemoryRouter initialEntries={["/home"]}><PersonalHomePage /></MemoryRouter>);
+  return render(<TestRouter initialEntries={["/home"]}><PersonalHomePage /></TestRouter>);
 }
 
 beforeEach(() => {
@@ -213,7 +213,7 @@ it("a failed library load shows the error with Retry, never empty strips", async
   (useWatchlistContext as jest.Mock).mockReturnValue({ hasLoaded: true, isLoading: false, reload: reloadOther });
   (useRatingsContext as jest.Mock).mockReturnValue({ hasLoaded: true, isLoading: false, reload: reloadOther, ratings: {} });
   (useNotifications as jest.Mock).mockReturnValue({ items: [] });
-  render(<MemoryRouter initialEntries={["/home"]}><PersonalHomePage /></MemoryRouter>);
+  render(<TestRouter initialEntries={["/home"]}><PersonalHomePage /></TestRouter>);
 
   expect(screen.getByText("Couldn't load your library")).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "For you" })).toBeNull();

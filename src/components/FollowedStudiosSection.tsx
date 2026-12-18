@@ -1,5 +1,5 @@
 import { Button, List, Spin, Typography } from "antd";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useFollowedCompanies } from "../hooks/useFollowedCompanies";
 import { useToast } from "../hooks/useToast";
 import { getApiError } from "../utils/apiError";

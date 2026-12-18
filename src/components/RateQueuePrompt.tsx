@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Alert } from "antd";
 import { useWatchedContext } from "../context/WatchedContext";
 import { useRatingsContext } from "../context/RatingsContext";

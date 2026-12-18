@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import CalendarPage from "../CalendarPage";
 import { discoverMovies, discoverTV } from "../../api/tmdb";
 import { fetchWatchlistUpcoming } from "../../api/userApi";
@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 
 async function open() {
-  render(<MemoryRouter><CalendarPage /></MemoryRouter>);
+  render(<TestRouter><CalendarPage /></TestRouter>);
   await screen.findByText("Big Film");
 }
 const toggle = () => fireEvent.click(screen.getByRole("switch", { name: "From your watchlist" }));

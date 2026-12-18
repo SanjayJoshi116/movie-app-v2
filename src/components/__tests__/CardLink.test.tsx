@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import CardLink from "../CardLink";
 
 function mountCardLink(props: Partial<React.ComponentProps<typeof CardLink>> = {}, onParentClick = jest.fn()) {
   render(
-    <MemoryRouter initialEntries={["/start"]}>
+    <TestRouter initialEntries={["/start"]}>
       <Routes>
         <Route
           path="/start"
@@ -18,7 +19,7 @@ function mountCardLink(props: Partial<React.ComponentProps<typeof CardLink>> = {
         />
         <Route path="/movie/:id" element={<div>detail page</div>} />
       </Routes>
-    </MemoryRouter>
+    </TestRouter>
   );
   return screen.getByRole("link", { name: "Fight Club" });
 }

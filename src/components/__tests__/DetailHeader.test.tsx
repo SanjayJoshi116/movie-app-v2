@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { DetailHeader } from "../DetailHeader";
 import type { TitleActions, TitleSummary } from "../../hooks/useTitleActions";
 
@@ -41,9 +41,9 @@ const SHOW: TitleSummary = { id: 1396, type: "tv", title: "Breaking Bad", poster
 
 function renderHeader(actions: TitleActions, extraActions?: ReactNode) {
   return render(
-    <MemoryRouter>
+    <TestRouter>
       <DetailHeader actions={actions} nudgeCandidates={() => []} extraActions={extraActions} />
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 

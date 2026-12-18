@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { useWatchedContext } from "../../context/WatchedContext";
 import { useRatingsContext } from "../../context/RatingsContext";
 import type { RatingEntry, WatchedEntry } from "../../types";
@@ -24,7 +24,7 @@ function setup(watched: WatchedEntry[], rated: RatingEntry[], loaded = { watched
 }
 
 const show = (minCount: number, variant: "watched" | "recommendations") =>
-  render(<MemoryRouter><RateQueuePrompt minCount={minCount} variant={variant} /></MemoryRouter>);
+  render(<TestRouter><RateQueuePrompt minCount={minCount} variant={variant} /></TestRouter>);
 
 it("counts unrated watched titles and links to the rate page", () => {
   setup(Array.from({ length: 12 }, (_, i) => w(i + 1)), [r(1)]);

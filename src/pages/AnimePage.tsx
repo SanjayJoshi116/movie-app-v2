@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router";
 import { motion } from "framer-motion";
 import { Space, Button, Radio } from "antd";
 import { useAppContext } from "../context/useAppContext";

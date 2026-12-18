@@ -1,6 +1,6 @@
 import React from "react";
 import { Form, Input, Button, Typography, App, Alert } from "antd";
-import { useNavigate, useLocation, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router";
 import { AxiosError } from "axios";
 import { useAuth } from "../context/AuthContext";
 import { postLoginPath } from "../utils/postLoginPath";

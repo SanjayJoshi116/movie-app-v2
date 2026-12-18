@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import UndoChangePage from "../UndoChangePage";
 import { undoAccountChange } from "../../api/userApi";
 
@@ -27,12 +28,12 @@ function httpError(status: number, detail: string): AxiosError {
 
 function openLink() {
   render(
-    <MemoryRouter initialEntries={["/undo-change/tok:en"]}>
+    <TestRouter initialEntries={["/undo-change/tok:en"]}>
       <Routes>
         <Route path="/undo-change/:token" element={<UndoChangePage />} />
         <Route path="/login" element={<div>sign-in page</div>} />
       </Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 

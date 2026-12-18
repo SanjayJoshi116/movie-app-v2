@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { getFollowSuggestions } from "../../api/userApi";
 import { useFollowedPeople } from "../../hooks/useFollowedPeople";
 import type { FollowSuggestionDTO, HiddenSuggestionDTO } from "../../types/domain";
@@ -42,7 +42,7 @@ function setFollowed(ids: number[]) {
 }
 
 const renderSection = (hiddenPeople = hiddenState()) =>
-  render(<MemoryRouter><FollowSuggestions hiddenPeople={hiddenPeople} /></MemoryRouter>);
+  render(<TestRouter><FollowSuggestions hiddenPeople={hiddenPeople} /></TestRouter>);
 
 beforeAll(() => {
   window.matchMedia = window.matchMedia ?? ((() => ({
@@ -98,7 +98,7 @@ it("drops followed and hidden people at once, and refetches", async () => {
   await screen.findByText("In 14 titles you've watched");
   setFollowed([1]);
   const hidden = hiddenState([{ id: 9, personId: 2, name: "Actor 2", hiddenAt: "2026-12-17T10:00:00Z" }]);
-  rerender(<MemoryRouter><FollowSuggestions hiddenPeople={hidden} /></MemoryRouter>);
+  rerender(<TestRouter><FollowSuggestions hiddenPeople={hidden} /></TestRouter>);
   expect(screen.queryByText("In 14 titles you've watched")).not.toBeInTheDocument();
   expect(screen.queryByText("In 3 titles you've watched")).not.toBeInTheDocument();
   await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));

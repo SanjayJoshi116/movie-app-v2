@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState } from "react";
 import { LinkButton } from "../components/LinkButton";
 import { formatUserScore } from "../utils/userScore";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { motion } from "framer-motion";
 import { Button, Empty, Pagination, Skeleton, Tag, Tooltip, Typography, theme } from "antd";
 import { ArrowLeftOutlined, DeleteOutlined, EditOutlined, StarOutlined } from "@ant-design/icons";

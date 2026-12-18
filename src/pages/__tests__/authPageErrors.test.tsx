@@ -2,7 +2,8 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "antd";
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from "axios";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { confirmPasswordReset, requestPasswordReset } from "../../api/userApi";
 import { CONNECTION_ERROR } from "../../utils/apiError";
 import ResetPasswordPage from "../ResetPasswordPage";
@@ -31,9 +32,9 @@ const withResponse = (status: number, data: unknown) =>
 const at = (path: string, route: string, element: React.ReactElement) =>
   render(
     <App>
-      <MemoryRouter initialEntries={[path]}>
+      <TestRouter initialEntries={[path]}>
         <Routes><Route path={route} element={element} /></Routes>
-      </MemoryRouter>
+      </TestRouter>
     </App>,
   );
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { itemLine, notificationPath } from "../utils/notificationItem";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { Badge, Button, Dropdown, Typography, Empty, Tooltip } from "antd";
 import type { DropdownProps } from "antd";
 import { BellOutlined, EyeInvisibleOutlined } from "@ant-design/icons";

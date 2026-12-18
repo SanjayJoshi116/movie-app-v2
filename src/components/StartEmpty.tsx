@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { Button, Empty, Space } from "antd";
 import { isPlainClick } from "./CardLink";
 

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import MovieDetails from "../MovieDetails";
 import type { RatingEntry, TMDBMovieDetail } from "../../types";
 
@@ -76,7 +76,7 @@ beforeEach(() => {
 // Re-renders the page whenever the store changes, as the real context would.
 function Page() {
   useSyncExternalStore(mockStore.subscribe, mockStore.get);
-  return <MemoryRouter><MovieDetails movie={movie as never} /></MemoryRouter>;
+  return <TestRouter><MovieDetails movie={movie as never} /></TestRouter>;
 }
 
 function renderPage() {

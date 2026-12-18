@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { motion } from "framer-motion";
 import { Button, Empty, Tag, Typography, theme } from "antd";
 import { ArrowLeftOutlined, DeleteOutlined, PauseCircleOutlined, StarFilled } from "@ant-design/icons";

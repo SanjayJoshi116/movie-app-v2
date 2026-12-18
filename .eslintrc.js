@@ -29,12 +29,25 @@ const TMDB_DIRECT_GET = {
 };
 
 const SRC_RULES = [UTC_DAY_SLICE, NAVIGATE_BACK, HEX_LITERAL, HEX_TEMPLATE];
+
+// React Router 7 (react-router-7): one package, and tests on the app's timing.
+// Like no-restricted-syntax, an override's list replaces the base one.
+const ROUTER_DOM = {
+  name: "react-router-dom",
+  message: "React Router 7 is one package: import from \"react-router\".",
+};
+const BARE_MEMORY_ROUTER = {
+  name: "react-router",
+  importNames: ["MemoryRouter"],
+  message: "Render tests through TestRouter (src/testUtils/TestRouter.tsx), which matches the app's navigation timing.",
+};
 // "WithStatement" is react-app's own entry for this rule, kept since an override replaces it.
 const restricted = (...rules) => ["error", "WithStatement", ...rules];
 const without = (...dropped) => SRC_RULES.filter((r) => !dropped.includes(r));
 
 module.exports = {
   extends: ["react-app", "react-app/jest"],
+  rules: { "no-restricted-imports": ["error", { paths: [ROUTER_DOM] }] },
   overrides: [
     {
       files: ["src/**/*.ts", "src/**/*.tsx"],
@@ -53,6 +66,10 @@ module.exports = {
         "src/**/*.test.tsx",
       ],
       rules: { "no-restricted-syntax": restricted(...without(HEX_LITERAL, HEX_TEMPLATE)) },
+    },
+    {
+      files: ["src/**/__tests__/**", "src/**/*.test.ts", "src/**/*.test.tsx"],
+      rules: { "no-restricted-imports": ["error", { paths: [ROUTER_DOM, BARE_MEMORY_ROUTER] }] },
     },
     {
       // The one place navigate(-1) is right: goBack checks there is an in-app entry first.

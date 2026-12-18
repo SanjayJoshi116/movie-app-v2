@@ -1,6 +1,7 @@
-import { StrictMode, useEffect, useState } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { act, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigate, useParams } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import RouteAnnouncer, { ANNOUNCE_SETTLE_MS, REANNOUNCE_GAP_MS } from "../RouteAnnouncer";
 import { usePageTitle } from "../../hooks/usePageTitle";
 
@@ -50,28 +51,36 @@ function Retitling() {
   return <Page name="Dune" loading={loading} />;
 }
 
-function LazyPage() {
-  // Stands in for a lazy route whose code is still downloading: the Suspense
-  // fallback sets no title until the page itself renders.
-  const [ready, setReady] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setReady(true), 2500); return () => clearTimeout(t); }, []);
-  return ready ? <Page name="Stats" /> : null;
+// A lazy route whose code takes 2.5 s to arrive (only /stats loads it).
+const Stats = lazy(() => new Promise<{ default: () => JSX.Element }>((resolve) => {
+  setTimeout(() => resolve({ default: () => <Page name="Stats" /> }), 2500);
+}));
+
+function Shell() {
+  // As App.tsx: <Suspense> keyed on the path around the routes, so the
+  // previous page unmounts while the next one's code loads.
+  const location = useLocation();
+  return (
+    <Suspense key={location.pathname} fallback={<div />}>
+      <Routes location={location}>
+        <Route path="/watchlist" element={<Page name="Watchlist" />} />
+        <Route path="/lists" element={<Page name="My Lists" />} />
+        <Route path="/stats" element={<Stats />} />
+        <Route path="/movie/:id" element={<Detail />} />
+        <Route path="/retitle" element={<Retitling />} />
+      </Routes>
+    </Suspense>
+  );
 }
 
 function renderApp(initial = "/watchlist", strict = false) {
   const tree = (
-    <MemoryRouter initialEntries={[initial]}>
+    <TestRouter initialEntries={[initial]}>
       <Nav />
       <button type="button">Stay</button>
       <RouteAnnouncer />
-      <Routes>
-        <Route path="/watchlist" element={<Page name="Watchlist" />} />
-        <Route path="/lists" element={<Page name="My Lists" />} />
-        <Route path="/stats" element={<LazyPage />} />
-        <Route path="/movie/:id" element={<Detail />} />
-        <Route path="/retitle" element={<Retitling />} />
-      </Routes>
-    </MemoryRouter>
+      <Shell />
+    </TestRouter>
   );
   return render(strict ? <StrictMode>{tree}</StrictMode> : tree);
 }
@@ -135,12 +144,18 @@ it("announces the generic title once a detail load fails", () => {
   expect(status()).toHaveTextContent("Movie · CINE DB");
 });
 
-it("doesn't announce the previous page while the next one's code loads", () => {
+// Backlog 97: real code splitting. A Suspense boundary outside the keyed
+// routes would hide the previous page but keep it mounted, so its title would
+// stay on the tab and be read out under the new address.
+it("doesn't announce or keep the previous page's title while the next one's code loads", async () => {
   renderApp();
   act(() => go("/stats"));
-  advance(2000);
+  expect(document.title).toBe("CINE DB");
+  advance(ANNOUNCE_SETTLE_MS * 2);
   expect(status()).toHaveTextContent("");
-  advance(500);
+  // The code lands; React retries the render once the promise settles.
+  await act(async () => { jest.advanceTimersByTime(500); await Promise.resolve(); });
+  expect(document.title).toBe("Stats · CINE DB");
   advance(ANNOUNCE_SETTLE_MS);
   expect(status()).toHaveTextContent("Stats · CINE DB");
 });

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { fetchTrending } from "../../api/tmdb";
 import WelcomePage, { interleaveTitles } from "../WelcomePage";
 import type { MediaSummary } from "../../utils/mediaSummary";
@@ -60,13 +61,13 @@ function answer(movies: object[], shows: object[]) {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={["/welcome"]}>
+    <TestRouter initialEntries={["/welcome"]}>
       <Routes>
         <Route path="/welcome" element={<WelcomePage />} />
         <Route path="/recommendations" element={<p>For You page</p>} />
         <Route path="/movies" element={<p>Movies page</p>} />
       </Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 

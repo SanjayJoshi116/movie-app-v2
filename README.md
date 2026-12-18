@@ -154,7 +154,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 
 ### UI & UX
 - **Skeleton Loaders** — Content placeholders while data loads
-- **Keyboard & Screen-Reader Friendly** — Every poster card that opens a page is a real link: Tab to it, Enter to open, Ctrl/middle-click for a new tab, with a visible focus outline in both themes; sidebar and bottom-nav entries are links too; icon-only buttons are labelled, and card buttons name their title ("Remove from watchlist: Dune"). Each page has its own tab title ("Watchlist · CINE DB", a movie page uses the movie's name), announced to screen readers after navigation. Password fields tell password managers which is current and which is new. Secondary and muted text meets WCAG AA (4.5:1) in both themes. In poster grids the arrow keys move card to card (Home/End to the first and last), `w` adds or removes a focused browse card from the watchlist and `m` marks it watched (never unmarks), through the card's own buttons; `?` lists the keys. An axe scan (WCAG 2.1 A/AA) checks every page in both themes and the main dialogs; its baseline (`e2e/axe-baseline.ts`) is empty since backlog item 76 was fixed, so any violation fails CI
+- **Keyboard & Screen-Reader Friendly** — Every poster card that opens a page is a real link: Tab to it, Enter to open, Ctrl/middle-click for a new tab, with a visible focus outline in both themes; sidebar and bottom-nav entries are links too; icon-only buttons are labelled, and card buttons name their title ("Remove from watchlist: Dune"). Each page has its own tab title ("Watchlist · CINE DB", a movie page uses the movie's name), announced to screen readers after navigation (once the new page has loaded, never the previous page's title). Password fields tell password managers which is current and which is new. Secondary and muted text meets WCAG AA (4.5:1) in both themes. In poster grids the arrow keys move card to card (Home/End to the first and last), `w` adds or removes a focused browse card from the watchlist and `m` marks it watched (never unmarks), through the card's own buttons; `?` lists the keys. An axe scan (WCAG 2.1 A/AA) checks every page in both themes and the main dialogs; its baseline (`e2e/axe-baseline.ts`) is empty since backlog item 76 was fixed, so any violation fails CI
 - **Reduced Motion** — With the OS "reduce motion" setting on, page transitions, card hover effects, the Stats count-up, the Stats charts and the title marquee don't animate, and page changes and the Calendar's Jump to Today scroll instantly
 - **Fast Pages** — Each movie/TV detail page loads in one TMDB request (`append_to_response`), identical requests in flight are shared, the Django proxy caches TMDB answers (10 min–24 h by kind), library lists load 500 rows per request, images are sized for display (`w342` grid posters, `w1280` backdrops), and trailers load the YouTube player only when you press play
 - **TMDB Outages** — When TMDB can't be reached, the server answers with the last copy it fetched (details and genres up to 7 days old, browse lists up to a day; searches only while fresh), and the app shows one notice above the page: "Showing saved data, which may be out of date", or, when nothing was saved, that some pages can't load until TMDB is back. After repeated failures across several requests the server stops asking TMDB for 30 seconds instead of making every request wait out a timeout. Movie and TV detail answers carry only the images and credits the page shows, so they're much smaller
@@ -182,7 +182,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 **Frontend**
 - [React 18](https://react.dev/) + [Create React App](https://create-react-app.dev/)
 - [TypeScript 5](https://www.typescriptlang.org/) — strict mode
-- [React Router v6](https://reactrouter.com/)
+- [React Router 7](https://reactrouter.com/) (`react-router`, as a component router)
 - [Ant Design 5](https://ant.design/) + [@ant-design/icons](https://ant.design/components/icon/)
 - [Framer Motion](https://www.framer.com/motion/)
 - [Recharts](https://recharts.org/) — stats dashboard charts
@@ -1144,7 +1144,8 @@ src/theme/__tests__/
 └── themeContrast.test.ts         # Secondary/tertiary text and link tokens >= 4.5:1 on every background,
                                   #   primary-button text >= 4.5:1 on gold at rest/hover/active, both themes;
                                   #   ticked boxes, switches and picked stars >= 3:1
-                                  #   (contrast math shared through src/testUtils/contrast.ts)
+                                  #   (contrast math shared through src/testUtils/contrast.ts;
+                                  #   tests render routes through src/testUtils/TestRouter.tsx)
 
 src/components/layout/__tests__/
 └── FilterPanel.test.tsx          # Genres of the current type only; adult switch is a draft; labelled fields; genres from the keyboard

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import TVShowDetails from "../TVShowDetails";
 import type { TMDBTVDetail } from "../../types";
 
@@ -79,7 +79,7 @@ const showWith = (status: string, extra: object = {}) => ({
 }) as unknown as TMDBTVDetail;
 
 const OFFER = /You've reached the final episode/;
-const page = (status = "Ended", extra: object = {}) => <MemoryRouter><TVShowDetails tvShow={showWith(status, extra)} /></MemoryRouter>;
+const page = (status = "Ended", extra: object = {}) => <TestRouter><TVShowDetails tvShow={showWith(status, extra)} /></TestRouter>;
 const renderShow = (status = "Ended", extra: object = {}) => render(page(status, extra));
 
 describe("finish-show offer", () => {

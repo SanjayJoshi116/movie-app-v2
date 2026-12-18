@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { newsNote, notificationPath } from "../utils/notificationItem";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { motion } from "framer-motion";
 import { Skeleton, Typography, theme } from "antd";
 import { HomeOutlined, StarOutlined } from "@ant-design/icons";

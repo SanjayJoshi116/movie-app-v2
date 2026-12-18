@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { parseIntParam } from "../utils/queryParams";
 
 export const PAGE_SIZES = [12, 24, 48, 96] as const;

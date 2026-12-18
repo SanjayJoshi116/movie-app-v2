@@ -23,6 +23,26 @@ describe("postLoginPath", () => {
   it.each(["/login", "/register", "/forgot-password"])("ignores an auth page (%s) as from, to avoid a loop", (pathname) => {
     expect(postLoginPath({ from: { pathname, search: "?x=1" } })).toBe("/home");
   });
+
+  // A crafted link (https://<site>//evil.example/x) reaches the guard with a
+  // pathname naming another site; React Router 7 throws on it, crashing the app.
+  it.each(["//evil.example/x", "/\\evil.example/x", "/\t/evil.example/x", "/\n/evil.example", "https://evil.example/x", "evil.example/x"])(
+    "falls back to /home for a path that leaves the site (%p)",
+    (pathname) => {
+      expect(postLoginPath({ from: { pathname, search: "?q=1" } })).toBe("/home");
+    },
+  );
+
+  it("falls back to /home when the saved parts aren't strings", () => {
+    expect(postLoginPath({ from: { pathname: ["/stats"] } })).toBe("/home");
+    expect(postLoginPath({ from: { pathname: "/stats", search: { q: 1 }, hash: 2 } })).toBe("/stats");
+  });
+
+  it("keeps an in-app path whose query or hash holds another address", () => {
+    expect(postLoginPath({ from: { pathname: "/search", search: "?url=//evil.example", hash: "#//x" } })).toBe(
+      "/search?url=//evil.example#//x",
+    );
+  });
 });
 
 describe("loginRedirectState", () => {

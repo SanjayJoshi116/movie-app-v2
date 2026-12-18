@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { fetchPerson, fetchPersonImages, fetchPersonMovieCredits, fetchPersonTVCredits } from "../../api/tmdb";
 import { useWatchedContext } from "../../context/WatchedContext";
 import PersonPage from "../PersonPage";
@@ -55,9 +56,9 @@ beforeEach(() => {
 
 const renderPage = () =>
   render(
-    <MemoryRouter initialEntries={["/person/287"]}>
+    <TestRouter initialEntries={["/person/287"]}>
       <Routes><Route path="/person/:id" element={<PersonPage />} /></Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 
 it("shows an error with Retry, not 'No credits', when the credit requests fail", async () => {

@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import type { RatingHabitItem, RatingHabits } from "../../api/userApi";
 import { HotTakes, habitSentence } from "../HotTakes";
 
@@ -24,7 +24,7 @@ beforeAll(() => {
   })) as unknown as typeof window.matchMedia);
 });
 
-const show = (h: RatingHabits) => render(<MemoryRouter><HotTakes habits={h} /></MemoryRouter>);
+const show = (h: RatingHabits) => render(<TestRouter><HotTakes habits={h} /></TestRouter>);
 
 describe("habitSentence", () => {
   it("says above, below or in line, with the ±0.2 band", () => {

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { useAppContext } from "../../context/useAppContext";
 import { useWatchedContext } from "../../context/WatchedContext";
 import { downloadCSV } from "../../utils/export";
@@ -35,7 +35,7 @@ function setup(watchedList: WatchedEntry[], allRatings: RatingsMap = {}) {
   (useWatchedContext as jest.Mock).mockReturnValue({
     isLoading: false, hasLoaded: true, error: null, reload: jest.fn(), removeMany: jest.fn(),
   });
-  render(<MemoryRouter initialEntries={["/watched"]}><WatchedPage /></MemoryRouter>);
+  render(<TestRouter initialEntries={["/watched"]}><WatchedPage /></TestRouter>);
 }
 
 beforeAll(() => {

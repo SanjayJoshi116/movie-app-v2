@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
+import { TestRouter } from "../testUtils/TestRouter";
 import App from "../App";
 import { isAuthOnlyPath, isPublicLinkPath, postLoginPath } from "../utils/postLoginPath";
 
@@ -40,10 +41,10 @@ function Nav() {
 
 function renderAt(path: string, state?: unknown) {
   return render(
-    <MemoryRouter initialEntries={[{ pathname: path, state }]}>
+    <TestRouter initialEntries={[{ pathname: path, state }]}>
       <Nav />
       <App />
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 
@@ -136,7 +137,7 @@ describe("filter drawer", () => {
     expect(screen.getByText("filter drawer open")).toBeInTheDocument();
 
     mockAuth.isAuthenticated = false;
-    rerender(<MemoryRouter initialEntries={["/movies"]}><Nav /><App /></MemoryRouter>);
+    rerender(<TestRouter initialEntries={["/movies"]}><Nav /><App /></TestRouter>);
     mockAuth.isAuthenticated = true;
     act(() => go("/movies"));
     expect(await screen.findByText("home movies")).toBeInTheDocument();

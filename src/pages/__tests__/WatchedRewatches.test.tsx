@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { getRewatches } from "../../api/userApi";
 import { useAppContext } from "../../context/useAppContext";
 import { RewatchesContext } from "../../context/RewatchesContext";
@@ -45,9 +45,9 @@ function setup(hasLoaded = true) {
     rewatchesOf: (id: number) => rewatches.filter((r) => r.mediaId === id),
   };
   render(
-    <MemoryRouter initialEntries={["/watched"]}>
+    <TestRouter initialEntries={["/watched"]}>
       <RewatchesContext.Provider value={value as never}><WatchedPage /></RewatchesContext.Provider>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 

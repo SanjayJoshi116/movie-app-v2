@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { useAppContext } from "../../context/useAppContext";
 import { useRatingsContext } from "../../context/RatingsContext";
 import { useToast } from "../../hooks/useToast";
@@ -43,7 +43,7 @@ function setup(
   (useRatingsContext as jest.Mock).mockReturnValue({
     ratings: map, isLoading, hasLoaded, error, reload, set: setRating, remove: removeRating,
   });
-  render(<MemoryRouter initialEntries={["/watched/ratings"]}><RatingsPage /></MemoryRouter>);
+  render(<TestRouter initialEntries={["/watched/ratings"]}><RatingsPage /></TestRouter>);
 }
 
 beforeAll(() => {

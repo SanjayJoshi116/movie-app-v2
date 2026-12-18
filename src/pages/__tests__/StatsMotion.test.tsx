@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { render, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { useReducedMotion } from "framer-motion";
 import { fetchStats } from "../../api/userApi";
 import StatsPage from "../StatsPage";
@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 async function seriesAfterLoad() {
-  render(<MemoryRouter><StatsPage /></MemoryRouter>);
+  render(<TestRouter><StatsPage /></TestRouter>);
   await waitFor(() => expect(mockSeries.map((s) => s.type)).toEqual(expect.arrayContaining(["Pie", "Bar", "Area"])));
   return mockSeries;
 }

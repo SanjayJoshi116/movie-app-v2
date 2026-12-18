@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { UIProvider } from "../../context/UIContext";
 import ListDetailPage from "../ListDetailPage";
 import type { UserList } from "../../types";
@@ -31,9 +32,9 @@ const listOf = (order: number[], ranked: boolean): UserList => ({
 
 const page = () => (
   <UIProvider>
-    <MemoryRouter initialEntries={["/lists/5"]}>
+    <TestRouter initialEntries={["/lists/5"]}>
       <Routes><Route path="/lists/:id" element={<ListDetailPage />} /></Routes>
-    </MemoryRouter>
+    </TestRouter>
   </UIProvider>
 );
 const cards = () => screen.getAllByRole("article").map((c) => /Alien|Heat|Ronin/.exec(c.textContent ?? "")?.[0]);

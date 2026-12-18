@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Form, Input, Button, App } from "antd";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router";
 import { confirmPasswordReset } from "../api/userApi";
 import { getApiError } from "../utils/apiError";
 import { usePageTitle } from "../hooks/usePageTitle";

@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { matchPath } from "react-router-dom";
+import { matchPath } from "react-router";
 
 // installable-app: the web app manifest. Its icons must exist at the sizes it
 // declares, and its shortcut and share addresses must be pages the app has.

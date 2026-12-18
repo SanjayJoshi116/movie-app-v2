@@ -6,7 +6,7 @@ import { AuthContext } from "../AuthContext";
 import { getFollowedCompanies, followCompany, unfollowCompany } from "../../api/userApi";
 import { CompanyFollowButton } from "../../components/CompanyFollowButton";
 import { FollowedStudiosSection } from "../../components/FollowedStudiosSection";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 
 // follow-studios: the provider's rules, the company page's button and the Following page's section.
 
@@ -42,9 +42,9 @@ const A24 = { id: 1, companyId: 41077, name: "A24", logoPath: null, followedAt: 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={auth}>
-      <MemoryRouter>
+      <TestRouter>
         <FollowedCompaniesProvider>{children}</FollowedCompaniesProvider>
-      </MemoryRouter>
+      </TestRouter>
     </AuthContext.Provider>
   );
 }

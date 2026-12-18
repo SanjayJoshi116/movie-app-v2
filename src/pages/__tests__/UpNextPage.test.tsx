@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { fetchUpNext, type UpNextItem } from "../../api/userApi";
 import { notifyEpisodeProgressChanged } from "../../hooks/useEpisodeProgress";
 import UpNextPage from "../UpNextPage";
@@ -34,7 +34,7 @@ beforeAll(() => {
 
 beforeEach(() => { mockGeneration = 1; });
 
-const renderPage = () => render(<MemoryRouter><UpNextPage /></MemoryRouter>);
+const renderPage = () => render(<TestRouter><UpNextPage /></TestRouter>);
 const group = (name: string) => screen.findByRole("region", { name });
 
 it("groups the shows, each with its episode and status", async () => {

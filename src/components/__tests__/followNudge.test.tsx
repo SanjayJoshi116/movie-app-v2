@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { TestRouter } from "../../testUtils/TestRouter";
 import MovieDetails from "../MovieDetails";
 import { FollowedPeopleContext, type FollowedPeopleContextType } from "../../context/FollowedPeopleContext";
 import type { FollowedPersonEntry } from "../../api/userApi";
@@ -72,11 +72,11 @@ function Page() {
     ...followState,
   } as FollowedPeopleContextType;
   return (
-    <MemoryRouter>
+    <TestRouter>
       <FollowedPeopleContext.Provider value={value}>
         <MovieDetails movie={movie} />
       </FollowedPeopleContext.Provider>
-    </MemoryRouter>
+    </TestRouter>
   );
 }
 

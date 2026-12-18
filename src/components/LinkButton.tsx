@@ -1,5 +1,5 @@
 import { Button, type ButtonProps } from "antd";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { isPlainClick } from "./CardLink";
 
 type LinkButtonProps = Omit<ButtonProps, "href" | "onClick"> & { to: string };

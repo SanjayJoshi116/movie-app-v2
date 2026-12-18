@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "antd";
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from "axios";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
+import { TestRouter } from "../../testUtils/TestRouter";
 import { getPublicConfig } from "../../api/userApi";
 import LoginPage from "../LoginPage";
 import RegisterPage from "../RegisterPage";
@@ -26,13 +27,13 @@ const answer = (registration: "open" | "closed") =>
 function at(path: string) {
   render(
     <App>
-      <MemoryRouter initialEntries={[path]}>
+      <TestRouter initialEntries={[path]}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/welcome" element={<p>Welcome page</p>} />
         </Routes>
-      </MemoryRouter>
+      </TestRouter>
     </App>,
   );
 }

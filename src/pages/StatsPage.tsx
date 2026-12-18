@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { motion, useReducedMotion } from "framer-motion";
 import { Row, Col, Card, Typography, Spin, Empty, Tabs, theme } from "antd";
 import {
