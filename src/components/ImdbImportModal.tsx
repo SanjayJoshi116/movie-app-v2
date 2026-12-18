@@ -355,8 +355,9 @@ function ResultStep({ outcome, summary, onClose, onContinue }: ResultStepProps) 
           </ul>
         </>
       )}
+      {/* "Done", not "Close": the corner X is already named Close. */}
       <Space style={{ width: "100%", justifyContent: "flex-end" }}>
-        <Button type={remaining ? "default" : "primary"} onClick={onClose}>Close</Button>
+        <Button type={remaining ? "default" : "primary"} onClick={onClose}>Done</Button>
         {remaining && (
           <Button type="primary" onClick={onContinue}>{outcome === "done" ? "Try these again" : "Continue"}</Button>
         )}

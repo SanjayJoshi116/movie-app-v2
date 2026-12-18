@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, mockAuthedBase, movieDetail, paginated } from "./fixtures";
+import { test, expect, mockAuthedBase, movieDetail, openSelect, paginated } from "./fixtures";
 import type { BulkImportEntry } from "../src/api/userApi";
 import type { BulkImportResponseDTO, UserListDTO, UserListItemDTO, WatchedEntryDTO } from "../src/types/domain";
 
@@ -120,7 +120,7 @@ test("Save as list keeps the Watched page's filter and order", async ({ page }) 
   const entries = [entry(1, "Heat", "movie", 3), entry(2, "Severance", "tv", 2), entry(3, "Alien", "movie", 1)];
   await page.route("**/api/watched/**", (route) => route.fulfill({ json: paginated(entries) }));
   await page.goto("/watched");
-  await page.locator(".ant-select", { hasText: /^(All Types|Movies|TV Shows)$/ }).click();
+  await openSelect(page, "Type");
   await page.locator(".ant-select-item-option", { hasText: "Movies" }).click();
   await expect(page.getByText("Severance")).toHaveCount(0);
 

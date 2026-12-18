@@ -1,7 +1,11 @@
 import { theme } from "antd";
+import type { ThemeConfig } from "antd";
 import { darkThemeConfig, lightThemeConfig } from "../antdTheme";
 import { ON_GOLD_TEXT } from "../../constants/ui";
-import { contrast, TEXT_AA } from "../../testUtils/contrast";
+import { contrast, NON_TEXT_AA, TEXT_AA } from "../../testUtils/contrast";
+
+type Components = NonNullable<ThemeConfig["components"]>;
+type Derived = ReturnType<typeof theme.getDesignToken>;
 
 // theme-readability spec: secondary and tertiary text reach WCAG AA (4.5:1)
 // on every page, card and popup background of both themes.
@@ -68,6 +72,25 @@ describe.each([
     }
     expect(contrast(DatePicker?.colorTextLightSolid ?? derived.colorTextLightSolid, primary(DatePicker)[0] ?? ""))
       .toBeGreaterThanOrEqual(TEXT_AA);
+  });
+
+  // Backlog 96: these show their state by the primary (or star) color, so it
+  // must stand out from the page.
+  it.each([
+    ["a ticked box", (c: Components, d: Derived) => c.Checkbox?.colorPrimary ?? d.colorPrimary],
+    ["a switch that's on", (c: Components, d: Derived) => c.Switch?.colorPrimary ?? d.colorPrimary],
+    ["a picked star", (c: Components) => c.Rate?.starColor ?? ""],
+  ])("%s is at least 3:1 on every background", (_label, pick) => {
+    const color = pick(config.components ?? {}, theme.getDesignToken(config));
+    expect(color).toMatch(/^#[0-9a-f]{6}$/i);
+    for (const bg of backgrounds) expect(contrast(color, bg ?? "")).toBeGreaterThanOrEqual(NON_TEXT_AA);
+  });
+
+  it("a ticked box's check is at least 3:1 on the box", () => {
+    const derived = theme.getDesignToken(config);
+    const { Checkbox } = config.components ?? {};
+    expect(contrast(Checkbox?.colorWhite ?? derived.colorWhite, Checkbox?.colorPrimary ?? derived.colorPrimary))
+      .toBeGreaterThanOrEqual(NON_TEXT_AA);
   });
 
   it("a gold tag's text is at least 4.5:1 on the tag", () => {

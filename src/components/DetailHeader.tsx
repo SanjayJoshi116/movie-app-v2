@@ -17,7 +17,7 @@ import type { TitleActions } from "../hooks/useTitleActions";
 import type { NudgeCandidate } from "../utils/followNudge";
 import { goBack } from "../utils/goBack";
 import { formatUserScore } from "../utils/userScore";
-import { BACKDROP_URL, IMG_URL, IN_WATCHLIST_BLUE, RATING_GOLD, WATCHED_GREEN } from "../constants/ui";
+import { ACCENT_COLOR, BACKDROP_URL, IMG_URL, IN_WATCHLIST_BLUE, WATCHED_GREEN } from "../constants/ui";
 
 interface Props {
   actions: TitleActions;
@@ -98,7 +98,7 @@ export function DetailHeader({ actions, nudgeCandidates, extraActions, children 
                   {watched ? <EyeFilled /> : <EyeOutlined />}
                 </motion.button>
                 <Button
-                  icon={myRating ? <StarFilled style={{ color: RATING_GOLD }} /> : <StarOutlined />}
+                  icon={myRating ? <StarFilled style={{ color: ACCENT_COLOR }} /> : <StarOutlined />}
                   onClick={actions.openRating}
                   aria-label={type === "movie" ? "Rate this movie" : "Rate this show"}
                 >

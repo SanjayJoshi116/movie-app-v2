@@ -29,7 +29,7 @@ import { YourTakeCard } from "./YourTakeCard";
 import { TrailerEmbed } from "./TrailerEmbed";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import type { TMDBTVDetail, TMDBProviderRegion, TMDBAggregateCreditsFull } from "../types";
-import { IMG_URL, BACKDROP_ORIGINAL_URL, RATING_GOLD, WATCHED_GREEN } from "../constants/ui";
+import { ACCENT_COLOR, IMG_URL, BACKDROP_ORIGINAL_URL, WATCHED_GREEN } from "../constants/ui";
 import { FONT_SIZE } from "../constants/typography";
 import { filterByGenreOverlap, genreIdsOf } from "../utils/filterByGenreOverlap";
 
@@ -115,7 +115,7 @@ const TVShowDetails = ({ tvShow }: Props) => {
             <Statistic
               title={<>TMDB Rating<InfoTooltip title="Score from The Movie Database (TMDB) community, not a critic score." /></>}
               value={vote_average?.toFixed(1)}
-              prefix={<StarFilled style={{ color: RATING_GOLD }} />}
+              prefix={<StarFilled style={{ color: ACCENT_COLOR }} />}
             />
           </Col>
           {typeof number_of_seasons === "number" && number_of_seasons > 0 && (

@@ -1,4 +1,4 @@
-import { test, expect, mockAuthedBase, paginated } from "./fixtures";
+import { test, expect, mockAuthedBase, openSelect, paginated } from "./fixtures";
 import type { FollowedPersonEntry } from "../src/api/userApi";
 
 // follow-role-scopes: a follow's scope is changed from its Following card and
@@ -23,11 +23,9 @@ test("change a follow's scope on the Following page", async ({ page }) => {
   await page.route("**/api/recommendations/followed-people/**", (route) => route.fulfill({ json: [] }));
 
   await page.goto("/following");
-  const picker = page.getByRole("combobox", { name: "What counts from Greta Gerwig" });
-  await expect(picker).toBeEnabled();
-  // The select's input sits under the shown value, which takes the click:
-  // open it through the select box itself, as a user does.
-  await page.locator(".ant-select", { has: picker }).click();
+  const scope = "What counts from Greta Gerwig";
+  await expect(page.getByRole("combobox", { name: scope, exact: true })).toBeEnabled();
+  await openSelect(page, scope);
   await page.getByRole("option", { name: "Directing & writing" }).click();
 
   await expect(page.getByText("Greta Gerwig: Directing & writing")).toBeVisible();

@@ -20,7 +20,7 @@ import { savedNone } from "../../utils/myServices";
 import { movieGenres, tvGenres } from "../../constants/genres";
 import { genresFor, type FilterValueField } from "../../utils/browseFilters";
 import { FONT_SIZE } from "../../constants/typography";
-import { RATING_GOLD } from "../../constants/ui";
+import { ACCENT_COLOR } from "../../constants/ui";
 
 const { CheckableTag } = Tag;
 
@@ -277,7 +277,7 @@ export function FilterPanel({ open, onClose, isMovie, appliedFilters, appliedSor
                   fontSize: FONT_SIZE.caption,
                   padding: "4px 12px",
                   borderRadius: 50,
-                  border: selected ? `1px solid ${RATING_GOLD}` : `1px solid ${token.colorBorder}`,
+                  border: selected ? `1px solid ${ACCENT_COLOR}` : `1px solid ${token.colorBorder}`,
                   cursor: "pointer",
                 }}
               >

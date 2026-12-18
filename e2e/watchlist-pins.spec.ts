@@ -1,4 +1,4 @@
-import { test, expect, mockAuthedBase, paginated } from "./fixtures";
+import { test, expect, mockAuthedBase, openSelect, paginated } from "./fixtures";
 import type { WatchlistEntryDTO } from "../src/types/domain";
 
 // watchlist-pins: a pinned title moves to the Pinned band and stays there
@@ -38,7 +38,7 @@ test("pins a title into the band, which keeps it across sorts", async ({ page })
   expect(patches).toEqual([{ id: 1, pinned: true }]);
 
   // Sorted by title, Zodiac would come last; it stays pinned on top.
-  await page.locator(".ant-select").filter({ hasText: "Added (newest)" }).click();
+  await openSelect(page, "Sort by");
   await page.getByTitle("Title A–Z").click();
   await expect(band.getByText("Zodiac")).toBeVisible();
   await expect(band.getByText("Alien")).toHaveCount(0);

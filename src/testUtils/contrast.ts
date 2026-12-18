@@ -1,5 +1,7 @@
 /** WCAG AA contrast for normal-size text. */
 export const TEXT_AA = 4.5;
+/** WCAG AA contrast for icons and the parts of a control that show its state. */
+export const NON_TEXT_AA = 3;
 
 function rgb(hex: string): [number, number, number] {
   let h = hex.replace("#", "");

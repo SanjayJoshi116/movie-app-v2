@@ -14,7 +14,7 @@ import { FollowedStudiosSection } from "../components/FollowedStudiosSection";
 import { FollowSuggestions } from "../components/FollowSuggestions";
 import { HiddenPeopleSection } from "../components/HiddenPeopleSection";
 import { useHiddenSuggestions } from "../hooks/useHiddenSuggestions";
-import { pageVariants, RATING_GOLD } from "../constants/ui";
+import { pageVariants } from "../constants/ui";
 import { LoadError } from "../components/LoadError";
 import { personLabel } from "../utils/personLabel";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -84,7 +84,7 @@ function FollowingPage() {
       transition={{ duration: 0.2 }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
-        <UserAddOutlined style={{ fontSize: 24, color: RATING_GOLD }} />
+        <UserAddOutlined className="accent-figure" style={{ fontSize: 24 }} />
         <Title level={2} style={{ margin: 0 }}>
           Following ({followed.length})
         </Title>
@@ -92,7 +92,7 @@ function FollowingPage() {
 
       {followed.length === 0 && (
         <Empty
-          image={<UserAddOutlined style={{ fontSize: 48, color: RATING_GOLD }} />}
+          image={<UserAddOutlined className="accent-figure" style={{ fontSize: 48 }} />}
           description="You're not following anyone yet. Visit an actor or director's page and click Follow."
           style={{ padding: "60px 0" }}
         >

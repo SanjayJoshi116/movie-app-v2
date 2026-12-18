@@ -41,7 +41,7 @@ def tracked_shows(user):
 
 # Versioned, so a change to the cleaned shape is never read from an old entry.
 def _show_key(show_id):
-    return f"show:v4:{show_id}"
+    return f"show:v5:{show_id}"
 
 
 def _episode(value):
@@ -102,12 +102,6 @@ FETCHER = DeadlineFetcher(
 )
 show_cache = FETCHER.cache
 _late_pending = FETCHER.late_pending
-
-
-def cached_shows(show_ids):
-    """{show_id: facts} for the shows whose facts are cached, expired ones
-    included (SHOW_STATUS_KEEP). Cache only, no TMDB call. A show TMDB doesn't know is cached as {}."""
-    return FETCHER.cached(show_ids)
 
 
 def fetch_shows(show_ids, deadline, max_fetch=None):

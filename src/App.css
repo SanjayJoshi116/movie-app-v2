@@ -268,14 +268,19 @@
 }
 
 /* ── Page background ────────────────────────────────────── */
+/* --accent: the gold accent as an icon or text color (ACCENT_COLOR in
+   constants/ui.ts, .accent-figure). Gold measures 1.5:1 on the light
+   background, so light uses the links' brass, like the wordmark. */
 body.dark-theme {
   background-color: #0d0f1a;
   color: #e8e8e8;
+  --accent: #f5c518;
 }
 
 body:not(.dark-theme) {
   background-color: #f8f3e8;
   color: #2b2620;
+  --accent: #7d5f00;
 }
 
 body.dark-theme .app-content {
@@ -901,14 +906,11 @@ body:not(.dark-theme) .sidebar-logo-compact.ant-typography {
 }
 
 /* Gold accents on a page (Hot takes' contrarian score, the rate page's done
-   star): gold measures 1.5:1 on the light background, so light uses brass,
-   like the wordmark. */
-body.dark-theme .accent-figure {
-  color: #f5c518;
-}
-
+   star, page heading icons, a pinned title's pin): --accent, set per theme on
+   body. Two classes, so it outranks antd's text-button color (also two). */
+body.dark-theme .accent-figure,
 body:not(.dark-theme) .accent-figure {
-  color: #7d5f00;
+  color: var(--accent);
 }
 
 /* Company page (company-keyword-pages): logos are mostly dark marks on
@@ -1297,6 +1299,15 @@ body:not(.dark-theme) .welcome-tile-rated .welcome-poster {
   .ant-radio-button-wrapper-checked,
   .ant-segmented-item-selected,
   .ant-segmented-thumb {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* Phone bar: the active entry (and an open Filters) is shown by its color
+     alone, here and in the More drawer. Two classes: antd's button sets
+     outline: none with one, injected after this file. */
+  .app-bottom-nav .bottom-nav-btn-active,
+  .bottom-nav-more-link[aria-current="page"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

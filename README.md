@@ -162,7 +162,7 @@ Phone widths (`<768px`) swap the sidebar for a bottom tab bar (`BottomNav`).
 - **Back Stays in the App** — A detail or person page's Back button goes back in history only when there's an in-app page to return to; opened in a new tab or from another site, it goes to Movies, TV Shows or People. Browser Back to People restores its loaded pages and scroll
 - **Confirm Buttons Stay Tappable** — On library cards, an icon's tooltip hides while its confirmation is open, so the confirm button is never covered (on touch screens too)
 - **Toast Notifications** — Feedback on watchlist, watched, list, follow, and rating actions, shown only after the server confirms; a double-click sends one request and shows one toast. A removal that doesn't ask first (unmarking watched, the watchlist button on cards and detail pages) offers Undo for 6 seconds, which puts the entry back with its original date and details
-- **Dark / Light / System** — Cinema-dark (`#0d0f1a`) and light themes, or System (the default on a new device), which follows the device's light/dark setting live; chosen from the sidebar or the phone More drawer, saved per device, and painted from the first frame by `public/theme-boot.js`. Primary buttons carry dark text on gold and links are gold (dark) or brass (light), both set as theme tokens
+- **Dark / Light / System** — Cinema-dark (`#0d0f1a`) and light themes, or System (the default on a new device), which follows the device's light/dark setting live; chosen from the sidebar or the phone More drawer, saved per device, and painted from the first frame by `public/theme-boot.js`. Primary buttons carry dark text on gold and links are gold (dark) or brass (light), both set as theme tokens. Gold icons and marks (the phone bar's active entry, rated and score stars, heading icons, a selected genre) take one `--accent` variable, gold in dark and brass in light, as do ticked boxes, switches and picked stars, so none is gold on cream
 - **Info Tooltips** — `(i)` tooltips next to non-obvious labels/stats (Stats, Calendar, Lists, Watched, Recommendations, Movie/TV Detail)
 - **Password Strength Meter** — Live strength bar under the New Password field when changing your password
 - **Unified Typography Scale** — Poppins font throughout; a small `FONT_SIZE` scale (caption/body/emphasis/display) replaces ad-hoc inline sizes
@@ -264,7 +264,8 @@ backend/
 │   ├── show_news.py             # Tracked shows' status/last/next episode and season sizes, show_status cache, ≤20 fetches per request
 │   ├── up_next_views.py         # Up Next: each in-progress show as behind, stalled, on the latest episode, unplaced or not checked
 │   ├── deadline_fetch.py        # DeadlineFetcher: per-id TMDB fetches under a deadline, late results kept, a 404 saved as settled,
-│   │                            #   failures logged by type only; show facts also keep a 7-day fallback copy; fetch_groups(): several sources in one loop
+│   │                            #   failures logged by type only; show facts also keep a 7-day fallback copy, its services shared with the value;
+│   │                            #   fetch_groups(): several sources in one loop; read_cached(): several sources' caches, one read each
 │   ├── company_news.py          # Followed studios' releases (two discover calls), company_news cache, ≤10 per poll
 │   ├── title_facts.py           # Watchlist movies' release days, runtime, genres and services per region, title_facts cache; digital_release()
 │   ├── watchlist_facts.py       # Watchlist titles to look up (pinned, then newest) and their movie and show facts together
@@ -322,7 +323,7 @@ src/
 │   ├── layout/
 │   │   └── FilterPanel.tsx      # Advanced filter UI (Ant Design Drawer, right-side)
 │   ├── ui/
-│   │   └── StarRating.tsx       # Ant Design Rate (1–10, gold, keyboard accessible)
+│   │   └── StarRating.tsx       # Ant Design Rate (1–10, the theme's star color: gold dark, brass light; keyboard accessible)
 │   ├── watchlist/
 │   │   ├── RatingModal.tsx      # Modal + Form for rating + review
 │   │   └── TonightFilterControls.tsx # Watchlist's length, genre and "On my services" filters, Surprise me
@@ -1141,7 +1142,8 @@ src/constants/__tests__/
 
 src/theme/__tests__/
 └── themeContrast.test.ts         # Secondary/tertiary text and link tokens >= 4.5:1 on every background,
-                                  #   primary-button text >= 4.5:1 on gold at rest/hover/active, both themes
+                                  #   primary-button text >= 4.5:1 on gold at rest/hover/active, both themes;
+                                  #   ticked boxes, switches and picked stars >= 3:1
                                   #   (contrast math shared through src/testUtils/contrast.ts)
 
 src/components/layout/__tests__/
@@ -1349,7 +1351,7 @@ Without the flag (or the key) every live check is skipped with the reason. Its d
 
 ### E2E tests — Playwright (2 projects)
 
-Covers auth flows, movie browsing, search, watchlist operations, notifications, failed-write feedback, keyboard/link accessibility and responsive layout behavior. All API calls are mocked via Playwright route interception — no backend required; specs import `test`/`expect` from `e2e/fixtures.ts`, whose strict catch-all fails a test that makes an unmocked API call. Runs against both a `chromium` (Desktop Chrome) and `mobile-chrome` (Pixel 5) project. The React dev server starts automatically.
+Covers auth flows, movie browsing, search, watchlist operations, notifications, failed-write feedback, keyboard/link accessibility and responsive layout behavior. All API calls are mocked via Playwright route interception — no backend required; specs import `test`/`expect` from `e2e/fixtures.ts`, whose strict catch-all fails a test that makes an unmocked API call, and open an antd select through its `openSelect()` (`selectBox()` for its shown value). Runs against both a `chromium` (Desktop Chrome) and `mobile-chrome` (Pixel 5) project. The React dev server starts automatically.
 
 ```
 e2e/
@@ -1371,7 +1373,7 @@ e2e/
 │                           #   from Following
 ├── accessibility.spec.ts  # Ctrl/Cmd-click opens a new tab; light-theme focus outline
 ├── system-theme.spec.ts   # Light device: light first paint, follows the device live; saved Dark kept; sidebar/drawer choice
-├── forced-colors.spec.ts  # Contrast theme: stars, selected menu, tab ink bar, switch, segmented, radio, pressed category, card/dialog edges, Stats charts and heatmap
+├── forced-colors.spec.ts  # Contrast theme: stars, selected menu, phone bar's active entry, tab ink bar, switch, segmented, radio, pressed category, card/dialog edges, Stats charts and heatmap
 ├── app-updates.spec.ts    # Missing page chunk → one reload, then the error state; newer index.html → notice, Reload
 ├── load-failures.spec.ts  # Following/Calendar/profile TMDB-status failures shown, not empty states
 ├── a11y-titles.spec.ts    # Page titles + announcer, nav entries as links, card buttons named by title,

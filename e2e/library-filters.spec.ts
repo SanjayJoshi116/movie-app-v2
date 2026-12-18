@@ -1,4 +1,4 @@
-import { test, expect, mockAuthedBase, paginated } from "./fixtures";
+import { test, expect, mockAuthedBase, openSelect, paginated, selectBox } from "./fixtures";
 import type { UserListDTO, UserListItemDTO, WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
 
 // library-filters spec: per-list filters, and Watched / Watchlist never
@@ -124,7 +124,7 @@ test("a list that doesn't exist shows the not-found state, and a failed load off
 // "The type filter filters library grids": the three pages pass `getType`,
 // which they never did, so the select did nothing from 0.15.8 on.
 async function pickType(page: import("@playwright/test").Page, label: "Movies" | "TV Shows") {
-  await page.locator(".ant-select", { hasText: /^(All Types|Movies|TV Shows)$/ }).click();
+  await openSelect(page, "Type");
   await page.locator(".ant-select-item-option", { hasText: label }).click();
 }
 
@@ -173,6 +173,6 @@ test("the Watched type filter survives a reload", async ({ page }) => {
 
   await page.reload();
   await expect(page.getByText("Heat")).toBeVisible();
-  await expect(page.locator(".ant-select", { hasText: /^Movies$/ })).toBeVisible();
+  await expect(selectBox(page, "Type")).toHaveText("Movies");
   await expect(page.getByText("Severance")).toHaveCount(0);
 });

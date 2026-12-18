@@ -32,9 +32,16 @@ import { resolveAvatarUrl } from "../constants/media";
 import { useFlashTooltip } from "../hooks/useFlashTooltip";
 import { avatarColor } from "../utils/colors";
 import { getInitials } from "../utils/initials";
-import { BADGE_STYLES, RATING_GOLD, ON_GOLD_TEXT, AVATAR_INITIALS_TEXT } from "../constants/ui";
+import { ACCENT_COLOR, BADGE_STYLES, RATING_GOLD, ON_GOLD_TEXT, AVATAR_INITIALS_TEXT } from "../constants/ui";
 import { navSection } from "../utils/navSection";
 import { isPlainClick } from "./CardLink";
+
+/** A bar button's class and color: the active one (or an open panel) in the
+ *  accent, with a class forced colors outline (App.css). */
+const navButton = (active: boolean) => ({
+  className: active ? "bottom-nav-btn bottom-nav-btn-active" : "bottom-nav-btn",
+  style: { color: active ? ACCENT_COLOR : undefined },
+});
 
 interface Props {
   isBrowsePage: boolean;
@@ -106,8 +113,7 @@ const BottomNav = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props
                 }}
                 aria-label={item.label}
                 aria-current={isActive ? "page" : undefined}
-                className="bottom-nav-btn"
-                style={{ color: isActive ? RATING_GOLD : undefined }}
+                {...navButton(isActive)}
               />
             </Tooltip>
           );
@@ -132,8 +138,7 @@ const BottomNav = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props
               }}
               aria-label="Toggle filters"
               aria-expanded={showFilterPanel}
-              className="bottom-nav-btn"
-              style={{ color: showFilterPanel ? RATING_GOLD : undefined }}
+              {...navButton(showFilterPanel)}
             />
           </Tooltip>
         )}
@@ -163,8 +168,7 @@ const BottomNav = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props
             }}
             aria-label="More navigation options"
             aria-expanded={moreOpen}
-            className="bottom-nav-btn"
-            style={{ color: isMoreActive ? RATING_GOLD : undefined }}
+            {...navButton(isMoreActive)}
           />
         </Tooltip>
       </nav>
@@ -197,6 +201,7 @@ const BottomNav = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props
                 to={item.path}
                 onClick={() => setMoreOpen(false)}
                 aria-current={isActive ? "page" : undefined}
+                className="bottom-nav-more-link"
                 style={{
                   textDecoration: "none",
                   display: "flex",
@@ -208,7 +213,7 @@ const BottomNav = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props
                   background: "none",
                   border: "none",
                   cursor: "pointer",
-                  color: isActive ? RATING_GOLD : "inherit",
+                  color: isActive ? ACCENT_COLOR : "inherit",
                   fontWeight: isActive ? 600 : undefined,
                   borderRadius: 8,
                   position: "relative",

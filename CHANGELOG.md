@@ -3,6 +3,27 @@
 All notable changes to this project are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.56.3] - 2026-12-18
+
+Backlog items 95 and 96. No migration. Show and movie facts are fetched again after deploy (keys `show:v5:` and `movie:v4:`).
+
+### Fixed
+- **Gold on the light theme** (95): the phone bar's active entry, an open Filters and the More drawer's current page, the sidebar's theme button, the rated star on detail pages, the TMDB score star, an episode's score star, a selected genre's border and the Calendar, Following and Lists heading icons were gold on near-white (about 1.6:1). They take one `--accent` variable now, gold in dark and brass in light. In a Windows contrast theme the phone bar's active entry is outlined, since only its color showed it.
+- **Ticked boxes, switches and picked stars** (96) were gold on the light theme too; they use brass. In the dark theme a ticked box's check is dark instead of white on gold. All reach 3:1.
+- The IMDb import's last step had two buttons named "Close" (its own and the corner X); its own is "Done".
+
+### Changed
+- A watchlist title's or show's streaming services are saved once for its facts and their 7-day fallback copy: three cache rows a title instead of four, in two writes.
+- Mark-seen reads a show that is both tracked and on the watchlist once (`read_cached()` in `deadline_fetch.py`); `cached_shows()` and `cached_facts()` are gone.
+- `StarRating` takes its color from the theme (`Rate.starColor`) instead of a fixed gold.
+
+### Tests
+- New: per-control contrast checks in `themeContrast.test.ts` (ticked box, switch, picked star, and the check on its box); a services fallback test and a mark-seen single-read test in `test_watchlist_facts`; the phone bar's forced-colors mark in `forced-colors.spec.ts`.
+- e2e: `openSelect()` and `selectBox()` in `e2e/fixtures.ts`, used by every spec that opens an antd select (`axe`, `detail-and-nav`, `follow-scopes`, `library-filters`, `list-tools`, `watchlist`, `watchlist-pins`); `teaching-empty-states` clicks "Done".
+- Run 2026-12-18: Jest (12 suites, 105 tests) and pytest (`test_watchlist_facts`, `test_show_news`, `test_notifications`, `test_up_next`, `test_followed_companies`: 119 tests) pass; typecheck, lint, ruff and the migration check are clean. e2e left to CI.
+- `/simplify`, `/code-review` (two findings, fixed above) and `/security-review` (nothing found) ran first.
+- CI's visual regression still needs its `update-visual-baselines` refresh: the Watchlist's baselines date from 0.50.2, and this release changes more of the light theme.
+
 ## [0.56.2] - 2026-12-18
 
 Review fixes on top of 0.56.1, and the e2e specs that failed CI on 0.56.0. No migration.

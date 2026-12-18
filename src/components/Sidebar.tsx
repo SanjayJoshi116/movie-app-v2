@@ -37,7 +37,7 @@ import { useLocalStorage } from "../hooks/useLocalStorage";
 import { avatarColor } from "../utils/colors";
 import { getInitials } from "../utils/initials";
 import { navSection } from "../utils/navSection";
-import { BADGE_STYLES, RATING_GOLD, WATCHED_GREEN, AVATAR_INITIALS_TEXT } from "../constants/ui";
+import { ACCENT_COLOR, BADGE_STYLES, RATING_GOLD, WATCHED_GREEN, AVATAR_INITIALS_TEXT } from "../constants/ui";
 
 interface Props {
   isBrowsePage: boolean;
@@ -193,7 +193,7 @@ const Sidebar = ({ isBrowsePage, showFilterPanel, onToggleFilterPanel }: Props) 
               <Button
                 type="text"
                 icon={currentTheme.icon}
-                style={{ color: RATING_GOLD, padding: "0 4px" }}
+                style={{ color: ACCENT_COLOR, padding: "0 4px" }}
                 aria-label={themeLabel}
                 aria-haspopup="menu"
               />

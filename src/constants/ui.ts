@@ -27,6 +27,10 @@ export const YT_THUMB_URL = (key: string) => `https://i.ytimg.com/vi/${key}/hqde
 export const RATING_GOLD = "#f5c518";
 /** Light theme's links and wordmark: gold on cream measures 1.5:1, brass 5.4:1. */
 export const LINK_BRASS = "#7d5f00";
+/** The gold accent as an inline icon or text color: gold in dark, brass in
+ *  light (the `--accent` variable App.css sets per theme on body). Inline, so
+ *  it outranks antd's hover colors; no hook, so no context re-renders. */
+export const ACCENT_COLOR = "var(--accent)";
 export const WATCHED_GREEN = "#52c41a";
 export const RATING_WARN = "#faad14";
 export const RATING_BAD = "#ff4d4f";

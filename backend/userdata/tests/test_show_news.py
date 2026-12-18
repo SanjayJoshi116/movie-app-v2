@@ -13,7 +13,7 @@ from rest_framework.test import APITestCase
 
 from userdata import show_news
 from userdata.models import EpisodeProgress, FollowedPerson, NotificationCheckpoint, WatchedEntry
-from userdata.show_news import _fetch_show, _show_key, cached_shows, fetch_shows, show_cache
+from userdata.show_news import FETCHER, _fetch_show, _show_key, fetch_shows, show_cache
 from userdata.social_views import _recent_key, credits_cache
 from userdata.tests.waiting import wait_for
 
@@ -116,7 +116,7 @@ class FetchShowsTests(SimpleTestCase):
     def test_404_settles_as_nothing_to_report(self, mock_get):
         mock_get.side_effect = _not_found()
         self.assertEqual(fetch_shows([1], time.monotonic() + 5), {1: {}})
-        self.assertEqual(cached_shows([1]), {1: {}})
+        self.assertEqual(FETCHER.cached([1]), {1: {}})
 
     @patch("userdata.tmdb_client._get")
     def test_failure_isnt_cached(self, mock_get):
@@ -136,7 +136,7 @@ class FetchShowsTests(SimpleTestCase):
         old = fetch_shows([1], time.monotonic() + 5)
         self.assertEqual(old[1]["last"], [1, 2, "2026-12-01"])
         # Mark-seen records what the poll showed.
-        self.assertEqual(cached_shows([1]), old)
+        self.assertEqual(FETCHER.cached([1]), old)
         # Never taken for fresh: the next call asks again.
         mock_get.side_effect = None
         mock_get.return_value = _tv(last=[1, 3, "2026-12-08"])

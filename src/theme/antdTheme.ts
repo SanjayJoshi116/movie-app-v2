@@ -75,6 +75,13 @@ export const darkThemeConfig: ThemeConfig = {
     DatePicker: {
       colorTextLightSolid: ON_GOLD_TEXT,
     },
+    // A white check on the gold fill was 1.6:1.
+    Checkbox: {
+      colorWhite: ON_GOLD_TEXT,
+    },
+    Rate: {
+      starColor: RATING_GOLD,
+    },
     // The bell's count keeps antd's red, under its white digits as before.
     Badge: {
       colorError: "#dc4446",
@@ -136,6 +143,13 @@ export const lightThemeConfig: ThemeConfig = {
     Pagination: brassPrimary,
     Radio: brassPrimary,
     DatePicker: brassPrimary,
+    // A ticked box, a switch that's on and picked stars: gold was 1.6:1 on
+    // these backgrounds, too faint to see the state.
+    Checkbox: brassPrimary,
+    Switch: brassPrimary,
+    Rate: {
+      starColor: LINK_BRASS,
+    },
     // A gold tag's text: antd's own was 2.8:1 on the tag's cream.
     Tag: {
       gold7: LINK_BRASS,

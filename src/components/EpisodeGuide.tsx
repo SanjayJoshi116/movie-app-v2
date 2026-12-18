@@ -7,7 +7,7 @@ import { StarFilled, CalendarOutlined, ClockCircleOutlined, EyeInvisibleOutlined
 import { fetchTVSeason } from "../api/tmdb";
 import type { TMDBEpisode, TMDBTVSeason, TMDBSeasonDetail } from "../types";
 import { FONT_SIZE } from "../constants/typography";
-import { RATING_GOLD, STILL_URL } from "../constants/ui";
+import { ACCENT_COLOR, STILL_URL } from "../constants/ui";
 import { arrayOr, objectOr } from "../utils/appended";
 import { formatDateDMY } from "../utils/formatDate";
 import { useLocalStorage } from "../hooks/useLocalStorage";
@@ -220,7 +220,7 @@ const EpisodeGuide = ({
                           )}
                           {/* A 9.9 among 8s gives away the big episode. */}
                           {!hidden && ep.vote_average > 0 && (
-                            <Tag icon={<StarFilled style={{ color: RATING_GOLD }} />} color="default" style={{ fontSize: FONT_SIZE.caption }}>
+                            <Tag icon={<StarFilled style={{ color: ACCENT_COLOR }} />} color="default" style={{ fontSize: FONT_SIZE.caption }}>
                               {ep.vote_average.toFixed(1)}
                             </Tag>
                           )}

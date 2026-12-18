@@ -20,7 +20,7 @@ import { TrailerEmbed } from "./TrailerEmbed";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import { FONT_SIZE } from "../constants/typography";
 import type { TMDBMovieDetail, TMDBProviderRegion, TMDBReleaseDates } from "../types";
-import { IMG_URL, BACKDROP_ORIGINAL_URL, RATING_GOLD } from "../constants/ui";
+import { ACCENT_COLOR, IMG_URL, BACKDROP_ORIGINAL_URL } from "../constants/ui";
 import { filterByGenreOverlap, genreIdsOf } from "../utils/filterByGenreOverlap";
 import { pickRegion, regionName } from "../utils/region";
 import { useRegion } from "../hooks/useRegion";
@@ -115,7 +115,7 @@ const MovieDetails = ({ movie }: Props) => {
             <Statistic
               title={<>TMDB Rating<InfoTooltip title="Score from The Movie Database (TMDB) community, not a critic score." /></>}
               value={vote_average?.toFixed(1)}
-              prefix={<StarFilled style={{ color: RATING_GOLD }} />}
+              prefix={<StarFilled style={{ color: ACCENT_COLOR }} />}
             />
           </Col>
           {typeof runtime === "number" && runtime > 0 && (

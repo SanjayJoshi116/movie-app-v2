@@ -13,20 +13,20 @@ from rest_framework.throttling import UserRateThrottle
 from . import library_limits
 from .bulk_import import bulk_import, timestamp_or_now
 from .company_news import COMPANY_NEWS_MAX_FETCH, FETCHER as COMPANY_FETCHER, cached_companies
-from .deadline_fetch import fetch_groups
+from .deadline_fetch import fetch_groups, read_cached
 from .models import (
     MEDIA_TYPES, FollowedCompany, FollowedPerson, MutedTitle, NotificationCheckpoint,
 )
 from .pagination import DefaultPagination
 from .serializers import BulkMutedTitleSerializer, MutedTitleSerializer, request_region
-from .show_news import FETCHER as SHOW_FETCHER, SHOW_NEWS_MAX_FETCH, cached_shows, tracked_shows
+from .show_news import FETCHER as SHOW_FETCHER, SHOW_NEWS_MAX_FETCH, tracked_shows
 from .social_views import (
     _fetch_followed_people_credits, cached_recent_credits, credit_date, credit_ids, credit_item, credits_in_scope,
     muted_keys, parse_day, person_name, watched_keys_for,
 )
 from .timezones import local_today, request_tz
 from .title_facts import digital_release
-from .watchlist_facts import cached_facts, fact_keys, facts_by_title, watchlist_candidates
+from .watchlist_facts import fact_keys, facts_by_title, watchlist_candidates
 
 NEW_RELEASE_WINDOW_DAYS = 30
 MAX_ITEMS = 30
@@ -296,15 +296,17 @@ def mark_notifications_seen(request):
     summaries = cached_recent_credits([fp.person_id for fp in followed])
     results = [(fp, summaries.get(fp.person_id, [])) for fp in followed]
     show_rows = tracked_shows(request.user)
-    facts = cached_shows([r.show_id for r in show_rows]) if show_rows else {}
+    entries = _watchlist_entries(request.user)
+    # One read of each fetcher's cache: a show both tracked and on the watchlist is read once.
+    cached = read_cached([(SHOW_FETCHER, r.show_id) for r in show_rows] + fact_keys(entries))
+    facts = cached.get(SHOW_FETCHER, {})
     # Studio news from the cache only, like show facts.
     studios = _studios(request.user)
     news = cached_companies([fc.company_id for fc in studios]) if studios else {}
     # One watched and one muted query over every source's ids.
     ids = credit_ids(results) | {r.show_id for r in show_rows} | _studio_ids(news)
     watched = watched_keys_for(request.user, ids)
-    entries = _watchlist_entries(request.user)
-    watchlist = _watchlist_items(entries, cached_facts(entries), region, today, request_tz(request))
+    watchlist = _watchlist_items(entries, facts_by_title(entries, cached), region, today, request_tz(request))
     # Muted titles are never shown, so never recorded.
     shown = [key for _item, key in _all_items(
         results, today, watched | muted_keys(request.user, ids), show_rows, facts, studios, news, watchlist,

@@ -108,7 +108,6 @@ test("Watched empty state: Import from IMDb rates and marks watched on the ratin
   expect(sent.ratings).toEqual([expect.objectContaining({ mediaId: 550, mediaType: "movie", userRating: 9 })]);
   expect(sent.watched).toEqual([expect.objectContaining({ mediaId: 550, watchedAt: "2019-05-04T12:00:00Z", watchedTz: "UTC" })]);
 
-  // The result step's own Close, not the modal's corner X (also named Close).
-  await dialog.locator("button:not(.ant-modal-close)", { hasText: "Close" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText("Watched (1)")).toBeVisible();
 });

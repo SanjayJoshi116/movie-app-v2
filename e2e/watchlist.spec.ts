@@ -1,4 +1,4 @@
-import { test, expect, mockAuthedBase, paginated } from "./fixtures";
+import { test, expect, mockAuthedBase, openSelect, paginated } from "./fixtures";
 import type { WatchedEntryDTO, WatchlistEntryDTO, WatchlistFactsDTO } from "../src/types/domain";
 import type { TMDBMovieSummary } from "../src/types/tmdb";
 
@@ -135,8 +135,7 @@ test("a length filter narrows the list, and Back from Surprise me keeps it", asy
   await page.goto("/watchlist");
   await expect(page.getByText("Fight Club")).toBeVisible();
   expect(asked).toBe(0);
-  // The shown value ("Any length") sits over the combobox input and takes the click.
-  await page.locator(".ant-select", { has: page.getByRole("combobox", { name: "Length" }) }).click();
+  await openSelect(page, "Length");
   await page.getByTitle("Up to 100 min").click();
   await expect(page.getByText("88 min")).toBeVisible();
   await expect(page.getByText("Fight Club")).toHaveCount(0);

@@ -18,7 +18,7 @@ import { FONT_SIZE } from "../constants/typography";
 import CSVListImportModal from "../components/lists/CSVListImportModal";
 import { StartEmpty } from "../components/StartEmpty";
 import FilterBar from "../components/FilterBar";
-import { POSTER_URL, pageVariants, RATING_GOLD } from "../constants/ui";
+import { POSTER_URL, pageVariants } from "../constants/ui";
 import { useToast } from "../hooks/useToast";
 import { getApiError } from "../utils/apiError";
 import { PosterPlaceholder } from "../components/PosterPlaceholder";
@@ -82,7 +82,7 @@ function ListsPage() {
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <UnorderedListOutlined style={{ fontSize: 24, color: RATING_GOLD }} />
+          <UnorderedListOutlined className="accent-figure" style={{ fontSize: 24 }} />
           <Typography.Title level={2} style={{ margin: 0 }}>My Lists</Typography.Title>
         </div>
         <Space wrap>

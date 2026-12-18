@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect, mockAppApi, seedAuth, paginated, movieDetail, tvDetail } from "./fixtures";
+import { test, expect, mockAppApi, openSelect, seedAuth, paginated, movieDetail, tvDetail } from "./fixtures";
 import { AXE_BASELINE } from "./axe-baseline";
 import type { PersonalizedRecSection, StatsData, UpNextData, UpNextItem } from "../src/api/userApi";
 import type {
@@ -297,7 +297,7 @@ test("an open select has no accessibility violations", async ({ page }) => {
   await mockAppApi(page);
   await page.goto("/movies");
   await page.getByRole("button", { name: "Toggle filters" }).click();
-  await page.getByRole("combobox", { name: "Language" }).click();
+  await openSelect(page, "Language");
   await expect(page.getByRole("option", { name: "Japanese" })).toBeVisible();
   const found = [...(await scan(page)).entries()]
     // Not a fault: the arrow keys scroll the list. axe exempts a combobox's

@@ -64,6 +64,15 @@ test("the selected sidebar entry and the poster cards keep a visible mark", asyn
   expect(parseFloat(await style(card, "border-top-width"))).toBeGreaterThanOrEqual(1);
 });
 
+test("the phone bar's active entry keeps a visible mark", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto("/movies");
+  const active = page.locator(".app-bottom-nav").getByRole("link", { name: "Movies" });
+  await expect(active).toHaveAttribute("aria-current", "page");
+  expect(await style(active, "outline-style")).toBe("solid");
+  expect(parseFloat(await style(active, "outline-width"))).toBeGreaterThanOrEqual(2);
+});
+
 test("a switch shows whether it is on", async ({ page }) => {
   await page.goto("/movies");
   await page.getByRole("button", { name: /Toggle filters/ }).click();

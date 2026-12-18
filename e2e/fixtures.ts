@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import type { AuthUser } from "../src/types/domain";
 
 /**
@@ -161,4 +161,19 @@ export function tvDetail(overrides: Record<string, unknown> = {}) {
     "watch/providers": { results: {} },
     ...overrides,
   };
+}
+
+/** The box of the antd select whose combobox is named `name` (its text is
+ *  the shown value). */
+export function selectBox(page: Page, name: string): Locator {
+  return page.locator(".ant-select", { has: page.getByRole("combobox", { name, exact: true }) });
+}
+
+/** Opens an antd select by its combobox's name and returns the combobox (to
+ *  type into). The shown value sits over the input and takes the click, and
+ *  antd keeps the input read-only until the select is open, so this clicks
+ *  the select box, as a user does. */
+export async function openSelect(page: Page, name: string): Promise<Locator> {
+  await selectBox(page, name).click();
+  return page.getByRole("combobox", { name, exact: true });
 }

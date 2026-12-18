@@ -298,6 +298,15 @@ class BellTests(_WatchlistCase):
         self.assertEqual([(i["id"], i["kind"]) for i in self._items()], [(7, "season")])
         mock_get.assert_called_once()
 
+    def test_mark_seen_reads_a_show_tracked_and_on_the_watchlist_once(self, mock_get):
+        self._add(7, _show_facts("Both", next_=[2, 1, _day(5)]), media_type="tv")
+        EpisodeProgress.objects.create(user=self.user, show_id=7, season_number=1, episode_number=1)
+        with patch.object(show_news.FETCHER, "cached", wraps=show_news.FETCHER.cached) as cached:
+            self.assertEqual(self.client.post(MARK_SEEN).status_code, 204)
+        cached.assert_called_once_with([7])
+        mock_get.assert_not_called()
+        self.assertFalse(self._items()[0]["isUnread"])
+
     def test_tmdb_down_doesnt_fail_the_poll(self, mock_get):
         mock_get.side_effect = requests.ConnectionError("down")
         self._add(1)
@@ -463,6 +472,15 @@ class FactsTests(_WatchlistCase):
         movie_cache().delete(f"{_movie_key(1)}:aside")
         self.assertEqual(self._get().json()["items"][0]["services"], [8])
         self.assertEqual(mock_get.call_count, 2)
+
+    def test_expired_facts_keep_their_services_from_the_one_shared_entry(self, mock_get):
+        mock_get.return_value = _movie(**{"watch/providers": {"results": {"US": {"flatrate": [{"provider_id": 8}]}}}})
+        self._add(1)
+        self._get()
+        movie_cache().delete(_movie_key(1))  # expired: the kept copy answers, with the value's services
+        mock_get.side_effect = requests.ConnectionError("down")
+        self.assertEqual(self._get().json()["items"][0]["services"], [8])
+        self.assertIsNone(movie_cache().get(f"{_movie_key(1)}:kept:aside"))  # three entries, not four
 
     def test_tmdb_down_answers_with_the_saved_facts(self, mock_get):
         mock_get.side_effect = requests.ConnectionError("down")

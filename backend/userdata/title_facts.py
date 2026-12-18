@@ -26,7 +26,7 @@ DIGITAL_MAX_DAYS = 731
 
 # Versioned, so a change to the cleaned shape is never read from an old entry.
 def _movie_key(movie_id):
-    return f"movie:v3:{movie_id}"
+    return f"movie:v4:{movie_id}"
 
 
 def _release_days(data):

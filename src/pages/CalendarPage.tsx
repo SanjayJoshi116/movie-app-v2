@@ -14,7 +14,7 @@ import { buildIcs } from "../utils/ics";
 import { FONT_SIZE } from "../constants/typography";
 import type { TMDBMovieSummary, TMDBTVSummary } from "../types";
 import type { WatchlistUpcomingItemDTO } from "../types/domain";
-import { POSTER_URL, pageVariants, RATING_GOLD } from "../constants/ui";
+import { POSTER_URL, pageVariants } from "../constants/ui";
 import { ScoreTag } from "../components/ScoreTag";
 import { formatDateDMY, localISODate } from "../utils/formatDate";
 import { plural } from "../utils/plural";
@@ -314,7 +314,7 @@ function CalendarPage() {
       transition={{ duration: 0.2 }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8, flexWrap: "wrap" }}>
-        <CalendarOutlined style={{ fontSize: 24, color: RATING_GOLD }} />
+        <CalendarOutlined className="accent-figure" style={{ fontSize: 24 }} />
         <Typography.Title level={2} style={{ margin: 0, flex: 1 }}>
           Release Calendar
         </Typography.Title>

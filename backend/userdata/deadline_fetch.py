@@ -15,7 +15,9 @@ TMDB proxy answers with its saved copy.
 
 With `aside`, those (bulky) fields of a value are saved in an entry of their
 own, and only a `whole=True` read asks for them: the bell and Up Next read
-hundreds of shows' facts without every region's services.
+hundreds of shows' facts without every region's services. The value and its
+fallback copy are always saved together, so they share one such entry, which
+lives as long as the longer of the two.
 
 `fetch_groups` runs several sources' fetches in one loop."""
 import logging
@@ -73,9 +75,11 @@ class DeadlineFetcher:
         # An empty value (`not_found`) has nothing apart.
         split = [i for i, value in found.items() if value] if whole and self.aside else []
         if split:
-            apart = store.get_many([_aside_key(key(i)) for i in split])
+            # The value's own key, also for a fallback copy: the two share it.
+            aside = {i: _aside_key(self.key(i)) for i in split}
+            apart = store.get_many(list(aside.values()))
             for i in split:
-                fields = apart.get(_aside_key(key(i)))
+                fields = apart.get(aside[i])
                 if fields is None:
                     del found[i]  # culled apart from its value: not whole, so fetched again
                 else:
@@ -111,16 +115,20 @@ class DeadlineFetcher:
         if not by_id:
             return
         store = self.cache()
+        apart = {}
+        if self.aside:
+            apart = {_aside_key(self.key(i)): {f: value.get(f) for f in self.aside}
+                     for i, value in by_id.items() if value}
+            by_id = {i: {f: v for f, v in value.items() if f not in self.aside} if value else value
+                     for i, value in by_id.items()}
+        longest = max(self.ttl, self.keep or 0)
         for key, ttl in ((self.key, self.ttl), (self.kept_key, self.keep)):
-            if not ttl:
-                continue
-            entries = {}
-            for i, value in by_id.items():
-                if self.aside and value:
-                    entries[_aside_key(key(i))] = {f: value.get(f) for f in self.aside}
-                    value = {f: v for f, v in value.items() if f not in self.aside}
-                entries[key(i)] = value
-            store.set_many(entries, ttl)
+            if ttl:
+                entries = {key(i): value for i, value in by_id.items()}
+                if ttl == longest:
+                    entries.update(apart)  # with whichever lives longer: no third write
+                    apart = {}
+                store.set_many(entries, ttl)
 
     def _run_one(self, item_id):
         """(id, value), the value None for a failure."""
@@ -145,23 +153,35 @@ class DeadlineFetcher:
         return fetch_groups([([(self, i) for i in ids], max_fetch)], deadline).get(self, {})
 
 
+def _ids_by_fetcher(keys):
+    """{fetcher: [id, ...]} of (fetcher, id) pairs, in their order, each id once."""
+    ids = {}
+    for fetcher, item_id in keys:
+        ids.setdefault(fetcher, {})[item_id] = None  # a dict, for its order
+    return {fetcher: list(wanted) for fetcher, wanted in ids.items()}
+
+
+def read_cached(keys):
+    """{fetcher: {id: value}} for (fetcher, id) pairs, as `fetch_groups` takes
+    them, each fetcher's cache read once: `DeadlineFetcher.cached` for several
+    sources. Cache only, no TMDB call."""
+    return {fetcher: fetcher.cached(wanted) for fetcher, wanted in _ids_by_fetcher(keys).items()}
+
+
 def fetch_groups(groups, deadline, whole=False):
     """{fetcher: {id: value}} for `groups` of ([(fetcher, id)], max_fetch), as
     `DeadlineFetcher.fetch` answers for one fetcher. Every fetcher's cache is
     read once, and all the fetches share one loop, the first group's started
     first, at most FETCHES_PER_CALL at once. An id two groups name is fetched
     once. `whole`: cached values with their `aside` fields."""
-    ids = {}
-    for keys, _max_fetch in groups:
-        for fetcher, item_id in keys:
-            ids.setdefault(fetcher, {})[item_id] = None  # a dict, for its order
-    found = {f: f.read_fresh(list(wanted), whole) for f, wanted in ids.items()}
+    ids = _ids_by_fetcher(key for keys, _max_fetch in groups for key in keys)
+    found = {f: f.read_fresh(wanted, whole) for f, wanted in ids.items()}
     queued = {}
     for keys, max_fetch in groups:
         missing = [k for k in dict.fromkeys(keys) if k[1] not in found[k[0]] and k not in queued]
         queued.update(dict.fromkeys(missing[:max_fetch]))
     _run(deque(queued), found, deadline)
-    return {f: f._with_kept(list(wanted), found[f], whole) for f, wanted in ids.items()}
+    return {f: f._with_kept(wanted, found[f], whole) for f, wanted in ids.items()}
 
 
 def _run(queued, found, deadline):

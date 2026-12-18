@@ -42,18 +42,9 @@ def facts_by_title(entries, by_fetcher):
     return facts
 
 
-def cached_facts(entries):
-    """{(media_id, media_type): facts} of the entries whose facts are saved,
-    expired ones included, without the services. Cache only, no TMDB call. {}
-    for a title TMDB doesn't know."""
-    ids = {}
-    for fetcher, media_id in fact_keys(entries):
-        ids.setdefault(fetcher, []).append(media_id)
-    return facts_by_title(entries, {fetcher: fetcher.cached(wanted) for fetcher, wanted in ids.items()})
-
-
 def fetch_facts(entries, deadline, max_fetch, *, services=False):
-    """Like `cached_facts`, after fetching at most `max_fetch` titles without
-    current facts, movies and shows together in the entries' order, until
+    """{(media_id, media_type): facts} of the entries, as `facts_by_title`
+    over `read_cached` answers from the cache, after fetching at most
+    `max_fetch` titles without current facts, movies and shows together in the entries' order, until
     `deadline`. Only `services=True` surely gives each title's services."""
     return facts_by_title(entries, fetch_groups([(fact_keys(entries), max_fetch)], deadline, whole=services))

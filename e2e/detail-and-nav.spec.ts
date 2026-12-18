@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, mockAuthedBase, mockLibrarySnapshot, paginated, movieDetail, tvDetail } from "./fixtures";
+import { test, expect, mockAuthedBase, mockLibrarySnapshot, openSelect, paginated, movieDetail, tvDetail } from "./fixtures";
 import type { FollowedPersonEntry, PersonalizedRecSection } from "../src/api/userApi";
 import type { RatingEntryDTO, StreamingServiceDTO, UserListDTO, UserListItemDTO, WatchedEntryDTO, WatchlistEntryDTO } from "../src/types/domain";
 
@@ -117,8 +117,7 @@ test.describe("Where to Watch", () => {
     if (isMobile) await page.getByRole("button", { name: "More navigation options" }).click();
     await page.getByRole("button", { name: "Edit profile" }).click();
     await page.getByRole("tab", { name: "Data & TMDB" }).click();
-    await page.locator(".ant-select", { has: page.locator("#profile-region") }).click();
-    await page.getByRole("combobox", { name: "Region" }).fill("United King");
+    await (await openSelect(page, "Region")).fill("United King");
     await page.locator(".ant-select-item-option[title=\"United Kingdom\"]").click();
     await page.locator(".ant-modal").filter({ hasText: "Edit Profile" }).getByRole("button", { name: "Close" }).click();
 
@@ -153,9 +152,7 @@ test("a picked service is marked under Where to Watch", async ({ page, isMobile 
   if (isMobile) await page.getByRole("button", { name: "More navigation options" }).click();
   await page.getByRole("button", { name: "Edit profile" }).click();
   await page.getByRole("tab", { name: "Data & TMDB" }).click();
-  const picker = page.getByRole("combobox", { name: "My services" });
-  // antd keeps the input read-only until the select is open.
-  await page.locator(".ant-select", { has: page.locator("#profile-services") }).click();
+  const picker = await openSelect(page, "My services");
   await picker.fill("Netf");
   await page.locator(".ant-select-item-option[title=\"Netflix\"]").click();
   await expect(page.getByText("Added Netflix to your services")).toBeVisible();
